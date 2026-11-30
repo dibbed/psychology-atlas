@@ -7,6 +7,7 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 ### Fixed
 
 - 2026-11-30 — Frozen Brain and Assessment review manifests enforce reviewer independence against the selected proposals' draft authors as well as the person who froze the plan. Historical attestations remain visible and are excluded from current eligibility when the reviewer had an authorship conflict.
+- 2026-11-30 — Creating or revoking a private publication attestation requires a fresh, single-use MFA confirmation bound to the manifest and exact decision. Retrying the same recorded decision returns its original receipt.
 
 ### Added
 

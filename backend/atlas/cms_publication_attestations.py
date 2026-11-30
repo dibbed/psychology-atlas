@@ -17,10 +17,11 @@ from .cms_publication_manifest import _validated_manifest
 from .cms_publication_plan_models import PublicationFrozenManifest, PublicationManifestAttestation
 from .cms_publication_selection import _resolve, _uuid, MAX_RIGHTS_SOURCES
 from .cms_review_models import ReviewPolicy
-from .cms_sessions import current_session
+from .cms_sessions import consume_step_up, current_session
 
 
 KINDS = ("source", "scientific", "rights")
+ATTESTATION_STEP_UP = "publication_attestation"
 _MATERIALS = {"metadata", "text", "translation", "item", "instruction", "manual", "questionnaire"}
 _PUBLIC_STATUS = "attestations_recorded_not_publication_clearance"
 
@@ -189,7 +190,7 @@ def read_attestations(actor_id, session_id, plan_id):
         }
 
 
-def record_attestation(actor_id, session_id, plan_id, data, request_id):
+def _attestation_request_key(data):
     if type(data) is not dict or set(data) != {
         "kind", "outcome", "manifest_digest", "request_key",
         "evidence_source_ids", "rights_scope", "evidence_reference",
@@ -224,6 +225,23 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
             raise CMSFailure("INVALID_INPUT", 400)
     elif evidence or scope or reference:
         raise CMSFailure("INVALID_INPUT", 400)
+    return key
+
+
+def authorize_attestation_step_up(actor, session_id, plan_id, data):
+    """Validate the request and live review capability before issuing proof."""
+    _attestation_request_key(data)
+    plan = _context(actor, session_id, plan_id, kind=data["kind"], permission="approve")
+    if data["manifest_digest"] != plan.manifest_digest:
+        raise CMSFailure("MANIFEST_STALE", 412)
+
+
+def record_attestation(actor_id, session_id, plan_id, data, request_id):
+    key = _attestation_request_key(data)
+    kind, outcome = data["kind"], data["outcome"]
+    expected = data["manifest_digest"]
+    evidence, scope = data["evidence_source_ids"], data["rights_scope"]
+    reference = data["evidence_reference"]
 
     with policy_lock() as role_policy:
         review_policy = ReviewPolicy.objects.select_for_update().get(pk=1)
@@ -265,6 +283,7 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
         current_session(session_id, actor)
         require(actor, "cms_publication_approve_" + plan.manifest["domain"])
         require(actor, "cms_review_decide_" + plan.manifest["domain"] + "_" + kind)
+        consume_step_up(session_id, actor, ATTESTATION_STEP_UP, str(plan.pk), data)
         row = PublicationManifestAttestation.objects.create(
             plan=plan, request_key=key, manifest_digest=expected, kind=kind,
             outcome=outcome, evidence_source_ids=evidence,

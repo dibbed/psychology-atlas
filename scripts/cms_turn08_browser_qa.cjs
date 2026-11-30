@@ -180,6 +180,20 @@ async function getPreview(page,dossierId){
       "W16-03 reviewer UI fits a 320px viewport");
     await page.screenshot({path:path.join(out,"turn08-attestation-review-320.png"),fullPage:true});
     report.screenshots.push("turn08-attestation-review-320.png");
+    const decision=page.getByRole("region",{name:"ثبت تصمیم بازبین مستقل"});
+    await decision.getByLabel("شناسه‌های منابع دقیق، با کاما جداشده").fill(String(fixture.p16_source_id));
+    await decision.getByLabel("ارجاع کوتاه به شواهد مستقل بازبینی (خصوصی)").fill("Synthetic browser evidence");
+    await decision.getByRole("checkbox").check();
+    const submitDecision=decision.getByRole("button",{name:"ثبت تصمیم با تأیید دومرحله‌ای"});
+    check(await submitDecision.isDisabled(),"W16-03 cannot submit the private decision without fresh MFA");
+    await decision.getByLabel("روش تأیید دومرحله‌ای").selectOption("recovery");
+    await decision.getByLabel("کد تأیید همین تصمیم").fill(fixture.users.owner.tokens[1]);
+    await submitDecision.click();
+    await decision.getByRole("status").filter({hasText:"رسید تصمیم"}).waitFor();
+    await page.getByRole("button",{name:"بازخوانی وضعیت فعلی"}).click();
+    await attestationRegion.getByText("ادعای بازبینی ثبت شده",{exact:false}).waitFor();
+    check(await attestationRegion.getByText("بازبینی ثبت نشده",{exact:false}).count()===2,
+      "W16-03 fresh MFA registers exactly one private decision through the browser");
     // W16-00: real Learning UI recheck after semantic subtype drift, using
     // synthetic records in the *same guarded disposable* browser database.
     const learningFixture=JSON.parse(exec(py,["-c",[
