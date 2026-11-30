@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError as ModelValidationError
 
 from .cms_audit import attribution
 from .cms_content import digest
-from .cms_content_models import ContentState
+from .cms_content_models import ContentRevision, ContentState
 from .cms_domains import DOMAIN_SPECS, dependency_snapshot
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
@@ -115,12 +115,25 @@ def _receipt(row, *, recovered=False):
     }
 
 
+def _review_subject_authors(plan):
+    authors = {plan.actor_id}
+    selection = plan.dossier.selection
+    if selection.domain != "learning":
+        # Match P04: submitted/review transitions do not erase earlier draft authorship.
+        authors.update(ContentRevision.objects.filter(
+            state_id__in=[item["resource_id"] for item in selection.selection["items"]],
+            status="draft", actor__isnull=False,
+        ).values_list("actor_id", flat=True).distinct())
+    return authors
+
+
 def _latest_states(plan):
     latest = {}
     for row in plan.attestations.order_by("-pk"):
         if row.kind not in latest:
             latest[row.kind] = row
     policy = ReviewPolicy.objects.select_for_update().get(pk=1)
+    authors = _review_subject_authors(plan) if latest else set()
     eligible = {}
     for kind, row in latest.items():
         reviewer = get_user_model().objects.filter(
@@ -138,7 +151,7 @@ def _latest_states(plan):
             rights <= effective_permissions(reviewer) and
             row.manifest_digest == plan.manifest_digest and
             row.policy_version == policy.version and row.policy_mode == policy.mode and
-            (row.actor_id != plan.actor_id or
+            (row.actor_id not in authors or
              (policy.mode == "solo_owner" and "cms_owner" in effective_permissions(reviewer)))
         )
     return latest, eligible
@@ -229,9 +242,10 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
                     previous.evidence_reference != reference):
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             return previous, False
-        if review_policy.mode == "two_person" and actor.pk == plan.actor_id:
+        self_review = actor.pk in _review_subject_authors(plan)
+        if review_policy.mode == "two_person" and self_review:
             raise CMSFailure("TWO_PERSON_REQUIRED", 409)
-        if review_policy.mode == "solo_owner" and actor.pk == plan.actor_id and "cms_owner" not in effective_permissions(actor):
+        if review_policy.mode == "solo_owner" and self_review and "cms_owner" not in effective_permissions(actor):
             raise CMSFailure("REVIEWER_CONFLICT", 409)
         if (role_policy.version != plan.manifest["policy_version"] or
                 plan.manifest.get("review_policy") != {
@@ -257,7 +271,7 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
             rights_scope=scope, evidence_reference=reference,
             actor=actor, actor_ref=attribution(actor.pk),
             policy_version=review_policy.version, policy_mode=review_policy.mode,
-            self_review=actor.pk == plan.actor_id,
+            self_review=self_review,
         )
         AdminAuditEvent.objects.create(
             actor=actor, action="publication.attestation_recorded",

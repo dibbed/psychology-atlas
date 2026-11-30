@@ -4,6 +4,10 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased] — v1.0.0 (Admin CMS)
 
+### Fixed
+
+- 2026-11-30 — Frozen Brain and Assessment review manifests enforce reviewer independence against the selected proposals' draft authors as well as the person who froze the plan. Historical attestations remain visible and are excluded from current eligibility when the reviewer had an authorship conflict.
+
 ### Added
 
 - Turn 08 W16-02: exact revision-bound, immutable private frozen review manifests for Learning, Brain and Assessment, with safe dry-run, idempotent freeze, actor-scoped receipt, a schema-checked digest, Persian UI and migration `0061`. **Review-only:** no public Apply/clearance or candidate data is exposed.
