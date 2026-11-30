@@ -1134,20 +1134,20 @@ def global_search(request):
     )
 
     psychologist_base = public_resources(atlas_models.Psychologist).filter(is_active=True)
+    psychologist_aliases = public_resources(atlas_models.PsychologistAlias).filter(psychologist_id=OuterRef("pk"))
     psychologist_exact = (
         Q(name_en__iexact=q)
         | Q(name_fa__iexact=q)
         | Q(slug__iexact=q)
-        | Q(aliases__text__iexact=q)
+        | Q(Exists(psychologist_aliases.filter(text__iexact=q)))
     )
     psychologist_partial = icontains_any(
         (
             "slug", "name_en", "name_fa", "summary_en", "summary_fa", "role_en", "role_fa",
             "nationality_en", "nationality_fa", "historical_context_en", "historical_context_fa",
-            "aliases__text",
         ),
         q,
-    )
+    ) | Q(Exists(psychologist_aliases.filter(icontains_any(("text",), q))))
     psychologists = exact_first_rows(
         _v063_psychologist_counts(
             psychologist_base.filter(psychologist_exact | psychologist_partial)
@@ -1164,20 +1164,21 @@ def global_search(request):
     )
 
     theory_base = public_resources(atlas_models.Theory).filter(is_active=True)
+    theory_aliases = public_resources(atlas_models.TheoryAlias).filter(theory_id=OuterRef("pk"))
     theory_exact = (
         Q(name_en__iexact=q)
         | Q(name_fa__iexact=q)
         | Q(slug__iexact=q)
-        | Q(aliases__text__iexact=q)
+        | Q(Exists(theory_aliases.filter(text__iexact=q)))
     )
     theory_partial = icontains_any(
         (
             "slug", "name_en", "name_fa", "summary_en", "summary_fa", "core_proposition_en",
             "core_proposition_fa", "historical_context_en", "historical_context_fa", "domain",
-            "period_text", "modern_status", "aliases__text",
+            "period_text", "modern_status",
         ),
         q,
-    )
+    ) | Q(Exists(theory_aliases.filter(icontains_any(("text",), q))))
     theories = exact_first_rows(
         _v063_theory_counts(
             theory_base.filter(theory_exact | theory_partial)
@@ -1386,43 +1387,43 @@ def atlas_overview(request):
             technique__is_active=True,
             concept__is_active=True,
         ).count()
-        + atlas_models.PsychologistTheory.objects.filter(
+        + public_resources(atlas_models.PsychologistTheory).filter(
             is_active=True, psychologist__is_active=True, theory__is_active=True,
         ).count()
-        + atlas_models.PsychologistConcept.objects.filter(
+        + public_resources(atlas_models.PsychologistConcept).filter(
             is_active=True, psychologist__is_active=True, concept__is_active=True,
         ).count()
-        + atlas_models.PsychologistTherapy.objects.filter(
+        + public_resources(atlas_models.PsychologistTherapy).filter(
             is_active=True, psychologist__is_active=True, therapy__is_active=True, therapy__family__is_active=True,
         ).count()
-        + atlas_models.PsychologistPsychologist.objects.filter(
+        + public_resources(atlas_models.PsychologistPsychologist).filter(
             is_active=True, psychologist__is_active=True, related_psychologist__is_active=True,
         ).count()
-        + atlas_models.TheoryConcept.objects.filter(
+        + public_resources(atlas_models.TheoryConcept).filter(
             is_active=True, theory__is_active=True, concept__is_active=True,
         ).count()
-        + atlas_models.TheoryTherapy.objects.filter(
+        + public_resources(atlas_models.TheoryTherapy).filter(
             is_active=True, theory__is_active=True, therapy__is_active=True, therapy__family__is_active=True,
         ).count()
-        + atlas_models.TheoryTechnique.objects.filter(
+        + public_resources(atlas_models.TheoryTechnique).filter(
             is_active=True, theory__is_active=True, technique__is_active=True,
         ).count()
-        + atlas_models.TheoryTheory.objects.filter(
+        + public_resources(atlas_models.TheoryTheory).filter(
             is_active=True, theory__is_active=True, related_theory__is_active=True,
         ).count()
-        + atlas_models.TimelinePsychologist.objects.filter(
+        + public_resources(atlas_models.TimelinePsychologist).filter(
             is_active=True, event__is_active=True, psychologist__is_active=True,
         ).count()
-        + atlas_models.TimelineTheory.objects.filter(
+        + public_resources(atlas_models.TimelineTheory).filter(
             is_active=True, event__is_active=True, theory__is_active=True,
         ).count()
-        + atlas_models.TimelineTherapy.objects.filter(
+        + public_resources(atlas_models.TimelineTherapy).filter(
             is_active=True, event__is_active=True, therapy__is_active=True, therapy__family__is_active=True,
         ).count()
-        + atlas_models.TimelineTechnique.objects.filter(
+        + public_resources(atlas_models.TimelineTechnique).filter(
             is_active=True, event__is_active=True, technique__is_active=True,
         ).count()
-        + atlas_models.TimelineConcept.objects.filter(
+        + public_resources(atlas_models.TimelineConcept).filter(
             is_active=True, event__is_active=True, concept__is_active=True,
         ).count()
         + len(dsm_nearby_edges)
@@ -1993,7 +1994,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        atlas_models.PsychologistTheory.objects.filter(
+        public_resources(atlas_models.PsychologistTheory).filter(
             is_active=True,
             psychologist_id__in=psychologist_ids,
             theory_id__in=theory_ids,
@@ -2013,7 +2014,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.PsychologistConcept.objects.filter(
+        public_resources(atlas_models.PsychologistConcept).filter(
             is_active=True,
             psychologist_id__in=psychologist_ids,
             concept_id__in=concept_ids,
@@ -2033,7 +2034,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.PsychologistTherapy.objects.filter(
+        public_resources(atlas_models.PsychologistTherapy).filter(
             is_active=True,
             psychologist_id__in=psychologist_ids,
             therapy_id__in=therapy_ids,
@@ -2054,7 +2055,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.PsychologistPsychologist.objects.filter(
+        public_resources(atlas_models.PsychologistPsychologist).filter(
             is_active=True,
             psychologist_id__in=psychologist_ids,
             related_psychologist_id__in=psychologist_ids,
@@ -2074,7 +2075,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TheoryConcept.objects.filter(
+        public_resources(atlas_models.TheoryConcept).filter(
             is_active=True,
             theory_id__in=theory_ids,
             concept_id__in=concept_ids,
@@ -2094,7 +2095,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TheoryTherapy.objects.filter(
+        public_resources(atlas_models.TheoryTherapy).filter(
             is_active=True,
             theory_id__in=theory_ids,
             therapy_id__in=therapy_ids,
@@ -2115,7 +2116,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TheoryTechnique.objects.filter(
+        public_resources(atlas_models.TheoryTechnique).filter(
             is_active=True,
             theory_id__in=theory_ids,
             technique_id__in=technique_ids,
@@ -2135,7 +2136,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TheoryTheory.objects.filter(
+        public_resources(atlas_models.TheoryTheory).filter(
             is_active=True,
             theory_id__in=theory_ids,
             related_theory_id__in=theory_ids,
@@ -2155,7 +2156,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TimelinePsychologist.objects.filter(
+        public_resources(atlas_models.TimelinePsychologist).filter(
             is_active=True,
             event_id__in=timeline_event_ids,
             psychologist_id__in=psychologist_ids,
@@ -2175,7 +2176,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TimelineTheory.objects.filter(
+        public_resources(atlas_models.TimelineTheory).filter(
             is_active=True,
             event_id__in=timeline_event_ids,
             theory_id__in=theory_ids,
@@ -2195,7 +2196,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TimelineTherapy.objects.filter(
+        public_resources(atlas_models.TimelineTherapy).filter(
             is_active=True,
             event_id__in=timeline_event_ids,
             therapy_id__in=therapy_ids,
@@ -2216,7 +2217,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TimelineTechnique.objects.filter(
+        public_resources(atlas_models.TimelineTechnique).filter(
             is_active=True,
             event_id__in=timeline_event_ids,
             technique_id__in=technique_ids,
@@ -2236,7 +2237,7 @@ def _build_atlas_graph():
         ))
 
     for link in (
-        atlas_models.TimelineConcept.objects.filter(
+        public_resources(atlas_models.TimelineConcept).filter(
             is_active=True,
             event_id__in=timeline_event_ids,
             concept_id__in=concept_ids,
@@ -3274,16 +3275,26 @@ def _v063_relation_counts(qs, **counts):
     })
 
 
+def _history_relation_visibility(qs, relation, endpoint):
+    # The ungoverned legacy path keeps its original query plan.
+    if public_cache_safe():
+        return Q()
+    link_model = qs.model._meta.get_field(relation).related_model
+    target_model = link_model._meta.get_field(endpoint).related_model
+    return (Q(**{relation + "__in": public_resources(link_model).values("pk")})
+            & Q(**{relation + "__" + endpoint + "__in": public_resources(target_model).values("pk")}))
+
+
 def _v063_psychologist_counts(qs):
     return _v063_relation_counts(qs,
         theory_count=Count(
             "theory_links",
-            filter=Q(theory_links__is_active=True, theory_links__theory__is_active=True),
+            filter=Q(theory_links__is_active=True, theory_links__theory__is_active=True) & _history_relation_visibility(qs, "theory_links", "theory"),
             distinct=True,
         ),
         concept_count=Count(
             "concept_links",
-            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True),
+            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True) & _history_relation_visibility(qs, "concept_links", "concept"),
             distinct=True,
         ),
         therapy_count=Count(
@@ -3292,12 +3303,12 @@ def _v063_psychologist_counts(qs):
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
                 therapy_links__therapy__family__is_active=True,
-            ),
+            ) & _history_relation_visibility(qs, "therapy_links", "therapy"),
             distinct=True,
         ),
         timeline_event_count=Count(
             "timeline_links",
-            filter=Q(timeline_links__is_active=True, timeline_links__event__is_active=True),
+            filter=Q(timeline_links__is_active=True, timeline_links__event__is_active=True) & _history_relation_visibility(qs, "timeline_links", "event"),
             distinct=True,
         ),
     )
@@ -3307,12 +3318,12 @@ def _v063_theory_counts(qs):
     return _v063_relation_counts(qs,
         psychologist_count=Count(
             "psychologist_links",
-            filter=Q(psychologist_links__is_active=True, psychologist_links__psychologist__is_active=True),
+            filter=Q(psychologist_links__is_active=True, psychologist_links__psychologist__is_active=True) & _history_relation_visibility(qs, "psychologist_links", "psychologist"),
             distinct=True,
         ),
         concept_count=Count(
             "concept_links",
-            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True),
+            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True) & _history_relation_visibility(qs, "concept_links", "concept"),
             distinct=True,
         ),
         therapy_count=Count(
@@ -3321,17 +3332,17 @@ def _v063_theory_counts(qs):
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
                 therapy_links__therapy__family__is_active=True,
-            ),
+            ) & _history_relation_visibility(qs, "therapy_links", "therapy"),
             distinct=True,
         ),
         technique_count=Count(
             "technique_links",
-            filter=Q(technique_links__is_active=True, technique_links__technique__is_active=True),
+            filter=Q(technique_links__is_active=True, technique_links__technique__is_active=True) & _history_relation_visibility(qs, "technique_links", "technique"),
             distinct=True,
         ),
         timeline_event_count=Count(
             "timeline_links",
-            filter=Q(timeline_links__is_active=True, timeline_links__event__is_active=True),
+            filter=Q(timeline_links__is_active=True, timeline_links__event__is_active=True) & _history_relation_visibility(qs, "timeline_links", "event"),
             distinct=True,
         ),
     )
@@ -3341,12 +3352,12 @@ def _v063_timeline_counts(qs):
     return _v063_relation_counts(qs,
         psychologist_count=Count(
             "psychologist_links",
-            filter=Q(psychologist_links__is_active=True, psychologist_links__psychologist__is_active=True),
+            filter=Q(psychologist_links__is_active=True, psychologist_links__psychologist__is_active=True) & _history_relation_visibility(qs, "psychologist_links", "psychologist"),
             distinct=True,
         ),
         theory_count=Count(
             "theory_links",
-            filter=Q(theory_links__is_active=True, theory_links__theory__is_active=True),
+            filter=Q(theory_links__is_active=True, theory_links__theory__is_active=True) & _history_relation_visibility(qs, "theory_links", "theory"),
             distinct=True,
         ),
         therapy_count=Count(
@@ -3355,24 +3366,24 @@ def _v063_timeline_counts(qs):
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
                 therapy_links__therapy__family__is_active=True,
-            ),
+            ) & _history_relation_visibility(qs, "therapy_links", "therapy"),
             distinct=True,
         ),
         technique_count=Count(
             "technique_links",
-            filter=Q(technique_links__is_active=True, technique_links__technique__is_active=True),
+            filter=Q(technique_links__is_active=True, technique_links__technique__is_active=True) & _history_relation_visibility(qs, "technique_links", "technique"),
             distinct=True,
         ),
         concept_count=Count(
             "concept_links",
-            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True),
+            filter=Q(concept_links__is_active=True, concept_links__concept__is_active=True) & _history_relation_visibility(qs, "concept_links", "concept"),
             distinct=True,
         ),
     )
 
 
 def _v063_psychologist_detail_queryset():
-    theory_links = atlas_models.PsychologistTheory.objects.filter(
+    theory_links = public_resources(atlas_models.PsychologistTheory).filter(
         is_active=True,
         theory__is_active=True,
     ).select_related("theory").prefetch_related(
@@ -3381,7 +3392,7 @@ def _v063_psychologist_detail_queryset():
             queryset=atlas_models.PsychologistTheorySource.objects.select_related("source"),
         )
     )
-    concept_links = atlas_models.PsychologistConcept.objects.filter(
+    concept_links = public_resources(atlas_models.PsychologistConcept).filter(
         is_active=True,
         concept__is_active=True,
     ).select_related("concept").prefetch_related(
@@ -3390,7 +3401,7 @@ def _v063_psychologist_detail_queryset():
             queryset=atlas_models.PsychologistConceptSource.objects.select_related("source"),
         )
     )
-    therapy_links = atlas_models.PsychologistTherapy.objects.filter(
+    therapy_links = public_resources(atlas_models.PsychologistTherapy).filter(
         is_active=True,
         therapy__is_active=True,
         therapy__family__is_active=True,
@@ -3400,7 +3411,7 @@ def _v063_psychologist_detail_queryset():
             queryset=atlas_models.PsychologistTherapySource.objects.select_related("source"),
         )
     )
-    outgoing_person_links = atlas_models.PsychologistPsychologist.objects.filter(
+    outgoing_person_links = public_resources(atlas_models.PsychologistPsychologist).filter(
         is_active=True,
         related_psychologist__is_active=True,
     ).select_related("related_psychologist").prefetch_related(
@@ -3409,7 +3420,7 @@ def _v063_psychologist_detail_queryset():
             queryset=atlas_models.PsychologistPsychologistSource.objects.select_related("source"),
         )
     )
-    incoming_person_links = atlas_models.PsychologistPsychologist.objects.filter(
+    incoming_person_links = public_resources(atlas_models.PsychologistPsychologist).filter(
         is_active=True,
         psychologist__is_active=True,
     ).select_related("psychologist").prefetch_related(
@@ -3418,7 +3429,7 @@ def _v063_psychologist_detail_queryset():
             queryset=atlas_models.PsychologistPsychologistSource.objects.select_related("source"),
         )
     )
-    timeline_links = atlas_models.TimelinePsychologist.objects.filter(
+    timeline_links = public_resources(atlas_models.TimelinePsychologist).filter(
         is_active=True,
         event__is_active=True,
     ).select_related("event").prefetch_related(
@@ -3444,7 +3455,7 @@ def _v063_psychologist_detail_queryset():
 
 
 def _v063_theory_detail_queryset():
-    psychologist_links = atlas_models.PsychologistTheory.objects.filter(
+    psychologist_links = public_resources(atlas_models.PsychologistTheory).filter(
         is_active=True,
         psychologist__is_active=True,
     ).select_related("psychologist").prefetch_related(
@@ -3453,7 +3464,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.PsychologistTheorySource.objects.select_related("source"),
         )
     )
-    concept_links = atlas_models.TheoryConcept.objects.filter(
+    concept_links = public_resources(atlas_models.TheoryConcept).filter(
         is_active=True,
         concept__is_active=True,
     ).select_related("concept").prefetch_related(
@@ -3462,7 +3473,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.TheoryConceptSource.objects.select_related("source"),
         )
     )
-    therapy_links = atlas_models.TheoryTherapy.objects.filter(
+    therapy_links = public_resources(atlas_models.TheoryTherapy).filter(
         is_active=True,
         therapy__is_active=True,
         therapy__family__is_active=True,
@@ -3472,7 +3483,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.TheoryTherapySource.objects.select_related("source"),
         )
     )
-    technique_links = atlas_models.TheoryTechnique.objects.filter(
+    technique_links = public_resources(atlas_models.TheoryTechnique).filter(
         is_active=True,
         technique__is_active=True,
     ).select_related("technique").prefetch_related(
@@ -3481,7 +3492,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.TheoryTechniqueSource.objects.select_related("source"),
         )
     )
-    outgoing_theory_links = atlas_models.TheoryTheory.objects.filter(
+    outgoing_theory_links = public_resources(atlas_models.TheoryTheory).filter(
         is_active=True,
         related_theory__is_active=True,
     ).select_related("related_theory").prefetch_related(
@@ -3490,7 +3501,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.TheoryTheorySource.objects.select_related("source"),
         )
     )
-    incoming_theory_links = atlas_models.TheoryTheory.objects.filter(
+    incoming_theory_links = public_resources(atlas_models.TheoryTheory).filter(
         is_active=True,
         theory__is_active=True,
     ).select_related("theory").prefetch_related(
@@ -3499,7 +3510,7 @@ def _v063_theory_detail_queryset():
             queryset=atlas_models.TheoryTheorySource.objects.select_related("source"),
         )
     )
-    timeline_links = atlas_models.TimelineTheory.objects.filter(
+    timeline_links = public_resources(atlas_models.TimelineTheory).filter(
         is_active=True,
         event__is_active=True,
     ).select_related("event").prefetch_related(
@@ -3526,7 +3537,7 @@ def _v063_theory_detail_queryset():
 
 
 def _v063_timeline_detail_queryset():
-    psychologist_links = atlas_models.TimelinePsychologist.objects.filter(
+    psychologist_links = public_resources(atlas_models.TimelinePsychologist).filter(
         is_active=True,
         psychologist__is_active=True,
     ).select_related("psychologist").prefetch_related(
@@ -3535,7 +3546,7 @@ def _v063_timeline_detail_queryset():
             queryset=atlas_models.TimelinePsychologistSource.objects.select_related("source"),
         )
     )
-    theory_links = atlas_models.TimelineTheory.objects.filter(
+    theory_links = public_resources(atlas_models.TimelineTheory).filter(
         is_active=True,
         theory__is_active=True,
     ).select_related("theory").prefetch_related(
@@ -3544,7 +3555,7 @@ def _v063_timeline_detail_queryset():
             queryset=atlas_models.TimelineTheorySource.objects.select_related("source"),
         )
     )
-    therapy_links = atlas_models.TimelineTherapy.objects.filter(
+    therapy_links = public_resources(atlas_models.TimelineTherapy).filter(
         is_active=True,
         therapy__is_active=True,
         therapy__family__is_active=True,
@@ -3554,7 +3565,7 @@ def _v063_timeline_detail_queryset():
             queryset=atlas_models.TimelineTherapySource.objects.select_related("source"),
         )
     )
-    technique_links = atlas_models.TimelineTechnique.objects.filter(
+    technique_links = public_resources(atlas_models.TimelineTechnique).filter(
         is_active=True,
         technique__is_active=True,
     ).select_related("technique").prefetch_related(
@@ -3563,7 +3574,7 @@ def _v063_timeline_detail_queryset():
             queryset=atlas_models.TimelineTechniqueSource.objects.select_related("source"),
         )
     )
-    concept_links = atlas_models.TimelineConcept.objects.filter(
+    concept_links = public_resources(atlas_models.TimelineConcept).filter(
         is_active=True,
         concept__is_active=True,
     ).select_related("concept").prefetch_related(
@@ -3608,31 +3619,35 @@ class PsychologistListView(PublicReadMixin, generics.ListAPIView):
             raise ValidationError({"birth_to": "birth_to نمی‌تواند قبل از birth_from باشد."})
 
         if q:
+            aliases = public_resources(atlas_models.PsychologistAlias).filter(psychologist_id=OuterRef("pk"))
             qs = qs.filter(icontains_any(
                 (
                     "name_en", "name_fa", "slug", "summary_en", "summary_fa",
-                    "role_en", "role_fa", "nationality_en", "nationality_fa", "aliases__text",
+                    "role_en", "role_fa", "nationality_en", "nationality_fa",
                 ),
                 q,
-            ))
+            ) | Q(Exists(aliases.filter(icontains_any(("text",), q)))))
         if review_status:
             qs = qs.filter(review_status=review_status)
         if nationality:
             qs = qs.filter(Q(nationality_en__icontains=nationality) | Q(nationality_fa__icontains=nationality))
         if theory:
             qs = qs.filter(
+                _history_relation_visibility(qs, "theory_links", "theory"),
                 theory_links__theory__slug=theory,
                 theory_links__is_active=True,
                 theory_links__theory__is_active=True,
             )
         if concept:
             qs = qs.filter(
+                _history_relation_visibility(qs, "concept_links", "concept"),
                 concept_links__concept__slug=concept,
                 concept_links__is_active=True,
                 concept_links__concept__is_active=True,
             )
         if therapy:
             qs = qs.filter(
+                _history_relation_visibility(qs, "therapy_links", "therapy"),
                 therapy_links__therapy__slug=therapy,
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
@@ -3672,14 +3687,15 @@ class TheoryListView(PublicReadMixin, generics.ListAPIView):
         technique = self.request.query_params.get("technique", "").strip()
 
         if q:
+            aliases = public_resources(atlas_models.TheoryAlias).filter(theory_id=OuterRef("pk"))
             qs = qs.filter(icontains_any(
                 (
                     "name_en", "name_fa", "slug", "summary_en", "summary_fa",
                     "core_proposition_en", "core_proposition_fa", "historical_context_en",
-                    "historical_context_fa", "aliases__text", "domain", "modern_status",
+                    "historical_context_fa", "domain", "modern_status",
                 ),
                 q,
-            ))
+            ) | Q(Exists(aliases.filter(icontains_any(("text",), q)))))
         if review_status:
             qs = qs.filter(review_status=review_status)
         if domain:
@@ -3688,18 +3704,21 @@ class TheoryListView(PublicReadMixin, generics.ListAPIView):
             qs = qs.filter(modern_status__iexact=modern_status)
         if psychologist:
             qs = qs.filter(
+                _history_relation_visibility(qs, "psychologist_links", "psychologist"),
                 psychologist_links__psychologist__slug=psychologist,
                 psychologist_links__is_active=True,
                 psychologist_links__psychologist__is_active=True,
             )
         if concept:
             qs = qs.filter(
+                _history_relation_visibility(qs, "concept_links", "concept"),
                 concept_links__concept__slug=concept,
                 concept_links__is_active=True,
                 concept_links__concept__is_active=True,
             )
         if therapy:
             qs = qs.filter(
+                _history_relation_visibility(qs, "therapy_links", "therapy"),
                 therapy_links__therapy__slug=therapy,
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
@@ -3707,6 +3726,7 @@ class TheoryListView(PublicReadMixin, generics.ListAPIView):
             )
         if technique:
             qs = qs.filter(
+                _history_relation_visibility(qs, "technique_links", "technique"),
                 technique_links__technique__slug=technique,
                 technique_links__is_active=True,
                 technique_links__technique__is_active=True,
@@ -3774,18 +3794,21 @@ class TimelineEventListView(PublicReadMixin, generics.ListAPIView):
             qs = qs.filter(category__iexact=category)
         if psychologist:
             qs = qs.filter(
+                _history_relation_visibility(qs, "psychologist_links", "psychologist"),
                 psychologist_links__psychologist__slug=psychologist,
                 psychologist_links__is_active=True,
                 psychologist_links__psychologist__is_active=True,
             )
         if theory:
             qs = qs.filter(
+                _history_relation_visibility(qs, "theory_links", "theory"),
                 theory_links__theory__slug=theory,
                 theory_links__is_active=True,
                 theory_links__theory__is_active=True,
             )
         if therapy:
             qs = qs.filter(
+                _history_relation_visibility(qs, "therapy_links", "therapy"),
                 therapy_links__therapy__slug=therapy,
                 therapy_links__is_active=True,
                 therapy_links__therapy__is_active=True,
@@ -3793,12 +3816,14 @@ class TimelineEventListView(PublicReadMixin, generics.ListAPIView):
             )
         if technique:
             qs = qs.filter(
+                _history_relation_visibility(qs, "technique_links", "technique"),
                 technique_links__technique__slug=technique,
                 technique_links__is_active=True,
                 technique_links__technique__is_active=True,
             )
         if concept:
             qs = qs.filter(
+                _history_relation_visibility(qs, "concept_links", "concept"),
                 concept_links__concept__slug=concept,
                 concept_links__is_active=True,
                 concept_links__concept__is_active=True,

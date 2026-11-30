@@ -82,6 +82,22 @@ for kind, path in {
     "technique-source": ("technique",), "technique-concept-source": ("relationship", "technique"),
 }.items():
     _EDITORIAL_ROOTS[kind] = (path[-1], (path,))
+from .cms_history_domains import FIELDS as HISTORY_FIELDS
+
+for kind in HISTORY_FIELDS:
+    root = ("timeline_event" if kind.startswith("timeline-") else kind.split("-")[0])
+    parent = "event" if root == "timeline_event" else root
+    if kind == root.replace("_", "-"):
+        paths = ((),)
+    elif kind in {"psychologist-psychologist", "theory-theory"}:
+        paths = ((parent,), ("related_" + parent,))
+    elif kind in {"psychologist-psychologist-source", "theory-theory-source"}:
+        paths = (("relationship", parent), ("relationship", "related_" + parent))
+    elif kind.endswith("-source") and kind not in {"psychologist-source", "theory-source", "timeline-event-source"}:
+        paths = (("relationship", parent),)
+    else:
+        paths = ((parent,),)
+    _EDITORIAL_ROOTS[kind] = (root, paths)
 _PUBLIC_ROOT_PATHS.update({kind: paths for kind, (_, paths) in _EDITORIAL_ROOTS.items()})
 _DEFAULT_ROOTS = {"brain": "brain_anatomical_entity", "assessment": "assessment_instrument"}
 _SELECTOR_NAMES = {
@@ -97,6 +113,9 @@ _SELECTOR_NAMES = {
     "technique": "TechniqueDetailView.get_queryset",
     "therapy_family": "therapy_taxonomy",
     "therapy_classification": "therapy_taxonomy",
+    "psychologist": "PsychologistDetailView.get_queryset",
+    "theory": "TheoryDetailView.get_queryset",
+    "timeline_event": "TimelineEventDetailView.get_queryset",
 }
 
 
@@ -116,6 +135,11 @@ def _visible_roots(root, ids):
     elif root == "dsm_record":
         from .dsm_views import DSMRecordDetailView
         queryset = DSMRecordDetailView().get_queryset()
+    elif root in {"psychologist", "theory", "timeline_event"}:
+        from .cms_public_rights import public_resources
+        from .models import Psychologist, Theory, TimelineEvent
+        queryset = public_resources({"psychologist": Psychologist, "theory": Theory,
+                                     "timeline_event": TimelineEvent}[root]).filter(is_active=True)
     elif root in {"therapy", "technique", "therapy_family", "therapy_classification"}:
         from .cms_public_rights import public_resources
         from .models import Technique, Therapy, TherapyClassification, TherapyFamily
@@ -212,7 +236,7 @@ def public_root_witnesses(domain, items, states):
             "candidate_public": False,
             "post_apply_projection_available": False,
         } for _ in items]
-    if domain not in {"brain", "assessment", "core", "dsm", "therapy"}:
+    if domain not in {"brain", "assessment", "core", "dsm", "therapy", "history"}:
         raise CMSFailure("PUBLIC_ROOT_DOMAIN_UNVERIFIABLE", 409)
 
     roots = []

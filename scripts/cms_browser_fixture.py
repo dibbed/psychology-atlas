@@ -143,7 +143,8 @@ for name, caps in (("owner", ["cms_owner"]), ("reader", ["cms_enter", "cms_catal
     user.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy", codename__in=caps))
     TOTPDevice.objects.create(user=user, name="default", confirmed=True)
     backup = StaticDevice.objects.create(user=user, name="backup", confirmed=True)
-    tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(8)]
+    token_count = 12 if name == "owner" and database.parent.name.startswith("atlas-p14-browser-turn08-") else 8
+    tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(token_count)]
     users[name] = {"username": user.username, "password": password, "tokens": tokens}
 
 category = Category.objects.create(slug="cms-journey-category", name_en="P06 NON-SCIENTIFIC .invalid isolated category" if phase == "p06" else "CMS journey category", name_fa="دسته‌بندی آزمون CMS", description="دادهٔ آزمون؛ محتوای علمی نیست.")
@@ -748,6 +749,9 @@ if phase == "p14":
                 "summary": "P07 PRIVATE PROPOSAL"}),
             "therapy": ("technique", {"slug": "p08-publication-review-only",
                 "name_en": "Synthetic unpublished technique", "limitations": "Synthetic educational limitation"}),
+            "history": ("timeline-event", {"slug": "p09-publication-review-only",
+                "title_en": "Synthetic unpublished event", "date_precision": "year",
+                "year_start": 1950, "event_type": "publication", "description_en": "Synthetic chronology"}),
         })
     for domain, (kind, payload) in review_proposals.items():
         initial = editorial_digest({})
@@ -764,7 +768,7 @@ if phase == "p14":
         proposal_state.version = 1
         proposal_state.save(update_fields=("current_revision", "version"))
         review_fixture["p16"][domain] = str(proposal_state.pk)
-        if domain in {"core", "therapy"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
+        if domain in {"core", "therapy", "history"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
             from django.test import Client, override_settings
             from atlas.tests_v100_p07_publication import EditorialPublicationTests
             with override_settings(ALLOWED_HOSTS=["testserver"]):

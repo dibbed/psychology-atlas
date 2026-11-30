@@ -1031,14 +1031,14 @@ class ScientificSourceSerializer(PublicModelSerializer):
         )
 
 
-class PsychologistAliasV6Serializer(serializers.ModelSerializer):
-    class Meta:
+class PsychologistAliasV6Serializer(PublicModelSerializer):
+    class Meta(PublicModelSerializer.Meta):
         model = atlas_models.PsychologistAlias
         fields = ("text", "language", "alias_type")
 
 
-class TheoryAliasV6Serializer(serializers.ModelSerializer):
-    class Meta:
+class TheoryAliasV6Serializer(PublicModelSerializer):
+    class Meta(PublicModelSerializer.Meta):
         model = atlas_models.TheoryAlias
         fields = ("text", "language", "alias_type")
 
@@ -1051,13 +1051,13 @@ def _entity_source_links(links):
             "note": link.note,
             "source": ScientificSourceSerializer(link.source).data,
         }
-        for link in links if public_visible(link.source)
+        for link in links if public_visible(link) and public_visible(link.source)
     ]
 
 
 def _relation_sources(link):
     return ScientificSourceSerializer(
-        [row.source for row in link.source_links.all()],
+        [row.source for row in link.source_links.all() if public_visible(row) and public_visible(row.source)],
         many=True,
     ).data
 
@@ -1136,7 +1136,7 @@ def _annotated_or_prefetched_count(obj, annotation, manager_name, predicate):
     value = getattr(obj, annotation, None)
     if value is not None:
         return value
-    return sum(1 for row in getattr(obj, manager_name).all() if predicate(row))
+    return sum(1 for row in getattr(obj, manager_name).all() if public_visible(row) and predicate(row))
 
 
 class PsychologistListSerializer(PublicModelSerializer):
@@ -1158,13 +1158,13 @@ class PsychologistListSerializer(PublicModelSerializer):
     def get_theory_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "theory_count", "theory_links",
-            lambda row: row.is_active and row.theory.is_active,
+            lambda row: row.is_active and row.theory.is_active and public_visible(row.theory),
         )
 
     def get_concept_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "concept_count", "concept_links",
-            lambda row: row.is_active and row.concept.is_active,
+            lambda row: row.is_active and row.concept.is_active and public_visible(row.concept),
         )
 
     def get_therapy_count(self, obj):
@@ -1176,7 +1176,7 @@ class PsychologistListSerializer(PublicModelSerializer):
     def get_timeline_event_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "timeline_event_count", "timeline_links",
-            lambda row: row.is_active and row.event.is_active,
+            lambda row: row.is_active and row.event.is_active and public_visible(row.event),
         )
 
 
@@ -1210,7 +1210,7 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.theory_links.all()
-            if link.is_active and (link.theory.is_active and public_visible(link.theory))
+            if link.is_active and public_visible(link) and (link.theory.is_active and public_visible(link.theory))
         ]
 
     def get_concepts(self, obj):
@@ -1225,7 +1225,7 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.concept_links.all()
-            if link.is_active and (link.concept.is_active and public_visible(link.concept))
+            if link.is_active and public_visible(link) and (link.concept.is_active and public_visible(link.concept))
         ]
 
     def get_therapies(self, obj):
@@ -1240,13 +1240,13 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.therapy_links.all()
-            if link.is_active and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
+            if link.is_active and public_visible(link) and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
         ]
 
     def get_related_psychologists(self, obj):
         rows = []
         for link in obj.outgoing_psychologist_links.all():
-            if link.is_active and (link.related_psychologist.is_active and public_visible(link.related_psychologist)):
+            if link.is_active and public_visible(link) and (link.related_psychologist.is_active and public_visible(link.related_psychologist)):
                 rows.append({
                     "direction": "outgoing",
                     "relationship_type": link.relationship_type,
@@ -1258,7 +1258,7 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                     "sources": _relation_sources(link),
                 })
         for link in obj.incoming_psychologist_links.all():
-            if link.is_active and (link.psychologist.is_active and public_visible(link.psychologist)):
+            if link.is_active and public_visible(link) and (link.psychologist.is_active and public_visible(link.psychologist)):
                 rows.append({
                     "direction": "incoming",
                     "relationship_type": link.relationship_type,
@@ -1281,7 +1281,7 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.timeline_links.all()
-            if link.is_active and (link.event.is_active and public_visible(link.event))
+            if link.is_active and public_visible(link) and (link.event.is_active and public_visible(link.event))
         ]
 
 
@@ -1305,13 +1305,13 @@ class TheoryListSerializer(PublicModelSerializer):
     def get_psychologist_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "psychologist_count", "psychologist_links",
-            lambda row: row.is_active and row.psychologist.is_active,
+            lambda row: row.is_active and row.psychologist.is_active and public_visible(row.psychologist),
         )
 
     def get_concept_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "concept_count", "concept_links",
-            lambda row: row.is_active and row.concept.is_active,
+            lambda row: row.is_active and row.concept.is_active and public_visible(row.concept),
         )
 
     def get_therapy_count(self, obj):
@@ -1329,7 +1329,7 @@ class TheoryListSerializer(PublicModelSerializer):
     def get_timeline_event_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "timeline_event_count", "timeline_links",
-            lambda row: row.is_active and row.event.is_active,
+            lambda row: row.is_active and row.event.is_active and public_visible(row.event),
         )
 
 
@@ -1367,7 +1367,7 @@ class TheoryDetailSerializer(TheoryListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.psychologist_links.all()
-            if link.is_active and (link.psychologist.is_active and public_visible(link.psychologist))
+            if link.is_active and public_visible(link) and (link.psychologist.is_active and public_visible(link.psychologist))
         ]
 
     def get_concepts(self, obj):
@@ -1382,7 +1382,7 @@ class TheoryDetailSerializer(TheoryListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.concept_links.all()
-            if link.is_active and (link.concept.is_active and public_visible(link.concept))
+            if link.is_active and public_visible(link) and (link.concept.is_active and public_visible(link.concept))
         ]
 
     def get_therapies(self, obj):
@@ -1397,7 +1397,7 @@ class TheoryDetailSerializer(TheoryListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.therapy_links.all()
-            if link.is_active and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
+            if link.is_active and public_visible(link) and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
         ]
 
     def get_techniques(self, obj):
@@ -1412,13 +1412,13 @@ class TheoryDetailSerializer(TheoryListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.technique_links.all()
-            if link.is_active and (link.technique.is_active and public_visible(link.technique))
+            if link.is_active and public_visible(link) and (link.technique.is_active and public_visible(link.technique))
         ]
 
     def get_related_theories(self, obj):
         rows = []
         for link in obj.outgoing_theory_links.all():
-            if link.is_active and (link.related_theory.is_active and public_visible(link.related_theory)):
+            if link.is_active and public_visible(link) and (link.related_theory.is_active and public_visible(link.related_theory)):
                 rows.append({
                     "direction": "outgoing",
                     "relationship_type": link.relationship_type,
@@ -1430,7 +1430,7 @@ class TheoryDetailSerializer(TheoryListSerializer):
                     "sources": _relation_sources(link),
                 })
         for link in obj.incoming_theory_links.all():
-            if link.is_active and (link.theory.is_active and public_visible(link.theory)):
+            if link.is_active and public_visible(link) and (link.theory.is_active and public_visible(link.theory)):
                 rows.append({
                     "direction": "incoming",
                     "relationship_type": link.relationship_type,
@@ -1453,7 +1453,7 @@ class TheoryDetailSerializer(TheoryListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.timeline_links.all()
-            if link.is_active and (link.event.is_active and public_visible(link.event))
+            if link.is_active and public_visible(link) and (link.event.is_active and public_visible(link.event))
         ]
 
 
@@ -1478,13 +1478,13 @@ class TimelineEventListSerializer(PublicModelSerializer):
     def get_psychologist_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "psychologist_count", "psychologist_links",
-            lambda row: row.is_active and row.psychologist.is_active,
+            lambda row: row.is_active and row.psychologist.is_active and public_visible(row.psychologist),
         )
 
     def get_theory_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "theory_count", "theory_links",
-            lambda row: row.is_active and row.theory.is_active,
+            lambda row: row.is_active and row.theory.is_active and public_visible(row.theory),
         )
 
     def get_therapy_count(self, obj):
@@ -1502,7 +1502,7 @@ class TimelineEventListSerializer(PublicModelSerializer):
     def get_concept_count(self, obj):
         return _annotated_or_prefetched_count(
             obj, "concept_count", "concept_links",
-            lambda row: row.is_active and row.concept.is_active,
+            lambda row: row.is_active and row.concept.is_active and public_visible(row.concept),
         )
 
 
@@ -1534,7 +1534,7 @@ class TimelineEventDetailSerializer(TimelineEventListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.psychologist_links.all()
-            if link.is_active and (link.psychologist.is_active and public_visible(link.psychologist))
+            if link.is_active and public_visible(link) and (link.psychologist.is_active and public_visible(link.psychologist))
         ]
 
     def get_theories(self, obj):
@@ -1547,7 +1547,7 @@ class TimelineEventDetailSerializer(TimelineEventListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.theory_links.all()
-            if link.is_active and (link.theory.is_active and public_visible(link.theory))
+            if link.is_active and public_visible(link) and (link.theory.is_active and public_visible(link.theory))
         ]
 
     def get_therapies(self, obj):
@@ -1560,7 +1560,7 @@ class TimelineEventDetailSerializer(TimelineEventListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.therapy_links.all()
-            if link.is_active and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
+            if link.is_active and public_visible(link) and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
         ]
 
     def get_techniques(self, obj):
@@ -1573,7 +1573,7 @@ class TimelineEventDetailSerializer(TimelineEventListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.technique_links.all()
-            if link.is_active and (link.technique.is_active and public_visible(link.technique))
+            if link.is_active and public_visible(link) and (link.technique.is_active and public_visible(link.technique))
         ]
 
     def get_concepts(self, obj):
@@ -1586,5 +1586,5 @@ class TimelineEventDetailSerializer(TimelineEventListSerializer):
                 "sources": _relation_sources(link),
             }
             for link in obj.concept_links.all()
-            if link.is_active and (link.concept.is_active and public_visible(link.concept))
+            if link.is_active and public_visible(link) and (link.concept.is_active and public_visible(link.concept))
         ]

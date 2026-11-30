@@ -1,7 +1,7 @@
 """P09 explicitly authorable historical/person/theory/timeline fields.
 
-All history proposals are private. Attribution and scientific chronology can be
-suggested but cannot rewrite canonical/public records before P16.
+History proposals are private until an authorized exact-version publication.
+Attribution and scientific chronology remain typed and source-bound.
 """
 from . import models as atlas
 

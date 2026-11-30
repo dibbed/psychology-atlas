@@ -5,7 +5,7 @@ import {cms,CmsError} from "@/lib/cms";
 import {useCms} from "@/components/cms/CmsShell";
 import EditorialRelease from "@/components/cms/EditorialRelease";
 
-type Domain="learning"|"brain"|"assessment"|"core"|"dsm"|"therapy";
+type Domain="learning"|"brain"|"assessment"|"core"|"dsm"|"therapy"|"history";
 type Item={
   kind:string;resource_id:string|number;revision_id:number|null;
   action:"create"|"update"|"activate"|"archive"|"restore";changed_public_fields:string[];

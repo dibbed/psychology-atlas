@@ -61,7 +61,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
 
         kinds = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(set(_PUBLIC_SURFACE_ROUTES), kinds)
         self.assertIsNone(_PUBLIC_SURFACE_ROUTES["brain-network"]["detail"])
@@ -99,7 +99,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         from .cms_publication_surface_parity import _EDITORIAL_ROOTS, _PUBLIC_ROOT_PATHS
         editorial = {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(editorial, set(_PUBLIC_ROOT_PATHS))
         for kind, paths in _PUBLIC_ROOT_PATHS.items():
@@ -124,7 +124,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         from .cms_publication_candidate_preview import _PUBLIC_READER_PATHS
         selected = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(set(_PUBLIC_READER_PATHS), selected)
         self.assertEqual(_PUBLIC_READER_PATHS["category"], {})

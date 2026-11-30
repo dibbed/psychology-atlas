@@ -15,6 +15,7 @@ class PublicationCandidateSelection(AppendOnlyModel):
         CORE = "core", "Core"
         DSM = "dsm", "DSM"
         THERAPY = "therapy", "Therapy"
+        HISTORY = "history", "History"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     domain = models.CharField(max_length=16, choices=Domain.choices)

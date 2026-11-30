@@ -31,6 +31,10 @@ RESOURCE_TYPES = {
     "TechniqueConceptSource": "technique_concept_source",
 }
 
+from .cms_history_domains import FIELDS as HISTORY_FIELDS
+
+RESOURCE_TYPES.update({model.__name__: kind.replace("-", "_") for kind, (model, _, _) in HISTORY_FIELDS.items()})
+
 _request_index = ContextVar("atlas_public_rights_index", default=None)
 
 

@@ -325,7 +325,7 @@ def _write_item(state, obj, candidate, payload, action):
     elif action != "restore" or state.kind not in DSM_ROWS:
         if state.kind == "dsm-record":
             candidate.search_text = dsm_search_text(vars(candidate))
-        marks_reviewed = DOMAIN_SPECS[state.kind]["domain"] == "therapy" and hasattr(candidate, "review_status")
+        marks_reviewed = DOMAIN_SPECS[state.kind]["domain"] in {"therapy", "history"} and hasattr(candidate, "review_status")
         if marks_reviewed:
             candidate.review_status = ScientificReviewStatus.REVIEWED
         if obj is None:

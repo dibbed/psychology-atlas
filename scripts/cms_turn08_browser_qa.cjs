@@ -92,7 +92,7 @@ async function getPreview(page,dossierId){
     check(true,"Real owner MFA login through same-origin proxy");
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
-    for(const domain of ["core","dsm","therapy"]){
+    for(const domain of ["core","dsm","therapy","history"]){
       await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
       const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[domain]});
       await candidate.getByRole("checkbox").check();
@@ -112,10 +112,10 @@ async function getPreview(page,dossierId){
       check(!(await panel.innerText()).includes("P07 PRIVATE")&&
         await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
         `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
-      if(domain==="core"||domain==="therapy"){
-        const slug=domain==="core"?"p07-publication-review-only":"p08-publication-review-only";
-        const path=(domain==="core"?"/api/concepts/":"/api/techniques/")+slug+"/";
-        const tokenBase=domain==="core"?2:5;
+      if(["core","therapy","history"].includes(domain)){
+        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only"}[domain];
+        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/"}[domain]+slug+"/";
+        const tokenBase={core:2,therapy:5,history:8}[domain];
         const graphHasCore=async()=>{
           const response=await fetch(reader+"/api/concept-map/");
           assert(response.ok,"Second Django reader graph responds");
@@ -140,6 +140,11 @@ async function getPreview(page,dossierId){
         const visible=await fetch(api+path);
         check(visible.ok&&(await visible.json()).slug===slug&&(await graphHasCore()),
           `${domain} final approval and MFA Apply expose the exact synthetic candidate and persist a receipt`);
+        if(domain==="history"){
+          const detail=await (await fetch(reader+path)).json();
+          check(detail.date_precision==="year"&&detail.year_start===1950&&detail.exact_date===null,
+            "P09 exact year precision survives browser publication without invented dates");
+        }
         report.isolated_public_apply=true;
         await confirmRelease("لغو تأیید انتشار",fixture.users.owner.tokens[tokenBase+2]);
         await release.getByRole("status").filter({hasText:"تأیید لغو شده"}).waitFor();

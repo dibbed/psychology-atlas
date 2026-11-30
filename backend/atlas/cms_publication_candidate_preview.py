@@ -158,7 +158,25 @@ _EDITORIAL_ROUTES = {
     "therapy-concept-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
     "technique-concept-source": {"detail": _TECHNIQUE, "graph": _GRAPH},
 }
+from .cms_history_domains import FIELDS as HISTORY_FIELDS
+
+_PSYCHOLOGIST = "/api/psychologists/{slug}/"
+_THEORY = "/api/theories/{slug}/"
+_TIMELINE = "/api/timeline/{slug}/"
+for kind in HISTORY_FIELDS:
+    root = "timeline-event" if kind.startswith("timeline-") else kind.split("-")[0]
+    detail = {"psychologist": _PSYCHOLOGIST, "theory": _THEORY, "timeline-event": _TIMELINE}[root]
+    routes = {"detail": detail}
+    if kind == root:
+        routes.update(list=detail.replace("{slug}/", ""), search=_SEARCH, graph=_GRAPH)
+    elif kind.endswith("-alias"):
+        routes["search"] = _SEARCH
+    elif kind not in {"psychologist-source", "theory-source", "timeline-event-source"}:
+        routes["graph"] = _GRAPH
+    _EDITORIAL_ROUTES[kind] = routes
+
 _EDITORIAL_READER_NAMES = {
+    _PSYCHOLOGIST: "psychologist_detail", _THEORY: "theory_detail", _TIMELINE: "timeline_detail",
     _DISORDER: "disorder_detail", _DISORDER_COMPARE: "compare_disorders",
     _CONCEPT: "concept_detail", _SEARCH: "global_search", _GRAPH: "atlas_graph",
     _DSM: "dsm_record_detail", _DSM_GRAPH: "dsm_graph", "/api/dsm/overview/": "dsm_overview",
@@ -250,6 +268,8 @@ _SAFE_FIELD_NAMES = frozenset((
     "measurement_property", "statistic", "publication_year",
     "administration", "informant", "population", "sort_order",
     "family", "classification", "therapy", "technique", "clinical_role", "evidence_basis", "role",
+    "psychologist", "related_psychologist", "theory", "related_theory", "event",
+    "relationship_type", "date_precision", "date_text", "year_start", "year_end", "exact_date", "title_en", "title_fa",
 ))
 _SEARCH_FIELDS = {
     "disorder": {"slug", "name_en", "name_fa"},
@@ -287,6 +307,15 @@ _GRAPH_FIELDS = {
     "therapy-concept": {"therapy", "concept"},
     "technique-concept": {"technique", "concept"},
 }
+
+
+for kind in ("psychologist", "theory", "timeline-event", "psychologist-alias", "theory-alias"):
+    _SEARCH_FIELDS[kind] = ({"text"} if kind.endswith("-alias") else
+                            {"slug", "title_en", "title_fa", "date_text"} if kind == "timeline-event" else
+                            {"slug", "name_en", "name_fa"})
+for kind, (_, _, fields) in HISTORY_FIELDS.items():
+    if "graph" in _EDITORIAL_ROUTES[kind]:
+        _GRAPH_FIELDS[kind] = set(fields) & _SAFE_FIELD_NAMES
 
 
 def _candidate_footprint(kind, domain, *, state=None):

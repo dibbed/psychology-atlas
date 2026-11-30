@@ -262,7 +262,7 @@ READY_CAPABILITIES |= frozenset({"cms_review_decide_dsm_source", "cms_review_dec
 # P08 editorial only; publication, withdrawal and destructive delete stay unavailable until P16.
 READY_CAPABILITIES |= frozenset("cms_therapy_" + action for action in ("view", "create", "edit", "submit", "validate", "preview", "archive"))
 READY_CAPABILITIES |= frozenset({"cms_review_decide_therapy_source", "cms_review_decide_therapy_scientific"})
-# P09: history chronology and source-backed editorial drafts only, never P16 publication.
+# P09: chronology and source-backed editorial proposals.
 READY_CAPABILITIES |= frozenset("cms_history_" + action for action in ("view","create","edit","submit","validate","preview","archive"))
 READY_CAPABILITIES |= frozenset({"cms_review_decide_history_source","cms_review_decide_history_scientific"})
 
@@ -293,13 +293,14 @@ READY_CAPABILITIES |= frozenset({
     "cms_publication_select_assessment", "cms_publication_validate_core",
     "cms_publication_validate_dsm", "cms_publication_select_core", "cms_publication_select_dsm",
     "cms_publication_validate_therapy", "cms_publication_select_therapy",
+    "cms_publication_validate_history", "cms_publication_select_history",
 })
 
 # W16-02: safe frozen review manifests only; Approval and public Apply remain unready.
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy") for operation in ("freeze", "verify"))
+    for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy", "history") for operation in ("freeze", "verify"))
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("core", "dsm", "therapy") for operation in ("approve", "apply"))
+    for domain in ("core", "dsm", "therapy", "history") for operation in ("approve", "apply"))
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,
