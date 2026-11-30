@@ -32,6 +32,9 @@ RESOURCE_TYPES = {
 }
 
 from .cms_history_domains import FIELDS as HISTORY_FIELDS
+from .cms_brain_domains import FIELDS as BRAIN_FIELDS
+
+RESOURCE_TYPES.update({model.__name__: kind.replace("-", "_") for kind, (model, _, _, _) in BRAIN_FIELDS.items()})
 
 RESOURCE_TYPES.update({model.__name__: kind.replace("-", "_") for kind, (model, _, _) in HISTORY_FIELDS.items()})
 
@@ -120,6 +123,10 @@ def _publication_visible(resource_type, pk):
         obj = DOMAIN_SPECS[kind]["model"].objects.filter(pk=pk).first()
         visible = bool(state and state.publication_receipt_id and state.publication != ContentState.Publication.WITHDRAWN
                        and obj and state.canonical_digest == digest(canonical_snapshot(kind, obj)))
+        if visible and DOMAIN_SPECS[kind]["domain"] == "brain":
+            from .cms_brain_publication import source_link_snapshot
+            effect = next((row for row in state.publication_receipt.effects if row["state_id"] == str(state.pk)), {})
+            visible = effect.get("brain_source_digest") == digest(source_link_snapshot(obj))
         if visible:
             receipts = index["receipt_checks"]
             if state.publication_receipt_id not in receipts:

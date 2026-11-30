@@ -2415,7 +2415,7 @@ def _build_atlas_graph():
     # anatomy before the per-link EXISTS query: PostgreSQL otherwise expands
     # the correlated public_sources() predicate for every hierarchy row and
     # can exceed the CI statement timeout on a freshly published corpus.
-    link_source_ids = atlas_models.BrainHierarchyLinkSource.objects.filter(
+    link_source_ids = public_resources(atlas_models.BrainHierarchyLinkSource).filter(
         relationship__child_id__in=anatomy_ids,
         relationship__parent_id__in=anatomy_ids,
         relationship__is_active=True,
@@ -2426,10 +2426,10 @@ def _build_atlas_graph():
     permitted_source_ids = list(
         public_sources().filter(pk__in=link_source_ids).values_list("pk", flat=True)
     )
-    hierarchy_sources = atlas_models.BrainHierarchyLinkSource.objects.filter(
+    hierarchy_sources = public_resources(atlas_models.BrainHierarchyLinkSource).filter(
         source_id__in=permitted_source_ids, note__regex=NONBLANK_PATTERN,
     ).select_related("source").order_by("source_id", "pk")
-    for link in atlas_models.BrainHierarchyLink.objects.filter(
+    for link in public_resources(atlas_models.BrainHierarchyLink).filter(
         is_active=True, review_status="reviewed", child_id__in=anatomy_ids, parent_id__in=anatomy_ids,
         source_version__regex=NONBLANK_PATTERN,
     ).filter(Exists(hierarchy_sources.filter(relationship_id=OuterRef("pk")))).select_related(

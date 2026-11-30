@@ -331,7 +331,7 @@ class RoleAndScopeTests(SecurityFixture, TestCase):
         owner_client = self.sign_in(self.owner)
         owner_catalog = owner_client.get(BASE + "catalog/").json()["capabilities"]
         self.assertEqual(next(c["status"] for c in owner_catalog if c["codename"] == "cms_brain_create"), "READY")
-        self.assertEqual(next(c["status"] for c in owner_catalog if c["codename"] == "cms_publication_apply_brain"), "PLANNED")
+        self.assertEqual(next(c["status"] for c in owner_catalog if c["codename"] == "cms_publication_apply_brain"), "READY")
         self.assertEqual(owner_client.get(BASE + "roles/permissions/").status_code, 200)
         self.assertNotIn("django_session", json.dumps(owner_client.get(BASE + "sessions/").json()))
         self.code(self.post(client, f"sessions/{owner_client.session['cms_session_id']}/revoke/", etag=self.etag()), "NOT_FOUND", 404)

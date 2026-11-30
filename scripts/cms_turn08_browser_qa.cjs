@@ -92,9 +92,10 @@ async function getPreview(page,dossierId){
     check(true,"Real owner MFA login through same-origin proxy");
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
-    for(const domain of ["core","dsm","therapy","history"]){
+    for(const key of ["core","dsm","therapy","history","brain_release"]){
+      const domain=key==="brain_release"?"brain":key;
       await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
-      const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[domain]});
+      const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[key]});
       await candidate.getByRole("checkbox").check();
       await page.getByRole("button",{name:"ثبت بستهٔ بازبینی بدون انتشار"}).click();
       await page.getByRole("button",{name:"بررسی وضعیت فعلی بسته"}).click();
@@ -112,10 +113,10 @@ async function getPreview(page,dossierId){
       check(!(await panel.innerText()).includes("P07 PRIVATE")&&
         await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
         `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
-      if(["core","therapy","history"].includes(domain)){
-        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only"}[domain];
-        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/"}[domain]+slug+"/";
-        const tokenBase={core:2,therapy:5,history:8}[domain];
+      if(["core","therapy","history","brain"].includes(domain)){
+        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only",brain:"p10-publication-review-only"}[domain];
+        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/",brain:"/api/brain-anatomy/"}[domain]+slug+"/";
+        const tokenBase={core:2,therapy:5,history:8,brain:11}[domain];
         const graphHasCore=async()=>{
           const response=await fetch(reader+"/api/concept-map/");
           assert(response.ok,"Second Django reader graph responds");
@@ -153,6 +154,8 @@ async function getPreview(page,dossierId){
         await releasePage.close();
       }
     }
+    await page.goto(origin+"/admin-console/publication-preflight");
+    await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
     await page.getByLabel("حوزهٔ مجاز").selectOption("brain");
     const entry=page.locator("li.card.stack").filter({hasText:"brain-anatomical-alias"}).first();
     await entry.getByRole("checkbox").check();

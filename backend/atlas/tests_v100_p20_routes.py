@@ -64,7 +64,7 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
         self.assertEqual(denied.json()["code"], "PERMISSION_DENIED")
 
     def test_all_governance_resource_selectors_respect_view_capability(self):
-        self.assertEqual(len(GOVERNANCE_REGISTRY), 98)
+        self.assertEqual(len(GOVERNANCE_REGISTRY), 99)
         owner_client = self.sign_in(self.owner)
         no_domains = self.user("p20-governance-denied", staff=True,
                                caps=("cms_enter", "cms_catalog"))

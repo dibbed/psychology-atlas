@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 
 from .brain_publication import source_is_resolved
 from .cms_audit import attribution
+from . import cms_brain_publication as brain_adapter
 from .cms_content import canonical_snapshot, digest, scoped_states
 from .cms_content_models import ContentState
 from .cms_domains import DOMAIN_SPECS, _candidate, validate_snapshot
@@ -191,6 +192,8 @@ def _check_items(actor, plan, role_version, review_policy):
         })
         if expected_action == "activate":
             evidence[-1]["activation"] = {"corpus_id": obj.pk, "source_bindings": dict(bindings), **activation}
+        if domain == "brain":
+            evidence[-1]["brain_source_ids"] = brain_adapter.source_bindings(candidate, obj, tasks, expected_action)
         items.append((state, obj, candidate, payload, expected_action))
     return items, evidence
 
@@ -300,7 +303,7 @@ def publication_decision(actor_id, session_id, plan_id, operation, data, request
         return _approval_data(approval), True
 
 
-def _write_item(state, obj, candidate, payload, action):
+def _write_item(state, obj, candidate, payload, action, evidence=None):
     model = type(candidate)
     previous_digest = state.canonical_digest
     switched_off = []
@@ -322,6 +325,8 @@ def _write_item(state, obj, candidate, payload, action):
         if hasattr(obj, "is_active") and state.kind != "dsm-record":
             obj.is_active = False
             obj.save(update_fields=["is_active", "updated_at"])
+    elif DOMAIN_SPECS[state.kind]["domain"] == "brain" and hasattr(candidate, "review_status"):
+        obj = brain_adapter.write_reviewed(candidate, obj, payload, action, evidence["brain_source_ids"])
     elif action != "restore" or state.kind not in DSM_ROWS:
         if state.kind == "dsm-record":
             candidate.search_text = dsm_search_text(vars(candidate))
@@ -354,6 +359,8 @@ def _write_item(state, obj, candidate, payload, action):
     effect = {"state_id": str(state.pk), "kind": state.kind, "canonical_id": obj.pk,
             "revision": state.current_revision_id, "action": action,
             "before_digest": previous_digest, "after_digest": state.canonical_digest}
+    if DOMAIN_SPECS[state.kind]["domain"] == "brain":
+        effect["brain_source_digest"] = digest(brain_adapter.source_link_snapshot(obj))
     if switched_off:
         effect["previous_corpora"] = switched_off
     return effect
@@ -385,11 +392,11 @@ def apply_publication(actor_id, session_id, plan_id, data, request_id):
         consume_step_up(session_id, actor, "publication_apply", str(plan.pk), data)
         effects = []
         try:
-            for state, obj, candidate, payload, action in items:
+            for (state, obj, candidate, payload, action), bound_evidence in zip(items, evidence):
                 if effects and action in {"create", "update", "restore"}:
                     validate_snapshot(state.kind, payload, obj)
-                effects.append(_write_item(state, obj, candidate, payload, action))
-        except (IntegrityError, ValidationError) as exc:
+                effects.append(_write_item(state, obj, candidate, payload, action, bound_evidence))
+        except (IntegrityError, ValidationError, ModelValidationError) as exc:
             raise CMSFailure("PUBLICATION_CANONICAL_CONFLICT", 409) from exc
         receipt = PublicationReceipt.objects.create(plan=plan, approval=approval, request_key=key,
             effects=effects, actor=actor, actor_ref=attribution(actor.pk))
