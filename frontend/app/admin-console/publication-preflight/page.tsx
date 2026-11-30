@@ -67,7 +67,8 @@ type CandidatePreview={
         schema:"cms-current-public-root-v1";
         status:"learning_candidate_inactive"|"indirect_root_unmapped"|"root_not_created"|
           "root_unresolved"|"visible_public_root"|"hidden_public_root"|"mixed_public_roots";
-        root_type:"brain_anatomical_entity"|"assessment_instrument"|null;
+        root_type:"brain_anatomical_entity"|"assessment_instrument"|"category"|"disorder"|
+          "symptom"|"concept"|"dsm_corpus"|"dsm_record"|null;
         root_count:number;visible_count:number;
         candidate_public:false;post_apply_projection_available:false;
         selector?:string;scope?:string
@@ -81,7 +82,7 @@ type CandidatePreview={
         public_candidate_payload_available:false;
       };
       mapping_complete:false;after_apply:string;
-      change_intent:"create"|"update"|"potential_activation";
+      change_intent:"create"|"update"|"archive"|"potential_activation";
       before_public_visibility:boolean|null;
       change_footprint:{changed_public_fields:string[];
         unmapped_or_private_changed_count:number;
@@ -180,7 +181,6 @@ export default function PublicationPreflight(){
   const canInventory=allowedDomains.length>0;
   const [domain,setDomain]=useState<Domain>("cases");
   const activeDomain=allowedDomains.includes(domain)?domain:allowedDomains[0]??"cases";
-  const supportsFrozenPreview=activeDomain==="learning"||activeDomain==="brain"||activeDomain==="assessment";
   const [page,setPage]=useState(1);
   const [data,setData]=useState<Inventory>();
   const [error,setError]=useState("");
@@ -215,7 +215,7 @@ export default function PublicationPreflight(){
   const retryRef=useRef<SelectionPayload|undefined>(undefined);
   const generation=useRef(0);
   const canSelect=activeDomain!=="cases"&&can("cms_publication_select_"+activeDomain);
-  const canPreview=canSelect&&supportsFrozenPreview&&can("cms_"+activeDomain+"_preview");
+  const canPreview=canSelect&&can("cms_"+activeDomain+"_preview");
   useEffect(()=>()=>{generation.current++;},[activeDomain,canSelect]);
   useEffect(()=>{
     if(!canPreview){
@@ -625,7 +625,7 @@ export default function PublicationPreflight(){
                     <code dir="ltr">{target.route}</code>:
                     <span className="muted">برای این نوع، مسیر عمومی مستقلی وجود ندارد</span>}</li>;
                 })}</ul>
-                <p className="muted">نوع تغییر مشروط: {item.change_intent==="create"?"ایجاد":item.change_intent==="update"?"ویرایش":"فعال‌سازی احتمالی"}؛ مشاهده‌پذیری عمومی خودِ نسخهٔ انتخابی: خصوصی و منتشرنشده.</p>
+                <p className="muted">نوع تغییر مشروط: {{create:"ایجاد",update:"ویرایش",archive:"بایگانی",potential_activation:"فعال‌سازی احتمالی"}[item.change_intent]}؛ مشاهده‌پذیری عمومی خودِ نسخهٔ انتخابی: خصوصی و منتشرنشده.</p>
                 <p className="muted">ریشه‌های عمومی موجود، از همان فیلتر عمومی سایت: {item.current_public_anchor.visible_count.toLocaleString("fa-IR")} از {item.current_public_anchor.root_count.toLocaleString("fa-IR")} قابل مشاهده‌اند؛
                   {item.current_public_anchor.status==="root_unresolved"||item.current_public_anchor.status==="indirect_root_unmapped"?" ریشهٔ این رابطه هنوز قابل استنتاج قطعی نیست.":
                   " این شمارش فقط دربارهٔ والد یا رکورد قبلی است، نه مجوز نشرِ کاندیدای خصوصی."}</p>
@@ -636,10 +636,10 @@ export default function PublicationPreflight(){
             {preparationCheck&&<p role="status">{preparationCheck.snapshot_current?
               "نسخه و شواهدِ بررسی‌شده با پروندهٔ ثابت مطابق‌اند. هنوز مجوز انتشار وجود ندارد.":
               "نسخه، سیاست یا شواهد از زمان ثبت پرونده تغییر کرده‌اند. پرونده باید مجدداً آماده شود."}</p>}
-            {supportsFrozenPreview&&<FrozenManifestPanel key={preparation.id}
+            <FrozenManifestPanel key={preparation.id}
               domain={activeDomain} dossierId={preparation.id}
               dossierDigest={preparation.dossier_digest}
-              valid={preparationCheck?.snapshot_current===true}/>}
+              valid={preparationCheck?.snapshot_current===true}/>
             <p className="muted">این رسید مجوز نشر عمومی یا تأیید مستقل انسانی نیست. مانیفست بررسی ثابت نیز مجوز Apply نیست.</p>
           </section>}
         </div>}

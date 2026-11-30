@@ -296,7 +296,7 @@ READY_CAPABILITIES |= frozenset({
 
 # W16-02: safe frozen review manifests only; Approval and public Apply remain unready.
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("learning", "brain", "assessment") for operation in ("freeze", "verify"))
+    for domain in ("learning", "brain", "assessment", "core", "dsm") for operation in ("freeze", "verify"))
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,

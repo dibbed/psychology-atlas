@@ -104,6 +104,23 @@ class GenericFrozenManifestTests(SecurityFixture, TestCase):
         self.assertEqual(PublicationFrozenManifest.objects.get(pk=result["id"]).manifest_digest,
                          result["manifest_digest"])
 
+    def test_freeze_can_bind_the_exact_dry_run_without_writing_on_drift(self):
+        from .cms_publication_plan_models import PublicationFrozenManifest
+
+        dry = self.owner_client.get(BASE + self.url + "dry-run/").json()
+        key = uuid.uuid4()
+        self.code(self.freeze(key, manifest_digest="0" * 64), "MANIFEST_DRY_RUN_STALE", 412)
+        self.assertFalse(PublicationFrozenManifest.objects.exists())
+        self.assertFalse(AdminAuditEvent.objects.filter(action="publication.review_manifest_frozen").exists())
+
+        first = self.freeze(key, manifest_digest=dry["manifest_digest"])
+        self.assertEqual(first.status_code, 201, first.content[:400])
+        recovered = self.freeze(key, manifest_digest=dry["manifest_digest"])
+        self.assertEqual(recovered.status_code, 200, recovered.content[:400])
+        self.assertEqual(recovered.json()["id"], first.json()["id"])
+        self.code(self.freeze(key, manifest_digest="0" * 64), "IDEMPOTENCY_CONFLICT", 409)
+        self.assertEqual(PublicationFrozenManifest.objects.count(), 1)
+
     def test_learning_manifest_hides_question_and_answer_keys_and_stays_inactive(self):
         from .models import Category, Disorder, Quiz, QuizQuestion, QuizChoice
         from .cms_publication_plan_models import PublicationFrozenManifest

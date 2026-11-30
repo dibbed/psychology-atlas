@@ -61,7 +61,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
 
         kinds = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm")
         }
         self.assertEqual(set(_PUBLIC_SURFACE_ROUTES), kinds)
         self.assertIsNone(_PUBLIC_SURFACE_ROUTES["brain-network"]["detail"])
@@ -69,15 +69,17 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["flashcard"]["list"], "/api/flashcards/")
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["quiz"]["detail"], "/api/quizzes/{slug}/")
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["assessment-instrument"]["graph"], "/api/concept-map/")
+        compared_as_disorder = {"disorder", "symptom", "disorder-symptom", "differential-relationship",
+                                "disorder-source", "disorder-concept"}
         for kind, routes in _PUBLIC_SURFACE_ROUTES.items():
-            self.assertIsNone(routes.get("compare"), kind)
+            self.assertEqual(routes["compare"], "/api/disorders/compare/" if kind in compared_as_disorder else None)
             for surface, route in routes.items():
                 if route is None:
                     continue
                 with self.subTest(kind=kind, surface=surface, route=route):
                     self.assertTrue(route.startswith("/api/"))
                     self.assertNotIn("PRIVATE", route)
-                    concrete = route.replace("{slug}", "synthetic-qa")
+                    concrete = route.replace("{slug}", "synthetic-qa").replace("{master_id}", "synthetic-qa")
                     try:
                         match = resolve(concrete)
                     except Resolver404:
@@ -86,10 +88,10 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
 
     def test_public_root_paths_are_typed_and_cover_supported_editorial_kinds(self):
         from .cms_domains import DOMAIN_SPECS
-        from .cms_publication_surface_parity import _PUBLIC_ROOT_PATHS
+        from .cms_publication_surface_parity import _P07_ROOTS, _PUBLIC_ROOT_PATHS
         editorial = {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm")
         }
         self.assertEqual(editorial, set(_PUBLIC_ROOT_PATHS))
         for kind, paths in _PUBLIC_ROOT_PATHS.items():
@@ -102,9 +104,11 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
                         field = current._meta.get_field(field_name)
                         self.assertTrue(field.is_relation and field.many_to_one)
                         current = field.remote_field.model
-                    expected = ("BrainAnatomicalEntity" if kind.startswith("brain-")
-                                else "AssessmentInstrument")
-                    self.assertEqual(current.__name__, expected)
+                    if kind in _P07_ROOTS:
+                        expected = _P07_ROOTS[kind][0].replace("_", "-")
+                    else:
+                        expected = "brain-anatomical-entity" if kind.startswith("brain-") else "assessment-instrument"
+                    self.assertIs(current, DOMAIN_SPECS[expected]["model"])
 
     def test_private_reader_topology_covers_every_supported_selected_kind(self):
         from .cms_domains import DOMAIN_SPECS
@@ -112,10 +116,11 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         from .cms_publication_candidate_preview import _PUBLIC_READER_PATHS
         selected = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm")
         }
         self.assertEqual(set(_PUBLIC_READER_PATHS), selected)
-        self.assertTrue(all("detail" in _PUBLIC_READER_PATHS[kind] for kind in selected))
+        self.assertEqual(_PUBLIC_READER_PATHS["category"], {})
+        self.assertTrue(all("detail" in _PUBLIC_READER_PATHS[kind] for kind in selected - {"category"}))
         self.assertTrue(all(
             set(readers) <= {"detail", "search", "graph", "compare"}
             for readers in _PUBLIC_READER_PATHS.values()))

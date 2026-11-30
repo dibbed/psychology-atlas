@@ -13,13 +13,14 @@ from .cms_learning_fingerprint import KIND_MODELS
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_publication_surface_parity import public_root_witnesses
 from .cms_publication_preparation import _owned_dossier, verify_preparation
+from .cms_publication_selection_models import PublicationCandidateSelection
 from .cms_sessions import current_session
 
 
 # Explicitly limited to short identity fields already present on the exact
 # selected version. Source metadata, raw notes and other texts are not copied.
 _DISPLAY_FIELDS = ("slug", "key", "name_en", "name_fa", "label", "title")
-SUPPORTED_DOMAINS = frozenset({"learning", "brain", "assessment"})
+SUPPORTED_DOMAINS = frozenset(PublicationCandidateSelection.Domain.values)
 
 # Reader topology is a private impact *hint* only, not a serializer or proof
 # that a draft would be published. Unknown consumers must remain unknown.
@@ -110,7 +111,42 @@ _ANATOMY = "/api/brain-anatomy/{slug}/"
 _ASSESSMENT = "/api/assessments/{slug}/"
 _SEARCH = "/api/search/"
 _GRAPH = "/api/concept-map/"
+_DISORDER = "/api/disorders/{slug}/"
+_DISORDER_COMPARE = "/api/disorders/compare/"
+_CONCEPT = "/api/concepts/{slug}/"
+_DSM = "/api/dsm/records/{master_id}/"
+_DSM_GRAPH = "/api/dsm/graph/"
+_CORE_DISORDER_READERS = {"detail": _DISORDER, "compare": _DISORDER_COMPARE}
+_CORE_CONCEPT_READERS = {"detail": _CONCEPT}
+_P07_ROUTES = {
+    "category": {"list": "/api/categories/"},
+    "disorder": {**_CORE_DISORDER_READERS, "list": "/api/disorders/", "search": _SEARCH, "graph": _GRAPH},
+    "symptom": {**_CORE_DISORDER_READERS, "search": _SEARCH, "graph": _GRAPH},
+    "disorder-symptom": {**_CORE_DISORDER_READERS, "search": _SEARCH, "graph": _GRAPH},
+    "differential-relationship": _CORE_DISORDER_READERS,
+    "disorder-source": _CORE_DISORDER_READERS,
+    "concept": {**_CORE_CONCEPT_READERS, "list": "/api/concepts/", "search": _SEARCH, "graph": _GRAPH},
+    "concept-relationship": {**_CORE_CONCEPT_READERS, "graph": _GRAPH},
+    "concept-alias": {**_CORE_CONCEPT_READERS, "search": _SEARCH},
+    "concept-relationship-source": _CORE_CONCEPT_READERS,
+    "concept-symptom": {**_CORE_CONCEPT_READERS, "graph": _GRAPH},
+    "concept-symptom-source": _CORE_CONCEPT_READERS,
+    "disorder-concept": {**_CORE_DISORDER_READERS, "graph": _GRAPH},
+    "concept-source": _CORE_CONCEPT_READERS,
+    "dsm-corpus": {"list": "/api/dsm/records/", "detail": "/api/dsm/overview/", "graph": _DSM_GRAPH},
+    "dsm-record": {"list": "/api/dsm/records/", "detail": _DSM, "graph": _DSM_GRAPH},
+    "dsm-record-relation": {"detail": _DSM, "graph": _DSM_GRAPH},
+}
+_P07_READER_NAMES = {
+    _DISORDER: "disorder_detail", _DISORDER_COMPARE: "compare_disorders",
+    _CONCEPT: "concept_detail", _SEARCH: "global_search", _GRAPH: "atlas_graph",
+    _DSM: "dsm_record_detail", _DSM_GRAPH: "dsm_graph", "/api/dsm/overview/": "dsm_overview",
+}
+_PUBLIC_READER_PATHS.update({kind: {
+    surface: _P07_READER_NAMES[route] for surface, route in routes.items() if surface != "list"
+} for kind, routes in _P07_ROUTES.items()})
 _PUBLIC_SURFACE_ROUTES = {
+    **_P07_ROUTES,
     "brain-anatomical-entity": {
         "list": "/api/brain-anatomy/", "detail": _ANATOMY,
         "search": _SEARCH, "graph": _GRAPH,
@@ -193,6 +229,10 @@ _SAFE_FIELD_NAMES = frozenset((
     "administration", "informant", "population", "sort_order",
 ))
 _SEARCH_FIELDS = {
+    "disorder": {"slug", "name_en", "name_fa"},
+    "symptom": {"slug", "name_en", "name_fa"},
+    "concept": {"slug", "name_en", "name_fa"},
+    "concept-alias": {"text"},
     "brain-anatomical-entity": {"slug", "name_en", "name_fa"},
     "brain-anatomical-alias": {"text", "language", "alias_type"},
     "assessment-instrument": {"slug", "name_en", "name_fa"},
@@ -200,6 +240,9 @@ _SEARCH_FIELDS = {
     "assessment-alias": {"text", "language", "alias_type"},
 }
 _GRAPH_FIELDS = {
+    "disorder": {"slug", "name_en", "name_fa"},
+    "symptom": {"slug", "name_en", "name_fa"},
+    "concept": {"slug", "name_en", "name_fa", "kind"},
     "brain-anatomical-entity": {"slug", "name_en", "name_fa", "kind", "laterality"},
     "brain-anatomical-alias": {"text", "language", "alias_type", "entity"},
     "brain-network": {"slug", "name_en", "name_fa", "kind"},
@@ -233,6 +276,11 @@ def _candidate_footprint(kind, domain, *, state=None):
         raise CMSFailure("CANDIDATE_PREVIEW_UNVERIFIABLE", 409)
     revision = state.current_revision
     baseline = {}
+    action = "create" if state.canonical_pk is None else "update"
+    if revision.intent == "archive":
+        if state.canonical_pk is None:
+            raise CMSFailure("CANDIDATE_PREVIEW_UNVERIFIABLE", 409)
+        action = "archive"
     if state.canonical_pk is not None:
         obj = DOMAIN_SPECS[kind]["model"].objects.select_for_update().filter(
             pk=state.canonical_pk).first()
@@ -261,7 +309,7 @@ def _candidate_footprint(kind, domain, *, state=None):
             "detail": sorted(safe),
             "search": sorted(search),
             "graph": sorted(graph),
-            "compare": [],
+            "compare": sorted(safe) if _PUBLIC_SURFACE_ROUTES[kind]["compare"] else [],
         },
     }
     if state.canonical_pk is None:
@@ -277,7 +325,7 @@ def _candidate_footprint(kind, domain, *, state=None):
         # Unknown is safer than claiming they were/weren't public.
         before_public = None
     return {
-        "change_intent": "create" if state.canonical_pk is None else "update",
+        "change_intent": action,
         "before_public_visibility": before_public,
         "change_footprint": footprint,
     }

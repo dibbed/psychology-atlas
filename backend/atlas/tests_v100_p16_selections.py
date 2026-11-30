@@ -3,7 +3,7 @@ import uuid
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
-from .cms_content import digest
+from .cms_content import canonical_snapshot, digest
 from .cms_content_models import ContentState, ContentRevision
 from .models import Category, Concept, DSMCorpus, DSMRecord, Disorder, Quiz, QuizQuestion, QuizChoice, SourceReference, StudyActivity
 from .tests_v100_p01 import BASE, SecurityFixture
@@ -29,13 +29,15 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
         self.brain = self.proposal("brain-anatomical-entity", "P16 confidential brain")
         self.assessment = self.proposal("assessment-instrument", "P16 confidential assessment")
 
-    def proposal(self, kind, name, payload=None):
-        state = ContentState.objects.create(kind=kind, canonical_digest=digest({}))
+    def proposal(self, kind, name, payload=None, *, canonical=None, intent="edit"):
+        base = digest(canonical_snapshot(kind, canonical)) if canonical is not None else digest({})
+        state = ContentState.objects.create(kind=kind, canonical_digest=base,
+                                            canonical_pk=canonical.pk if canonical is not None else None)
         data = payload if payload is not None else {"name_en": name}
         revision = ContentRevision.objects.create(
-            state=state, sequence=1, base_version=0, base_digest=digest({}),
+            state=state, sequence=1, base_version=0, base_digest=base,
             payload=data, payload_digest=digest(data), dependency_digest=digest({}),
-            status="draft", actor=self.owner,
+            status="draft", actor=self.owner, intent=intent,
         )
         state.version, state.current_revision = 1, revision
         state.save(update_fields=("version", "current_revision"))
@@ -92,7 +94,7 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
             PublicationCandidateSelection.objects.filter(pk=row.pk).delete()
 
     def test_core_and_dsm_prepare_exact_private_editorial_candidates(self):
-        concept = Concept.objects.create(slug="p07-review-concept", name_en="Synthetic concept")
+        concept = Concept.objects.create(slug="p07-review-concept", name_en="Synthetic concept", is_active=True)
         source = SourceReference.objects.create(
             title="Synthetic reference", citation="Disposable test fixture",
             url="https://example.invalid/p07", verification_status="source_checked",
@@ -106,13 +108,17 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
             "dsm": self.proposal("dsm-record", "", {"corpus": corpus.pk, "master_id": "P07-QA",
                                                        "summary": "PRIVATE_PROPOSAL_VALUE"}),
         }
+        archive = self.proposal("concept", concept.name_en, canonical=concept, intent="archive")
         dossiers = {}
         for domain, proposal in cases.items():
             with self.subTest(domain=domain):
                 entry = self.entry(domain, proposal.kind, str(proposal.pk))
                 other_domain = "dsm" if domain == "core" else "core"
                 self.assertEqual(self.post_selection(other_domain, [entry]).status_code, 400)
-                selected = self.post_selection(domain, [entry])
+                entries = [entry]
+                if domain == "core":
+                    entries.append(self.entry(domain, archive.kind, str(archive.pk)))
+                selected = self.post_selection(domain, entries)
                 self.assertEqual(selected.status_code, 201, selected.content[:400])
                 picked = selected.json()
                 selection_url = f'publication/selections/{picked["id"]}/'
@@ -130,8 +136,28 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
                 self.assertFalse(dossier["approved"])
                 self.assertFalse(dossier["publication_available"])
                 self.assertNotIn(b"PRIVATE_", selected.content + current.content + prepared.content)
-                self.assertEqual(self.owner_client.get(
-                    BASE + f'publication/preparations/{dossier["id"]}/dry-run/').status_code, 404)
+                dossier_url = f'publication/preparations/{dossier["id"]}/'
+                dry = self.owner_client.get(BASE + dossier_url + "dry-run/")
+                self.assertEqual(dry.status_code, 200, dry.content[:400])
+                draft = dry.json()
+                actions = {action["kind"]: action for action in draft["actions"]}
+                if domain == "core":
+                    self.assertEqual(actions["concept"]["action"], "archive")
+                    self.assertEqual(actions["concept"]["current_public_anchor"]["visible_count"], 1)
+                    route = actions["concept"]["public_reader_contract"]["surfaces"]["detail"]["route"]
+                    self.assertEqual(route, "/api/concepts/{slug}/")
+                    self.assertEqual(self.client.get(route.format(slug=concept.slug)).status_code, 200)
+                else:
+                    self.assertEqual(actions["dsm-record"]["action"], "create")
+                    self.assertEqual(actions["dsm-record"]["current_public_anchor"]["root_count"], 0)
+                self.assertIsNone(draft["public_projection"])
+                self.assertFalse(draft["publication_available"])
+                frozen = self.post(self.owner_client, dossier_url + "freeze/", {
+                    "request_key": str(uuid.uuid4()), "dossier_digest": dossier["dossier_digest"],
+                })
+                self.assertEqual(frozen.status_code, 201, frozen.content[:400])
+                self.assertEqual(frozen.json()["manifest_digest"], draft["manifest_digest"])
+                self.assertNotIn(b"PRIVATE_", dry.content + frozen.content)
                 self.assertEqual(self.owner_client.get(
                     BASE + f'publication/preparations/?domain={domain}').json()["count"], 1)
 
@@ -140,7 +166,7 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
         )))
         inventory = scoped.get(BASE + "publication/preflight/?domain=core")
         self.assertEqual(inventory.status_code, 200, inventory.content[:300])
-        self.assertEqual(inventory.json()["count"], 0)
+        self.assertEqual([item["kind"] for item in inventory.json()["results"]], ["concept"])
         self.assertEqual(scoped.get(BASE + "publication/preflight/?domain=dsm").status_code, 403)
         for dossier_id in dossiers.values():
             self.assertEqual(scoped.get(BASE + f"publication/preparations/{dossier_id}/").status_code, 404)
@@ -151,6 +177,8 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
         self.assertTrue(self.owner_client.get(
             BASE + f'publication/preparations/{dossiers["dsm"]}/verify/').json()["snapshot_current"])
         self.assertFalse(DSMRecord.objects.filter(corpus=corpus).exists())
+        concept.refresh_from_db()
+        self.assertTrue(concept.is_active)
         corpus.refresh_from_db()
         self.assertFalse(corpus.is_active)
         self.assertEqual(corpus.raw_document, {"raw": "PRIVATE_CORPUS_ARCHIVE"})

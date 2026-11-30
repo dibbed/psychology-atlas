@@ -261,15 +261,18 @@ def logout(request):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@api_view(["GET"])
-def categories(request):
-    data = []
-    qs = (
+def public_categories():
+    return (
         public_resources(Category).filter(is_active=True)
         .annotate(disorder_count=Count("disorders", filter=Q(disorders__is_active=True)))
         .filter(disorder_count__gt=0)
     )
-    for category in qs:
+
+
+@api_view(["GET"])
+def categories(request):
+    data = []
+    for category in public_categories():
         data.append({
             "slug": category.slug,
             "name_en": category.name_en,
@@ -976,6 +979,10 @@ def concept_view(request, slug):
     })
 
 
+def public_search_symptoms():
+    return public_resources(Symptom).filter(disorder_links__disorder__is_active=True)
+
+
 @api_view(["GET"])
 def global_search(request):
     q = request.query_params.get("q", "").strip()
@@ -1038,7 +1045,7 @@ def global_search(request):
         ).distinct()[:10]
     )
     symptoms = list(
-        public_resources(Symptom).filter(disorder_links__disorder__is_active=True)
+        public_search_symptoms()
         .filter(icontains_any(("slug", "name_en", "name_fa", "description"), q))
         .prefetch_related("disorder_links__disorder__category")
         .distinct()[:10]

@@ -103,8 +103,13 @@ async function getPreview(page,dossierId){
       await dossier.getByRole("status").filter({hasText:"با پروندهٔ ثابت مطابق‌اند"}).waitFor();
       check(!(await dossier.innerText()).includes("P07 PRIVATE"),
         `P07 ${domain} seals and rechecks the exact private dossier without displaying raw content`);
-      check(await dossier.getByRole("button",{name:/Dry-run|Apply|پیش‌نمایش خصوصی دقیق/}).count()===0,
-        `P07 ${domain} only exposes the supported preparation actions`);
+      const panel=dossier.getByRole("region",{name:"مانیفست ثابت بررسی پیش از انتشار"});
+      await panel.getByRole("button",{name:"ساخت Dry-run با نسخهٔ فعلی پرونده"}).click();
+      await panel.getByRole("button",{name:"ثبت Immutable Frozen Review Manifest"}).click();
+      await panel.getByText("مانیفست بررسی منجمد شد.",{exact:false}).waitFor();
+      check(!(await panel.innerText()).includes("P07 PRIVATE")&&
+        await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
+        `P07 ${domain} freezes a private manifest and displays its receipt without offering public actions`);
     }
     await page.getByLabel("حوزهٔ مجاز").selectOption("brain");
     const entry=page.locator("li.card.stack").filter({hasText:"brain-anatomical-alias"}).first();
