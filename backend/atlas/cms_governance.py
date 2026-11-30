@@ -117,7 +117,7 @@ REGISTRY.update({
          ("source", "source_reference"))),
 })
 MATERIALS = frozenset({"metadata", "image", "text", "translation", "item", "instruction", "questionnaire", "manual"})
-REVISION_RIGHTS_TYPES = {"core": "core_content_revision", "dsm": "dsm_content_revision"}
+REVISION_RIGHTS_TYPES = {domain: f"{domain}_content_revision" for domain in ("core", "dsm", "therapy")}
 REGISTRY.update({kind: (ContentRevision, domain, "id", None, None, ())
                  for domain, kind in REVISION_RIGHTS_TYPES.items()})
 USES = frozenset({"public_display", "digital", "commercial", "redistribution", "derivative", "translation", "owner_access", "metadata_listing"})

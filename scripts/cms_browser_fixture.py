@@ -746,6 +746,8 @@ if phase == "p14":
                 "name_en": "Synthetic unpublished concept", "simple_definition": "Synthetic public definition"}),
             "dsm": ("dsm-record", {"corpus": corpus.pk, "master_id": "P07-QA",
                 "summary": "P07 PRIVATE PROPOSAL"}),
+            "therapy": ("technique", {"slug": "p08-publication-review-only",
+                "name_en": "Synthetic unpublished technique", "limitations": "Synthetic educational limitation"}),
         })
     for domain, (kind, payload) in review_proposals.items():
         initial = editorial_digest({})
@@ -762,7 +764,7 @@ if phase == "p14":
         proposal_state.version = 1
         proposal_state.save(update_fields=("current_revision", "version"))
         review_fixture["p16"][domain] = str(proposal_state.pk)
-        if domain == "core" and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
+        if domain in {"core", "therapy"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
             from django.test import Client, override_settings
             from atlas.tests_v100_p07_publication import EditorialPublicationTests
             with override_settings(ALLOWED_HOSTS=["testserver"]):
@@ -777,8 +779,8 @@ if phase == "p14":
                     "method": "recovery", "token": journey.backup(journey.owner),
                 }))
                 journey.review(proposal_state)
-                journey.rights(proposal_state, "core")
-                journey.rights(proposal_state, "core", "text")
+                journey.rights(proposal_state, domain)
+                journey.rights(proposal_state, domain, "text")
 
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord

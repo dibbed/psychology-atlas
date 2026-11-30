@@ -116,9 +116,13 @@ _DISORDER_COMPARE = "/api/disorders/compare/"
 _CONCEPT = "/api/concepts/{slug}/"
 _DSM = "/api/dsm/records/{master_id}/"
 _DSM_GRAPH = "/api/dsm/graph/"
+_THERAPY = "/api/therapies/{slug}/"
+_TECHNIQUE = "/api/techniques/{slug}/"
+_THERAPY_COMPARE = "/api/therapies/compare/"
+_THERAPY_TAXONOMY = "/api/therapies/taxonomy/"
 _CORE_DISORDER_READERS = {"detail": _DISORDER, "compare": _DISORDER_COMPARE}
 _CORE_CONCEPT_READERS = {"detail": _CONCEPT}
-_P07_ROUTES = {
+_EDITORIAL_ROUTES = {
     "category": {"list": "/api/categories/"},
     "disorder": {**_CORE_DISORDER_READERS, "list": "/api/disorders/", "search": _SEARCH, "graph": _GRAPH},
     "symptom": {**_CORE_DISORDER_READERS, "search": _SEARCH, "graph": _GRAPH},
@@ -136,17 +140,35 @@ _P07_ROUTES = {
     "dsm-corpus": {"list": "/api/dsm/records/", "detail": "/api/dsm/overview/", "graph": _DSM_GRAPH},
     "dsm-record": {"list": "/api/dsm/records/", "detail": _DSM, "graph": _DSM_GRAPH},
     "dsm-record-relation": {"detail": _DSM, "graph": _DSM_GRAPH},
+    "therapy-family": {"list": _THERAPY_TAXONOMY},
+    "therapy-classification": {"list": _THERAPY_TAXONOMY},
+    "therapy": {"list": "/api/therapies/", "detail": _THERAPY, "compare": _THERAPY_COMPARE, "search": _SEARCH, "graph": _GRAPH},
+    "technique": {"list": "/api/techniques/", "detail": _TECHNIQUE, "search": _SEARCH, "graph": _GRAPH},
+    "therapy-classification-link": {"detail": _THERAPY, "compare": _THERAPY_COMPARE},
+    "therapy-disorder": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-technique": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-concept": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "technique-concept": {"detail": _TECHNIQUE, "graph": _GRAPH},
+    "therapy-alias": {"detail": _THERAPY, "search": _SEARCH, "compare": _THERAPY_COMPARE},
+    "technique-alias": {"detail": _TECHNIQUE, "search": _SEARCH},
+    "therapy-source": {"detail": _THERAPY, "compare": _THERAPY_COMPARE},
+    "technique-source": {"detail": _TECHNIQUE},
+    "therapy-technique-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-disorder-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-concept-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "technique-concept-source": {"detail": _TECHNIQUE, "graph": _GRAPH},
 }
-_P07_READER_NAMES = {
+_EDITORIAL_READER_NAMES = {
     _DISORDER: "disorder_detail", _DISORDER_COMPARE: "compare_disorders",
     _CONCEPT: "concept_detail", _SEARCH: "global_search", _GRAPH: "atlas_graph",
     _DSM: "dsm_record_detail", _DSM_GRAPH: "dsm_graph", "/api/dsm/overview/": "dsm_overview",
+    _THERAPY: "therapy_detail", _TECHNIQUE: "technique_detail", _THERAPY_COMPARE: "compare_therapies",
 }
 _PUBLIC_READER_PATHS.update({kind: {
-    surface: _P07_READER_NAMES[route] for surface, route in routes.items() if surface != "list"
-} for kind, routes in _P07_ROUTES.items()})
+    surface: _EDITORIAL_READER_NAMES[route] for surface, route in routes.items() if surface != "list"
+} for kind, routes in _EDITORIAL_ROUTES.items()})
 _PUBLIC_SURFACE_ROUTES = {
-    **_P07_ROUTES,
+    **_EDITORIAL_ROUTES,
     "brain-anatomical-entity": {
         "list": "/api/brain-anatomy/", "detail": _ANATOMY,
         "search": _SEARCH, "graph": _GRAPH,
@@ -227,6 +249,7 @@ _SAFE_FIELD_NAMES = frozenset((
     "authorization_status", "license_status", "availability",
     "measurement_property", "statistic", "publication_year",
     "administration", "informant", "population", "sort_order",
+    "family", "classification", "therapy", "technique", "clinical_role", "evidence_basis", "role",
 ))
 _SEARCH_FIELDS = {
     "disorder": {"slug", "name_en", "name_fa"},
@@ -238,6 +261,10 @@ _SEARCH_FIELDS = {
     "assessment-instrument": {"slug", "name_en", "name_fa"},
     "assessment-version": {"key", "label"},
     "assessment-alias": {"text", "language", "alias_type"},
+    "therapy": {"slug", "name_en", "name_fa"},
+    "technique": {"slug", "name_en", "name_fa"},
+    "therapy-alias": {"text", "language", "alias_type"},
+    "technique-alias": {"text", "language", "alias_type"},
 }
 _GRAPH_FIELDS = {
     "disorder": {"slug", "name_en", "name_fa"},
@@ -253,6 +280,12 @@ _GRAPH_FIELDS = {
     "assessment-instrument": {"slug", "name_en", "name_fa"},
     "assessment-alias": {"text", "instrument", "version"},
     "assessment-relation": {"version", "concept", "symptom", "disorder", "predicate"},
+    "therapy": {"slug", "name_en", "name_fa", "family"},
+    "technique": {"slug", "name_en", "name_fa"},
+    "therapy-disorder": {"therapy", "disorder", "clinical_role", "evidence_basis"},
+    "therapy-technique": {"therapy", "technique", "role"},
+    "therapy-concept": {"therapy", "concept"},
+    "technique-concept": {"technique", "concept"},
 }
 
 

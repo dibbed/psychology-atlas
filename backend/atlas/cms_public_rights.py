@@ -22,6 +22,13 @@ RESOURCE_TYPES = {
     "ConceptAlias": "concept_alias", "ConceptRelationship": "concept_relationship",
     "ConceptRelationshipSource": "concept_relationship_source", "ConceptSymptom": "concept_symptom",
     "ConceptSymptomSource": "concept_symptom_source", "ConceptSource": "concept_source",
+    "TherapyFamily": "therapy_family", "TherapyClassification": "therapy_classification",
+    "TherapyClassificationLink": "therapy_classification_link", "TherapyDisorder": "therapy_disorder",
+    "TherapyTechnique": "therapy_technique", "TherapyConcept": "therapy_concept", "TechniqueConcept": "technique_concept",
+    "TherapyAlias": "therapy_alias", "TechniqueAlias": "technique_alias", "TherapySource": "therapy_source",
+    "TechniqueSource": "technique_source", "TherapyTechniqueSource": "therapy_technique_source",
+    "TherapyDisorderSource": "therapy_disorder_source", "TherapyConceptSource": "therapy_concept_source",
+    "TechniqueConceptSource": "technique_concept_source",
 }
 
 _request_index = ContextVar("atlas_public_rights_index", default=None)
@@ -158,6 +165,9 @@ def public_resources(model):
         from .models import DSMCorpus
         visible_corpus = public_rights(DSMCorpus.objects.filter(is_active=True), "dsm_corpus")
         rows = rows.filter(corpus__in=visible_corpus.order_by("-version_date", "-id").values("pk")[:1])
+    elif kind == "therapy":
+        from .models import TherapyFamily
+        rows = rows.filter(family__in=public_resources(TherapyFamily).filter(is_active=True))
     return public_rights(rows, kind)
 
 
@@ -173,6 +183,8 @@ def public_visible(obj, material="metadata", intended_use="public_display"):
     if kind is None:
         return True
     if kind in {"quiz", "flashcard"} and obj.archived_at is not None:
+        return False
+    if kind == "therapy" and not scope_visible("therapy_family", obj.family_id):
         return False
     return scope_visible(kind, obj.pk, material, intended_use)
 

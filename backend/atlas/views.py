@@ -659,13 +659,11 @@ def dashboard(request):
     concept_notes_qs = ConceptNote.objects.filter(user=request.user, concept__is_active=True).select_related("concept").order_by("-updated_at")
     therapy_bookmarks_qs = TherapyBookmark.objects.filter(
         user=request.user,
-        therapy__is_active=True,
-        therapy__family__is_active=True,
+        therapy__in=public_resources(Therapy).filter(is_active=True),
     ).select_related("therapy", "therapy__family").order_by("-created_at")
     therapy_notes_qs = TherapyNote.objects.filter(
         user=request.user,
-        therapy__is_active=True,
-        therapy__family__is_active=True,
+        therapy__in=public_resources(Therapy).filter(is_active=True),
     ).select_related("therapy", "therapy__family").order_by("-updated_at")
     concept_progress_qs = UserConceptProgress.objects.filter(user=request.user, concept__is_active=True).select_related("concept")
     visible_cards = public_items(available_flashcards())
@@ -995,6 +993,12 @@ def _public_concept_alias_match(q):
     return Q(pk__in=aliases.values("concept_id"))
 
 
+def _therapy_alias_match(q, *, technique=False, exact=False):
+    model, parent = (atlas_models.TechniqueAlias, "technique_id") if technique else (atlas_models.TherapyAlias, "therapy_id")
+    name = Q(text__iexact=q) if exact else icontains_any(("text",), q)
+    return Q(pk__in=public_resources(model).filter(name).values(parent))
+
+
 @api_view(["GET"])
 def global_search(request):
     q = request.query_params.get("q", "").strip()
@@ -1071,15 +1075,15 @@ def global_search(request):
         Q(name_en__iexact=q)
         | Q(name_fa__iexact=q)
         | Q(slug__iexact=q)
-        | Q(aliases__text__iexact=q)
+        | _therapy_alias_match(q, exact=True)
     )
     therapy_partial = icontains_any(
         (
             "slug", "name_en", "name_fa", "summary", "academic_definition",
-            "core_principles", "aliases__text", "family__name_en", "family__name_fa",
+            "core_principles", "family__name_en", "family__name_fa",
         ),
         q,
-    )
+    ) | _therapy_alias_match(q)
     therapies = exact_first_rows(
         therapy_base.filter(therapy_exact | therapy_partial)
         .annotate(
@@ -1105,12 +1109,12 @@ def global_search(request):
         Q(name_en__iexact=q)
         | Q(name_fa__iexact=q)
         | Q(slug__iexact=q)
-        | Q(aliases__text__iexact=q)
+        | _therapy_alias_match(q, technique=True, exact=True)
     )
     technique_partial = icontains_any(
-        ("slug", "name_en", "name_fa", "summary", "academic_definition", "aliases__text"),
+        ("slug", "name_en", "name_fa", "summary", "academic_definition"),
         q,
-    )
+    ) | _therapy_alias_match(q, technique=True)
     techniques = exact_first_rows(
         technique_base.filter(technique_exact | technique_partial)
         .annotate(
@@ -1359,25 +1363,25 @@ def atlas_overview(request):
         ).count()
         + public_resources(DisorderSymptom).filter(disorder__is_active=True).count()
         + ConceptSymptom.objects.filter(concept__is_active=True).count()
-        + TherapyDisorder.objects.filter(
+        + public_resources(TherapyDisorder).filter(
             is_active=True,
             therapy__is_active=True,
             therapy__family__is_active=True,
             disorder__is_active=True,
         ).count()
-        + TherapyConcept.objects.filter(
+        + public_resources(TherapyConcept).filter(
             is_active=True,
             therapy__is_active=True,
             therapy__family__is_active=True,
             concept__is_active=True,
         ).count()
-        + TherapyTechnique.objects.filter(
+        + public_resources(TherapyTechnique).filter(
             is_active=True,
             therapy__is_active=True,
             therapy__family__is_active=True,
             technique__is_active=True,
         ).count()
-        + TechniqueConcept.objects.filter(
+        + public_resources(TechniqueConcept).filter(
             is_active=True,
             technique__is_active=True,
             concept__is_active=True,
@@ -1849,7 +1853,7 @@ def _build_atlas_graph():
                 "doi": source_link.source.doi,
                 "pmid": source_link.source.pmid,
             }
-            for source_link in link.source_links.all() if public_visible(source_link.source)
+            for source_link in link.source_links.all() if public_visible(source_link) and public_visible(source_link.source)
         ]
 
     def scientific_edge(source, target, kind, link):
@@ -1917,7 +1921,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        TherapyDisorder.objects.filter(
+        public_resources(TherapyDisorder).filter(
             is_active=True,
             therapy_id__in=therapy_ids,
             disorder_id__in=disorder_ids,
@@ -1935,7 +1939,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        TherapyConcept.objects.filter(
+        public_resources(TherapyConcept).filter(
             is_active=True,
             therapy_id__in=therapy_ids,
             concept_id__in=concept_ids,
@@ -1953,7 +1957,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        TherapyTechnique.objects.filter(
+        public_resources(TherapyTechnique).filter(
             is_active=True,
             therapy_id__in=therapy_ids,
             technique_id__in=technique_ids,
@@ -1971,7 +1975,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        TechniqueConcept.objects.filter(
+        public_resources(TechniqueConcept).filter(
             is_active=True,
             technique_id__in=technique_ids,
             concept_id__in=concept_ids,
@@ -3002,7 +3006,7 @@ class TherapyListView(PublicReadMixin, generics.ListAPIView):
                 Q(name_en__iexact=q)
                 | Q(name_fa__iexact=q)
                 | Q(slug__iexact=q)
-                | Q(aliases__text__iexact=q)
+                | _therapy_alias_match(q, exact=True)
             )
             if qs.filter(exact_match).exists():
                 qs = qs.filter(exact_match)
@@ -3010,46 +3014,36 @@ class TherapyListView(PublicReadMixin, generics.ListAPIView):
                 qs = qs.filter(icontains_any(
                     (
                         "name_en", "name_fa", "slug", "summary", "academic_definition",
-                        "core_principles", "aliases__text", "family__name_en", "family__name_fa",
+                        "core_principles", "family__name_en", "family__name_fa",
                     ),
                     q,
-                ))
+                ) | _therapy_alias_match(q))
         if family:
             qs = qs.filter(family__slug=family)
         if classification:
-            qs = qs.filter(
-                classification_links__classification__slug=classification,
-                classification_links__is_active=True,
-                classification_links__classification__is_active=True,
+            links = public_resources(TherapyClassificationLink).filter(
+                is_active=True, classification__in=public_resources(TherapyClassification).filter(
+                    is_active=True, slug=classification),
             )
+            qs = qs.filter(pk__in=links.values("therapy_id"))
+        disorder_links = public_resources(TherapyDisorder).filter(
+            is_active=True, disorder__in=public_resources(Disorder).filter(is_active=True),
+        ) if disorder or evidence_basis or clinical_role else None
         if disorder:
-            qs = qs.filter(
-                disorder_links__disorder__slug=disorder,
-                disorder_links__is_active=True,
-                disorder_links__disorder__is_active=True,
-            )
+            qs = qs.filter(pk__in=disorder_links.filter(disorder__slug=disorder).values("therapy_id"))
         if concept:
-            qs = qs.filter(
-                concept_links__concept__slug=concept,
-                concept_links__is_active=True,
-                concept_links__concept__is_active=True,
+            links = public_resources(TherapyConcept).filter(
+                is_active=True, concept__in=public_resources(Concept).filter(is_active=True, slug=concept),
             )
+            qs = qs.filter(pk__in=links.values("therapy_id"))
         if evidence_basis:
             if evidence_basis not in TherapyDisorder.EvidenceBasis.values:
                 raise ValidationError({"evidence_basis": "مبنای شواهد معتبر نیست."})
-            qs = qs.filter(
-                disorder_links__evidence_basis=evidence_basis,
-                disorder_links__is_active=True,
-                disorder_links__disorder__is_active=True,
-            )
+            qs = qs.filter(pk__in=disorder_links.filter(evidence_basis=evidence_basis).values("therapy_id"))
         if clinical_role:
             if clinical_role not in TherapyDisorder.ClinicalRole.values:
                 raise ValidationError({"clinical_role": "نقش بالینی معتبر نیست."})
-            qs = qs.filter(
-                disorder_links__clinical_role=clinical_role,
-                disorder_links__is_active=True,
-                disorder_links__disorder__is_active=True,
-            )
+            qs = qs.filter(pk__in=disorder_links.filter(clinical_role=clinical_role).values("therapy_id"))
         return qs.distinct().order_by("name_en")
 
 
@@ -3085,8 +3079,8 @@ def compare_therapies(request):
 
 @api_view(["GET"])
 def therapy_taxonomy(request):
-    families = TherapyFamily.objects.filter(is_active=True).order_by("sort_order", "name_en")
-    classifications = TherapyClassification.objects.filter(is_active=True).order_by("kind", "sort_order", "name_en")
+    families = public_resources(TherapyFamily).filter(is_active=True).order_by("sort_order", "name_en")
+    classifications = public_resources(TherapyClassification).filter(is_active=True).order_by("kind", "sort_order", "name_en")
     return Response({
         "families": TherapyFamilySerializer(families, many=True).data,
         "classifications": TherapyClassificationSerializer(classifications, many=True).data,
@@ -3107,8 +3101,7 @@ def therapy_taxonomy(request):
 def therapy_bookmarks(request):
     qs = TherapyBookmark.objects.filter(
         user=request.user,
-        therapy__is_active=True,
-        therapy__family__is_active=True,
+        therapy__in=public_resources(Therapy).filter(is_active=True),
     ).select_related("therapy", "therapy__family").prefetch_related(
         "therapy__aliases",
         "therapy__classification_links__classification",
@@ -3143,8 +3136,7 @@ def therapy_bookmark_delete(request, slug):
 def therapy_notes(request):
     qs = TherapyNote.objects.filter(
         user=request.user,
-        therapy__is_active=True,
-        therapy__family__is_active=True,
+        therapy__in=public_resources(Therapy).filter(is_active=True),
     ).select_related("therapy", "therapy__family").prefetch_related(
         "therapy__aliases",
         "therapy__classification_links__classification",
@@ -3212,28 +3204,25 @@ class TechniqueListView(PublicReadMixin, generics.ListAPIView):
                 Q(name_en__iexact=q)
                 | Q(name_fa__iexact=q)
                 | Q(slug__iexact=q)
-                | Q(aliases__text__iexact=q)
+                | _therapy_alias_match(q, technique=True, exact=True)
             )
             if qs.filter(exact_match).exists():
                 qs = qs.filter(exact_match)
             else:
                 qs = qs.filter(icontains_any(
-                    ("name_en", "name_fa", "slug", "summary", "academic_definition", "aliases__text"),
+                    ("name_en", "name_fa", "slug", "summary", "academic_definition"),
                     q,
-                ))
+                ) | _therapy_alias_match(q, technique=True))
         if therapy:
-            qs = qs.filter(
-                therapy_links__therapy__slug=therapy,
-                therapy_links__is_active=True,
-                therapy_links__therapy__is_active=True,
-                therapy_links__therapy__family__is_active=True,
+            links = public_resources(TherapyTechnique).filter(
+                is_active=True, therapy__in=public_resources(Therapy).filter(is_active=True, slug=therapy),
             )
+            qs = qs.filter(pk__in=links.values("technique_id"))
         if concept:
-            qs = qs.filter(
-                concept_links__concept__slug=concept,
-                concept_links__is_active=True,
-                concept_links__concept__is_active=True,
+            links = public_resources(TechniqueConcept).filter(
+                is_active=True, concept__in=public_resources(Concept).filter(is_active=True, slug=concept),
             )
+            qs = qs.filter(pk__in=links.values("technique_id"))
         return qs.distinct().order_by("name_en")
 
 

@@ -47,7 +47,7 @@ _PUBLIC_ROOT_PATHS = {
     ),
 }
 
-_P07_ROOTS = {
+_EDITORIAL_ROOTS = {
     "category": ("category", ((),)),
     "disorder": ("disorder", ((),)),
     "symptom": ("symptom", ((),)),
@@ -66,8 +66,23 @@ _P07_ROOTS = {
     "dsm-corpus": ("dsm_corpus", ((),)),
     "dsm-record": ("dsm_record", ((),)),
     "dsm-record-relation": ("dsm_record", (("source",), ("target",))),
+    "therapy-family": ("therapy_family", ((),)),
+    "therapy-classification": ("therapy_classification", ((),)),
+    "therapy": ("therapy", ((),)),
+    "technique": ("technique", ((),)),
 }
-_PUBLIC_ROOT_PATHS.update({kind: paths for kind, (_, paths) in _P07_ROOTS.items()})
+for kind, path in {
+    "therapy-classification-link": ("therapy",), "therapy-disorder": ("therapy",),
+    "therapy-technique": ("therapy",), "therapy-concept": ("therapy",),
+    "therapy-alias": ("therapy",), "therapy-source": ("therapy",),
+    "therapy-technique-source": ("relationship", "therapy"),
+    "therapy-disorder-source": ("relationship", "therapy"),
+    "therapy-concept-source": ("relationship", "therapy"),
+    "technique-concept": ("technique",), "technique-alias": ("technique",),
+    "technique-source": ("technique",), "technique-concept-source": ("relationship", "technique"),
+}.items():
+    _EDITORIAL_ROOTS[kind] = (path[-1], (path,))
+_PUBLIC_ROOT_PATHS.update({kind: paths for kind, (_, paths) in _EDITORIAL_ROOTS.items()})
 _DEFAULT_ROOTS = {"brain": "brain_anatomical_entity", "assessment": "assessment_instrument"}
 _SELECTOR_NAMES = {
     "brain_anatomical_entity": "public_anatomy",
@@ -78,6 +93,10 @@ _SELECTOR_NAMES = {
     "symptom": "public_search_symptoms",
     "dsm_corpus": "active_dsm_corpus",
     "dsm_record": "DSMRecordDetailView.get_queryset",
+    "therapy": "_therapy_detail_queryset",
+    "technique": "TechniqueDetailView.get_queryset",
+    "therapy_family": "therapy_taxonomy",
+    "therapy_classification": "therapy_taxonomy",
 }
 
 
@@ -97,6 +116,12 @@ def _visible_roots(root, ids):
     elif root == "dsm_record":
         from .dsm_views import DSMRecordDetailView
         queryset = DSMRecordDetailView().get_queryset()
+    elif root in {"therapy", "technique", "therapy_family", "therapy_classification"}:
+        from .cms_public_rights import public_resources
+        from .models import Technique, Therapy, TherapyClassification, TherapyFamily
+        queryset = public_resources({"therapy": Therapy, "technique": Technique,
+                                     "therapy_family": TherapyFamily,
+                                     "therapy_classification": TherapyClassification}[root]).filter(is_active=True)
     else:
         from .views import ConceptDetailView, DisorderDetailView, public_categories, public_search_symptoms
         queryset = {
@@ -187,7 +212,7 @@ def public_root_witnesses(domain, items, states):
             "candidate_public": False,
             "post_apply_projection_available": False,
         } for _ in items]
-    if domain not in {"brain", "assessment", "core", "dsm"}:
+    if domain not in {"brain", "assessment", "core", "dsm", "therapy"}:
         raise CMSFailure("PUBLIC_ROOT_DOMAIN_UNVERIFIABLE", 409)
 
     roots = []
@@ -197,7 +222,7 @@ def public_root_witnesses(domain, items, states):
                 or DOMAIN_SPECS[state.kind]["domain"] != domain):
             raise CMSFailure("PUBLIC_ROOT_REVISION_UNVERIFIABLE", 409)
         ids, status = _root_candidates(item["kind"], state)
-        root_type = _P07_ROOTS[state.kind][0] if domain in {"core", "dsm"} else _DEFAULT_ROOTS[domain]
+        root_type = _EDITORIAL_ROOTS[state.kind][0] if state.kind in _EDITORIAL_ROOTS else _DEFAULT_ROOTS[domain]
         roots.append((ids, status, root_type))
         candidates.setdefault(root_type, set()).update(ids)
     if sum(map(len, candidates.values())) > 160:

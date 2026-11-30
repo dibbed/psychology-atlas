@@ -11,6 +11,7 @@ const domainLabels={
   assessment:"فرادادهٔ ابزارهای سنجش",
   core:"محتوا و مفاهیم اطلس",
   dsm:"مجموعه‌ها و رکوردهای DSM",
+  therapy:"درمان‌ها و تکنیک‌ها",
 } as const;
 type Domain=keyof typeof domainLabels;
 type Entry={kind:string;resource_id:string|number;case_id?:number;version?:number;

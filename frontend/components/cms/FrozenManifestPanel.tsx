@@ -5,7 +5,7 @@ import {cms,CmsError} from "@/lib/cms";
 import {useCms} from "@/components/cms/CmsShell";
 import EditorialRelease from "@/components/cms/EditorialRelease";
 
-type Domain="learning"|"brain"|"assessment"|"core"|"dsm";
+type Domain="learning"|"brain"|"assessment"|"core"|"dsm"|"therapy";
 type Item={
   kind:string;resource_id:string|number;revision_id:number|null;
   action:"create"|"update"|"activate"|"archive"|"restore";changed_public_fields:string[];
@@ -170,7 +170,7 @@ export default function FrozenManifestPanel({
       </a>}
       <p className="muted">برای تصمیم مستقل، بازبین دیگری با مجوز منبع، علمی یا حقوق و شناسهٔ مانیفست لازم است.</p>
     </div>}
-    {receipt&&(domain==="core"||domain==="dsm")&&<>
+    {receipt&&!supportsAttestations&&<>
       <a className="cms-link" href={"/admin-console/publication-release/"+encodeURIComponent(receipt.id)}>
         پیوند مانیفست برای مسئول انتشار
       </a>

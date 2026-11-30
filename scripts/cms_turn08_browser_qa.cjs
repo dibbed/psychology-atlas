@@ -92,7 +92,7 @@ async function getPreview(page,dossierId){
     check(true,"Real owner MFA login through same-origin proxy");
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
-    for(const domain of ["core","dsm"]){
+    for(const domain of ["core","dsm","therapy"]){
       await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
       const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[domain]});
       await candidate.getByRole("checkbox").check();
@@ -112,14 +112,16 @@ async function getPreview(page,dossierId){
       check(!(await panel.innerText()).includes("P07 PRIVATE")&&
         await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
         `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
-      if(domain==="core"){
-        const slug="p07-publication-review-only",path="/api/concepts/"+slug+"/";
+      if(domain==="core"||domain==="therapy"){
+        const slug=domain==="core"?"p07-publication-review-only":"p08-publication-review-only";
+        const path=(domain==="core"?"/api/concepts/":"/api/techniques/")+slug+"/";
+        const tokenBase=domain==="core"?2:5;
         const graphHasCore=async()=>{
           const response=await fetch(reader+"/api/concept-map/");
           assert(response.ok,"Second Django reader graph responds");
           return (await response.json()).nodes.some(node=>node.slug===slug);
         };
-        check((await fetch(api+path)).status===404&&!(await graphHasCore()),"P07 Core stays private before Apply on both Django instances");
+        check((await fetch(api+path)).status===404&&!(await graphHasCore()),`${domain} stays private before Apply on both Django instances`);
         const href=await panel.getByRole("link",{name:"پیوند مانیفست برای مسئول انتشار"}).getAttribute("href");
         const releasePage=await ctx.newPage();
         releasePage.on("pageerror",err=>report.errors.push(err.message));
@@ -132,17 +134,17 @@ async function getPreview(page,dossierId){
           await release.getByLabel("کد تأیید همین عملیات").fill(token);
           await release.getByRole("button",{name:"تأیید عملیات با MFA"}).click();
         }
-        await confirmRelease("تأیید نهایی انتشار",fixture.users.owner.tokens[2]);
-        await confirmRelease("اعمال انتشار",fixture.users.owner.tokens[3]);
+        await confirmRelease("تأیید نهایی انتشار",fixture.users.owner.tokens[tokenBase]);
+        await confirmRelease("اعمال انتشار",fixture.users.owner.tokens[tokenBase+1]);
         await release.getByText("رسید اعمال",{exact:false}).waitFor();
         const visible=await fetch(api+path);
         check(visible.ok&&(await visible.json()).slug===slug&&(await graphHasCore()),
-          "P07 final approval and MFA Apply expose the exact synthetic Concept and persist a receipt");
+          `${domain} final approval and MFA Apply expose the exact synthetic candidate and persist a receipt`);
         report.isolated_public_apply=true;
-        await confirmRelease("لغو تأیید انتشار",fixture.users.owner.tokens[4]);
+        await confirmRelease("لغو تأیید انتشار",fixture.users.owner.tokens[tokenBase+2]);
         await release.getByRole("status").filter({hasText:"تأیید لغو شده"}).waitFor();
         check((await fetch(reader+path)).status===404&&!(await graphHasCore()),
-          "P07 withdrawal hides detail and a warmed graph in the second Django process");
+          `${domain} withdrawal hides detail and a warmed graph in the second Django process`);
         await releasePage.close();
       }
     }

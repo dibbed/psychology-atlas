@@ -27,7 +27,7 @@ from .cms_publication_selection import MAX_RIGHTS_SOURCES, _resolve, _uuid
 from .cms_review import approval_eligibility, current_policy, latest_tasks
 from .cms_sessions import consume_step_up, current_session
 from .dsm_import import dsm_search_text
-from .models import DSMCorpus, SourceReference, lock_brain_curation
+from .models import DSMCorpus, ScientificReviewStatus, SourceReference, lock_brain_curation
 
 
 STEP_UP_ACTIONS = {"publication_approve": "approve", "publication_revoke": "revoke", "publication_apply": "apply"}
@@ -325,6 +325,9 @@ def _write_item(state, obj, candidate, payload, action):
     elif action != "restore" or state.kind not in DSM_ROWS:
         if state.kind == "dsm-record":
             candidate.search_text = dsm_search_text(vars(candidate))
+        marks_reviewed = DOMAIN_SPECS[state.kind]["domain"] == "therapy" and hasattr(candidate, "review_status")
+        if marks_reviewed:
+            candidate.review_status = ScientificReviewStatus.REVIEWED
         if obj is None:
             obj = candidate
             obj.save(force_insert=True)
@@ -341,6 +344,9 @@ def _write_item(state, obj, candidate, payload, action):
             if state.kind == "dsm-record":
                 obj.search_text = candidate.search_text
                 update_fields.append("search_text")
+            if marks_reviewed:
+                obj.review_status = candidate.review_status
+                update_fields.append("review_status")
             obj.save(update_fields=update_fields)
         obj.refresh_from_db()
     state.canonical_pk = obj.pk

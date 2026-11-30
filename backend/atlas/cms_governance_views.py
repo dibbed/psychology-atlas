@@ -44,7 +44,8 @@ class GovernanceResourcesView(AdminAPIView):
             resource_type = request.query_params.get("resource_type")
             _, domain, en, fa, _, _ = entry(resource_type)
             held = effective_permissions(request.user)
-            if "cms_" + domain + "_view" not in held:
+            if ("cms_" + domain + "_view" not in held or
+                    (resource_type in REVISION_RIGHTS_TYPES.values() and "cms_" + domain + "_preview" not in held)):
                 raise CMSFailure("NOT_FOUND", 404)
             query = request.query_params.get("q", "").strip()
             if len(query) > 200:

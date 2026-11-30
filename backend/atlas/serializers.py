@@ -246,7 +246,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
         rows = []
         for link in obj.therapy_links.all():
             therapy = link.therapy
-            if not link.is_active or not (therapy.is_active and public_visible(therapy)) or not therapy.family.is_active:
+            if not link.is_active or not public_visible(link) or not (therapy.is_active and public_visible(therapy)) or not therapy.family.is_active:
                 continue
             rows.append({
                 "slug": therapy.slug,
@@ -264,7 +264,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "evidence_basis_label": link.get_evidence_basis_display(),
                 "explanation": link.explanation,
                 "evidence_note": link.evidence_note,
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
@@ -680,7 +680,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
         rows = []
         for link in obj.therapy_links.all():
             therapy = link.therapy
-            if not link.is_active or not (therapy.is_active and public_visible(therapy)) or not therapy.family.is_active:
+            if not link.is_active or not public_visible(link) or not (therapy.is_active and public_visible(therapy)) or not therapy.family.is_active:
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
@@ -696,7 +696,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                         "name_fa": therapy.family.name_fa,
                     },
                 },
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
@@ -704,7 +704,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
         rows = []
         for link in obj.technique_links.all():
             technique = link.technique
-            if not link.is_active or not (technique.is_active and public_visible(technique)):
+            if not link.is_active or not public_visible(link) or not (technique.is_active and public_visible(technique)):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
@@ -715,7 +715,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                     "name_fa": technique.name_fa,
                     "summary": public_summary(technique, technique.summary),
                 },
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
@@ -814,28 +814,28 @@ class DailyChallengeSerializer(serializers.ModelSerializer):
             return None
         return DisorderListSerializer(obj.disorder).data
 
-class TherapyFamilySerializer(serializers.ModelSerializer):
-    class Meta:
+class TherapyFamilySerializer(PublicModelSerializer):
+    class Meta(PublicModelSerializer.Meta):
         model = TherapyFamily
         fields = ("slug", "name_en", "name_fa", "description")
 
 
-class TherapyClassificationSerializer(serializers.ModelSerializer):
+class TherapyClassificationSerializer(PublicModelSerializer):
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
 
-    class Meta:
+    class Meta(PublicModelSerializer.Meta):
         model = TherapyClassification
         fields = ("slug", "name_en", "name_fa", "kind", "kind_label", "description")
 
 
-class TherapyAliasSerializer(serializers.ModelSerializer):
-    class Meta:
+class TherapyAliasSerializer(PublicModelSerializer):
+    class Meta(PublicModelSerializer.Meta):
         model = TherapyAlias
         fields = ("text", "language", "alias_type")
 
 
-class TechniqueAliasSerializer(serializers.ModelSerializer):
-    class Meta:
+class TechniqueAliasSerializer(PublicModelSerializer):
+    class Meta(PublicModelSerializer.Meta):
         model = TechniqueAlias
         fields = ("text", "language", "alias_type")
 
@@ -855,11 +855,12 @@ class TechniqueListSerializer(PublicModelSerializer):
     def get_therapy_count(self, obj):
         return sum(
             1 for link in obj.therapy_links.all()
-            if link.is_active and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
+            if link.is_active and public_visible(link) and (link.therapy.is_active and public_visible(link.therapy)) and link.therapy.family.is_active
         )
 
     def get_concept_count(self, obj):
-        return sum(1 for link in obj.concept_links.all() if link.is_active and (link.concept.is_active and public_visible(link.concept)))
+        return sum(1 for link in obj.concept_links.all() if link.is_active and public_visible(link)
+                   and link.concept.is_active and public_visible(link.concept))
 
 
 class TherapyListSerializer(PublicModelSerializer):
@@ -879,18 +880,22 @@ class TherapyListSerializer(PublicModelSerializer):
 
     def get_classifications(self, obj):
         return TherapyClassificationSerializer(
-            [link.classification for link in obj.classification_links.all() if link.is_active and link.classification.is_active],
+            [link.classification for link in obj.classification_links.all()
+             if link.is_active and public_visible(link) and link.classification.is_active],
             many=True,
         ).data
 
     def get_technique_count(self, obj):
-        return sum(1 for link in obj.technique_links.all() if link.is_active and (link.technique.is_active and public_visible(link.technique)))
+        return sum(1 for link in obj.technique_links.all() if link.is_active and public_visible(link)
+                   and link.technique.is_active and public_visible(link.technique))
 
     def get_disorder_count(self, obj):
-        return sum(1 for link in obj.disorder_links.all() if link.is_active and (link.disorder.is_active and public_visible(link.disorder)))
+        return sum(1 for link in obj.disorder_links.all() if link.is_active and public_visible(link)
+                   and link.disorder.is_active and public_visible(link.disorder))
 
     def get_concept_count(self, obj):
-        return sum(1 for link in obj.concept_links.all() if link.is_active and (link.concept.is_active and public_visible(link.concept)))
+        return sum(1 for link in obj.concept_links.all() if link.is_active and public_visible(link)
+                   and link.concept.is_active and public_visible(link.concept))
 
 
 class TherapyBookmarkSerializer(serializers.ModelSerializer):
@@ -925,25 +930,25 @@ class TherapyDetailSerializer(TherapyListSerializer):
         )
 
     def get_sources(self, obj):
-        return SourceSerializer([link.source for link in obj.source_links.all()], many=True).data
+        return SourceSerializer([link.source for link in obj.source_links.all() if public_visible(link)], many=True).data
 
     def get_techniques(self, obj):
         rows = []
         for link in obj.technique_links.all():
-            if not link.is_active or not (link.technique.is_active and public_visible(link.technique)):
+            if not link.is_active or not public_visible(link) or not (link.technique.is_active and public_visible(link.technique)):
                 continue
             rows.append({
                 "role": link.role,
                 "explanation": link.explanation,
                 "technique": TechniqueListSerializer(link.technique).data,
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
     def get_disorders(self, obj):
         rows = []
         for link in obj.disorder_links.all():
-            if not link.is_active or not (link.disorder.is_active and public_visible(link.disorder)):
+            if not link.is_active or not public_visible(link) or not (link.disorder.is_active and public_visible(link.disorder)):
                 continue
             rows.append({
                 "clinical_role": link.clinical_role,
@@ -953,20 +958,20 @@ class TherapyDetailSerializer(TherapyListSerializer):
                 "explanation": link.explanation,
                 "evidence_note": link.evidence_note,
                 "disorder": DisorderListSerializer(link.disorder).data,
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
     def get_concepts(self, obj):
         rows = []
         for link in obj.concept_links.all():
-            if not link.is_active or not (link.concept.is_active and public_visible(link.concept)):
+            if not link.is_active or not public_visible(link) or not (link.concept.is_active and public_visible(link.concept)):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
                 "explanation": link.explanation,
                 "concept": ConceptListSerializer(link.concept).data,
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
@@ -983,12 +988,12 @@ class TechniqueDetailSerializer(TechniqueListSerializer):
         )
 
     def get_sources(self, obj):
-        return SourceSerializer([link.source for link in obj.source_links.all()], many=True).data
+        return SourceSerializer([link.source for link in obj.source_links.all() if public_visible(link)], many=True).data
 
     def get_therapies(self, obj):
         rows = []
         for link in obj.therapy_links.all():
-            if not link.is_active or not (link.therapy.is_active and public_visible(link.therapy)) or not link.therapy.family.is_active:
+            if not link.is_active or not public_visible(link) or not (link.therapy.is_active and public_visible(link.therapy)) or not link.therapy.family.is_active:
                 continue
             rows.append({
                 "role": link.role,
@@ -999,20 +1004,20 @@ class TechniqueDetailSerializer(TechniqueListSerializer):
                     "name_fa": link.therapy.name_fa,
                     "family": TherapyFamilySerializer(link.therapy.family).data,
                 },
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 
     def get_concepts(self, obj):
         rows = []
         for link in obj.concept_links.all():
-            if not link.is_active or not (link.concept.is_active and public_visible(link.concept)):
+            if not link.is_active or not public_visible(link) or not (link.concept.is_active and public_visible(link.concept)):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
                 "explanation": link.explanation,
                 "concept": ConceptListSerializer(link.concept).data,
-                "sources": SourceSerializer([row.source for row in link.source_links.all()], many=True).data,
+                "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
 

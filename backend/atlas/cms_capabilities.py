@@ -292,13 +292,14 @@ READY_CAPABILITIES |= frozenset({
     "cms_publication_select_learning", "cms_publication_select_brain",
     "cms_publication_select_assessment", "cms_publication_validate_core",
     "cms_publication_validate_dsm", "cms_publication_select_core", "cms_publication_select_dsm",
+    "cms_publication_validate_therapy", "cms_publication_select_therapy",
 })
 
 # W16-02: safe frozen review manifests only; Approval and public Apply remain unready.
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("learning", "brain", "assessment", "core", "dsm") for operation in ("freeze", "verify"))
+    for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy") for operation in ("freeze", "verify"))
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("core", "dsm") for operation in ("approve", "apply"))
+    for domain in ("core", "dsm", "therapy") for operation in ("approve", "apply"))
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,
