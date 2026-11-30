@@ -169,11 +169,12 @@ def artifact_scope(actor, artifact, download=False):
         else:
             require(actor, "cms_learning_edit")
     elif artifact.kind == "evidence_json":
-        from .cms_governance import entry, resource_binding
+        from .cms_governance import entry, require_resource_scope, resource_binding
         if artifact.domain != entry(artifact.resource_type)[1]:
             raise CMSFailure("NOT_FOUND", 404)
         if "cms_" + artifact.domain + "_view" not in held:
             raise CMSFailure("NOT_FOUND", 404)
+        require_resource_scope(actor, artifact.resource_type, artifact.resource_id)
         binding = resource_binding(artifact.resource_type, artifact.resource_id)
         if binding["resource_version"] != artifact.resource_version:
             raise CMSFailure("NOT_FOUND", 404)

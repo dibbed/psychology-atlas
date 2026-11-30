@@ -240,17 +240,18 @@ class StepUpView(AdminAPIView):
 
     def post(self, request):
         from .cms_publication_attestations import ATTESTATION_STEP_UP, authorize_attestation_step_up
+        from .cms_editorial_publication import STEP_UP_ACTIONS, authorize_step_up
         data = payload(request, {"token", "method", "action", "target_id", "payload"})
         action, target_id, bound = data.get("action"), data.get("target_id"), data.get("payload")
         valid_target = type(target_id) is int and target_id >= 0
-        if action in ("revoke_session", ATTESTATION_STEP_UP):
+        if type(action) is str and action in {"revoke_session", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS}:
             import uuid
             try:
                 target_id = str(uuid.UUID(str(target_id)))
                 valid_target = True
             except (ValueError, TypeError, AttributeError):
                 valid_target = False
-        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "study_correct", ATTESTATION_STEP_UP} or not valid_target or not isinstance(bound, dict):
+        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "study_correct", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
             raise CMSFailure("INVALID_INPUT", 400)
         required = "cms_roles_edit" if action in {"user", "group", "delete_group", "create_group"} else "cms_user_revoke_sessions"
         if action == "review_policy":
@@ -284,7 +285,7 @@ class StepUpView(AdminAPIView):
             if target_id != request.user.pk:
                 raise CMSFailure("NOT_FOUND", 404)
             required = "cms_enter"
-        if action == ATTESTATION_STEP_UP:
+        if action == ATTESTATION_STEP_UP or action in STEP_UP_ACTIONS:
             required = "cms_enter"
         require(request.user, required)
         keys = login_attempt(request.user.username, request.META.get("REMOTE_ADDR", ""))
@@ -293,6 +294,8 @@ class StepUpView(AdminAPIView):
             row = current_session(request.cms_session.pk, request.user)
             if action == ATTESTATION_STEP_UP:
                 authorize_attestation_step_up(request.user, row.pk, target_id, bound)
+            if action in STEP_UP_ACTIONS:
+                authorize_step_up(request.user, row.pk, target_id, STEP_UP_ACTIONS[action], bound)
             if action == "study_correct":
                 for cap in REQUIRED:
                     require(request.user, cap)

@@ -1,11 +1,13 @@
 """Operational governance API; parent includes this closed route namespace."""
 from django.contrib.auth.models import User
+from django.db.models import Q
 from django.urls import path
 from rest_framework.response import Response
 
 from .cms_governance import (APPROVAL_REASONS, COMMON, COMPUTED_STATUSES, REGISTRY, REVIEW_REASONS,
     RIGHTS_FIELDS, TERM_FIELDS, WORKFLOW_STATUSES, conflict, create_governance, decision_caps,
-    entry, mutate_governance, record_data, resolve, resource_binding)
+    entry, mutate_governance, record_data, resolve, resource_binding, scoped_resource_rows,
+    REVISION_RIGHTS_TYPES)
 from .cms_governance_models import GovernanceDecision, GovernanceRecord
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
 from .cms_review import current_policy
@@ -40,17 +42,20 @@ class GovernanceResourcesView(AdminAPIView):
         with policy_lock():
             read_context(request)
             resource_type = request.query_params.get("resource_type")
-            model, domain, en, fa, _, _ = entry(resource_type)
-            if "cms_" + domain + "_view" not in effective_permissions(request.user):
+            _, domain, en, fa, _, _ = entry(resource_type)
+            held = effective_permissions(request.user)
+            if "cms_" + domain + "_view" not in held:
                 raise CMSFailure("NOT_FOUND", 404)
             query = request.query_params.get("q", "").strip()
             if len(query) > 200:
                 raise CMSFailure("INVALID_QUERY", 400)
-            rows = model.objects.order_by("pk")
+            rows = scoped_resource_rows(request.user, resource_type).order_by("pk")
             if query:
                 rows = rows.filter(icontains_any(tuple(f for f in (en, fa) if f), query))
             meta, rows = page(request, rows, extra=("resource_type", "q"))
-            types = [{"resource_type": t, "domain": e[1]} for t, e in REGISTRY.items() if "cms_" + e[1] + "_view" in effective_permissions(request.user)]
+            types = [{"resource_type": t, "domain": e[1]} for t, e in REGISTRY.items()
+                     if "cms_" + e[1] + "_view" in held
+                     and (t not in REVISION_RIGHTS_TYPES.values() or "cms_" + e[1] + "_preview" in held)]
             return Response({**meta, "results": [resource_binding(resource_type, row.pk) for row in rows], "resource_types": types})
 
 
@@ -80,6 +85,11 @@ class GovernanceListView(AdminAPIView):
             read_context(request)
             domains = [domain for domain in {e[1] for e in REGISTRY.values()} if "cms_" + domain + "_view" in effective_permissions(request.user)]
             rows = GovernanceRecord.objects.filter(kind=kind, domain__in=domains).select_related("current_revision", "assignee").order_by("-created_at", "-pk")
+            scope = ~Q(resource_type__in=REVISION_RIGHTS_TYPES.values())
+            for revision_type in REVISION_RIGHTS_TYPES.values():
+                scope |= Q(resource_type=revision_type,
+                           resource_id__in=scoped_resource_rows(request.user, revision_type).values("pk"))
+            rows = rows.filter(scope)
             resource_type = request.query_params.get("resource_type", "")
             status = request.query_params.get("status", "")
             computed = request.query_params.get("computed_status", "")

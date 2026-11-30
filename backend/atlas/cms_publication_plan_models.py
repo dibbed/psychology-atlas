@@ -71,3 +71,32 @@ class PublicationManifestAttestation(AppendOnlyModel):
             models.Index(fields=("plan", "kind", "-id"),
                          name="cms_pub_att_plan_kind"),
         ]
+
+
+class PublicationApproval(AppendOnlyModel):
+    plan = models.ForeignKey(PublicationFrozenManifest, on_delete=models.PROTECT, related_name="approvals")
+    request_key = models.UUIDField(unique=True)
+    target = models.SlugField(max_length=80)
+    manifest_digest = models.CharField(max_length=64)
+    outcome = models.CharField(max_length=8, choices=(("approved", "Approved"), ("revoked", "Revoked")))
+    evidence = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    actor_ref = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(AppendOnlyModel.Meta):
+        abstract = False
+        indexes = [models.Index(fields=("plan", "target", "-id"), name="cms_pub_approval_latest")]
+
+
+class PublicationReceipt(AppendOnlyModel):
+    approval = models.ForeignKey(PublicationApproval, on_delete=models.PROTECT, related_name="receipts")
+    plan = models.OneToOneField(PublicationFrozenManifest, on_delete=models.PROTECT, related_name="publication_receipt")
+    request_key = models.UUIDField(unique=True)
+    effects = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    actor_ref = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(AppendOnlyModel.Meta):
+        abstract = False

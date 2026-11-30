@@ -110,6 +110,7 @@ class DSMMasterImportTests(TestCase):
                                     "نام_انگلیسی": "Test Disorder",
                                     "نوع": "تشخیص رسمی",
                                     "یادداشت_اختصاصی": "این فیلد خام باید حفظ شود",
+                                    "اطلاعات_آموزشی": {"کلیدواژه‌های_جست‌وجو": ["private-stage-keyword"]},
                                     "شناسه_MASTER": disorder_id,
                                     "پروفایل_آموزشی_پیشرفته_MASTER": master_profile(
                                         disorder_id,
@@ -153,6 +154,29 @@ class DSMMasterImportTests(TestCase):
         self.assertEqual(record.linked_disorder, self.disorder)
         self.assertEqual(record.source_payload["یادداشت_اختصاصی"], "این فیلد خام باید حفظ شود")
         self.assertTrue(DisorderSource.objects.filter(disorder=self.disorder).exists())
+
+    def test_stage_preserves_active_corpus_and_existing_public_catalog(self):
+        from .cms_content_models import ContentState
+        from .models import SourceReference
+
+        active = import_master_json(self.json_path)
+        public_counts = (Disorder.objects.count(), SourceReference.objects.count())
+        prepared = import_master_json(self.json_path, stage=True)
+        staged = DSMCorpus.objects.get(pk=prepared["corpus_id"])
+        self.assertFalse(staged.is_active)
+        self.assertEqual(DSMCorpus.objects.get(is_active=True).pk, active["corpus_id"])
+        self.assertEqual((Disorder.objects.count(), SourceReference.objects.count()), public_counts)
+        staged_record = staged.records.get(master_id="DSM5TR-FA-M0002")
+        self.assertEqual(staged_record.linked_disorder_id, self.disorder.pk)
+        self.assertIn("private-stage-keyword", staged_record.source_payload["اطلاعات_آموزشی"]["کلیدواژه‌های_جست‌وجو"])
+        self.assertNotIn("private-stage-keyword", staged_record.search_text)
+        self.assertEqual(staged.raw_document, DSMCorpus.objects.get(pk=active["corpus_id"]).raw_document)
+        anchor = ContentState.objects.get(pk=prepared["proposal_id"])
+        self.assertEqual(anchor.canonical_pk, staged.pk)
+        self.assertEqual(anchor.current_revision.status, "draft")
+        with self.assertRaisesMessage(ValueError, "already staged"):
+            import_master_json(self.json_path, stage=True)
+        self.assertEqual(DSMCorpus.objects.count(), 2)
 
     def test_dsm_api_exposes_overview_search_detail_and_disorder_link(self):
         import_master_json(self.json_path)

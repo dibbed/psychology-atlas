@@ -51,6 +51,8 @@ export type GovernanceKind = "rights" | "terminology";
 export type GovernanceEvidence = { source_id?: number; artifact_id?: string; locator: string };
 export type ResourceBinding = { resource_type: string; resource_id: number; domain: string; resource_version: string; resource_digest: string; name_en: string; name_fa: string };
 export const governanceResources: Record<string, { domain: string; label: string }> = {
+  core_content_revision: { domain: "core", label: "نسخهٔ تأییدشدهٔ محتوای اصلی" },
+  dsm_content_revision: { domain: "dsm", label: "نسخهٔ تأییدشدهٔ DSM" },
   source_reference: { domain: "source", label: "منبع" }, category: { domain: "core", label: "دسته‌بندی" }, disorder: { domain: "core", label: "اختلال" },
   symptom: { domain: "core", label: "نشانه" }, concept: { domain: "core", label: "مفهوم" }, dsm_record: { domain: "dsm", label: "رکورد DSM" },
   therapy: { domain: "therapy", label: "درمان" }, technique: { domain: "therapy", label: "تکنیک" }, psychologist: { domain: "history", label: "روان‌شناس" },

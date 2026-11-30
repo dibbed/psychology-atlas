@@ -10,7 +10,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from django.db import transaction
+from django.conf import settings
+from django.db import connection, transaction
 from django.db.models import Count
 from django.utils.text import slugify
 
@@ -22,6 +23,7 @@ from .models import (
     Disorder,
     DisorderSource,
     SourceReference,
+    lock_brain_curation,
 )
 
 PROFILE_KEY = "پروفایل_آموزشی_پیشرفته_MASTER"
@@ -84,6 +86,13 @@ def _flatten_strings(value: Any) -> list[str]:
         for item in value:
             rows.extend(_flatten_strings(item))
     return rows
+
+
+def dsm_search_text(values, legacy_keywords=()):
+    fields = ("name_fa", "name_en", "classification_status", "chapter_name_fa", "chapter_name_en",
+              "group_name", "summary", "key_features", "assessment", "differential", "nearby_titles")
+    parts = [part for field in fields for part in _flatten_strings(values[field])]
+    return "\n".join(part for part in (*parts, *legacy_keywords) if part)
 
 
 def _prune_nested_nodes(value: Any, *, root: bool = True) -> Any:
@@ -236,6 +245,7 @@ def _record_defaults(
     corpus: DSMCorpus,
     chapter_numbers: dict[str, int],
     chapter_english: dict[str, str],
+    include_legacy_keywords: bool,
 ) -> dict[str, Any]:
     profile = node.profile
     path = profile.get("مسیر_ساختاری") or {}
@@ -247,24 +257,10 @@ def _record_defaults(
     old_education = node.source.get("اطلاعات_آموزشی")
     old_keywords = (
         _flatten_strings(old_education.get("کلیدواژه‌های_جست‌وجو", []))
-        if isinstance(old_education, dict)
+        if include_legacy_keywords and isinstance(old_education, dict)
         else []
     )
-    search_parts = [
-        _as_text(profile.get("نام_فارسی")),
-        _as_text(profile.get("نام_انگلیسی")),
-        status,
-        chapter_fa,
-        chapter_en,
-        _as_text(path.get("گروه")),
-        _as_text(profile.get("خلاصه_مفهومی_بازبینی‌شده")),
-        *_flatten_strings(profile.get("ویژگی‌های_کلیدی_آموزشی", [])),
-        *_flatten_strings(profile.get("ارزیابی_هدفمند", [])),
-        *_flatten_strings(profile.get("افتراق_تشخیصی_هدفمند", [])),
-        *_flatten_strings(profile.get("عناوین_نزدیک_یا_ارجاعات", [])),
-        *old_keywords,
-    ]
-    return {
+    defaults = {
         "corpus": corpus,
         "sort_index": _sort_index(node.master_id),
         "root_section": _as_text(path.get("ریشه")) or (node.path[0] if node.path else ""),
@@ -300,10 +296,11 @@ def _record_defaults(
         "exam_tip": _as_text(profile.get("نکته_امتحانی_کلیدی")),
         "self_test": profile.get("سؤال‌های_خودآزمایی_پیشرفته") or [],
         "structural_path": path,
-        "search_text": "\n".join(str(part) for part in search_parts if part),
         "source_payload": source_payload,
         "is_active": True,
     }
+    defaults["search_text"] = dsm_search_text(defaults, old_keywords)
+    return defaults
 
 
 def _resolve_record_title(
@@ -635,7 +632,7 @@ def _sync_diagnosis_catalog(
 
 
 @transaction.atomic
-def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[str, Any]:
+def import_master_json(json_path: str | Path, *, dry_run: bool = False, stage: bool = False) -> dict[str, Any]:
     path = Path(json_path)
     raw_bytes = path.read_bytes()
     source_sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -648,6 +645,17 @@ def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[
     version_date = date.fromisoformat(date_text)
     corpus_key = f"dsm5tr-fa-master-{version_date.isoformat()}"
     metadata = {key: value for key, value in document.items() if key not in NODE_ROOT_KEYS}
+
+    from .cms_content import canonical_snapshot, dependencies, digest
+    from .cms_content_models import ContentRevision, ContentState
+    lock_brain_curation(connection.alias)
+    if stage:
+        corpus_key += "-" + source_sha256
+        if DSMCorpus.objects.filter(key=corpus_key).exists():
+            raise ValueError("This exact DSM input is already staged; use its existing CMS proposal.")
+    elif settings.CMS_PUBLICATION_TARGET or ContentState.objects.filter(
+            kind="dsm-corpus", publication_receipt__isnull=False).exists():
+        raise ValueError("Stage the next DSM version and use the CMS publication workflow.")
 
     corpus, _ = DSMCorpus.objects.update_or_create(
         key=corpus_key,
@@ -673,12 +681,13 @@ def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[
             "health_check": document.get("تست_سلامت_MASTER", {}),
             "metadata": metadata,
             "raw_document": document,
-            "is_active": True,
+            "is_active": not stage,
         },
     )
-    DSMCorpus.objects.exclude(pk=corpus.pk).update(is_active=False)
+    if not stage:
+        DSMCorpus.objects.exclude(pk=corpus.pk).update(is_active=False)
 
-    source_registry = _upsert_source_registry(corpus.source_registry)
+    source_registry = {} if stage else _upsert_source_registry(corpus.source_registry)
     chapter_numbers, chapter_english = _chapter_maps(document)
     seen: set[str] = set()
     parent_map: dict[str, str | None] = {}
@@ -689,6 +698,7 @@ def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[
             corpus=corpus,
             chapter_numbers=chapter_numbers,
             chapter_english=chapter_english,
+            include_legacy_keywords=not stage,
         )
         DSMRecord.objects.update_or_create(
             corpus=corpus,
@@ -714,8 +724,22 @@ def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[
         DSMRecord.objects.bulk_update(parent_updates, ["parent"])
 
     relation_counts = _rebuild_record_relations(corpus)
-    matched_existing_disorders = _link_existing_disorders(corpus, source_registry)
-    catalog_counts = _sync_diagnosis_catalog(corpus, source_registry)
+    if stage:
+        base = digest(canonical_snapshot("dsm-corpus", corpus))
+        anchor = ContentState.objects.create(kind="dsm-corpus", canonical_pk=corpus.pk,
+                                            canonical_digest=base, version=1)
+        payload = {"title": corpus.title}
+        anchor.current_revision = ContentRevision.objects.create(
+            state=anchor, sequence=1, base_version=0, base_digest=base, payload=payload,
+            payload_digest=digest(payload), dependency_digest=dependencies("dsm-corpus", corpus, payload, lock=True),
+            status=ContentRevision.Status.DRAFT, schema_version=2,
+        )
+        anchor.save(update_fields=["current_revision"])
+        matched_existing_disorders = _link_existing_disorders(corpus, {})
+        catalog_counts = dict.fromkeys(("diagnosis_records", "disorders", "duplicate_records_collapsed", "created", "updated", "categories"), 0)
+    else:
+        matched_existing_disorders = _link_existing_disorders(corpus, source_registry)
+        catalog_counts = _sync_diagnosis_catalog(corpus, source_registry)
     type_counts = {
         row["display_type"]: row["count"]
         for row in corpus.records.values("display_type").annotate(count=Count("id"))
@@ -733,6 +757,8 @@ def import_master_json(json_path: str | Path, *, dry_run: bool = False) -> dict[
         "relations": relation_counts,
         "types": type_counts,
     }
+    if stage:
+        result["proposal_id"] = str(anchor.pk)
     if dry_run:
         transaction.set_rollback(True)
     return result

@@ -3,11 +3,12 @@
 import {useEffect,useRef,useState} from "react";
 import {cms,CmsError} from "@/lib/cms";
 import {useCms} from "@/components/cms/CmsShell";
+import EditorialRelease from "@/components/cms/EditorialRelease";
 
 type Domain="learning"|"brain"|"assessment"|"core"|"dsm";
 type Item={
   kind:string;resource_id:string|number;revision_id:number|null;
-  action:"create"|"update"|"activate"|"archive";changed_public_fields:string[];
+  action:"create"|"update"|"activate"|"archive"|"restore";changed_public_fields:string[];
   current_public_anchor:{status:string;root_count:number;visible_count:number};
   public_reader_contract:{surfaces:Record<string,{status:string;route:string|null}>};
 };
@@ -139,7 +140,7 @@ export default function FrozenManifestPanel({
       <p>شناسهٔ اثرانگشت: <code dir="ltr" style={{overflowWrap:"anywhere"}}>
         {dry.manifest_digest}</code></p>
       <ul>{dry.actions.map(item=><li key={item.kind+":"+item.resource_id}>
-        {item.kind}: {{create:"ایجاد",update:"اصلاح",archive:"بایگانی",activate:"فعال‌سازی احتمالی"}[item.action]}
+        {item.kind}: {{create:"ایجاد",update:"اصلاح",archive:"بایگانی",activate:"فعال‌سازی نسخه",restore:"بازگردانی"}[item.action]}
         ؛ فیلدهای تغییر: {item.changed_public_fields.join("، ")||"نامشخص"}
         ؛ والدهای عمومی موجود: {item.current_public_anchor.visible_count.toLocaleString("fa-IR")}
         /{item.current_public_anchor.root_count.toLocaleString("fa-IR")}
@@ -169,6 +170,12 @@ export default function FrozenManifestPanel({
       </a>}
       <p className="muted">برای تصمیم مستقل، بازبین دیگری با مجوز منبع، علمی یا حقوق و شناسهٔ مانیفست لازم است.</p>
     </div>}
+    {receipt&&(domain==="core"||domain==="dsm")&&<>
+      <a className="cms-link" href={"/admin-console/publication-release/"+encodeURIComponent(receipt.id)}>
+        پیوند مانیفست برای مسئول انتشار
+      </a>
+      <EditorialRelease key={receipt.id} planId={receipt.id} digest={receipt.manifest_digest}/>
+    </>}
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

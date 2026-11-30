@@ -275,8 +275,9 @@ def scoped_states(actor, rows):
     return rows.filter(visible)
 
 
-def scoped_revisions(actor, kind, rows):
-    held = effective_permissions(actor)
+def scoped_revisions(actor, kind, rows, *, held=None):
+    if held is None:
+        held = effective_permissions(actor)
     for field in schema_data(kind)["fields"]:
         if field["type"] == "reference" and not set(required_reference_capabilities(kind, {field["name"]: 1})) <= held:
             key = "payload__" + field["name"]

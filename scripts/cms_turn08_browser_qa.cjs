@@ -16,7 +16,7 @@ const isolatedFront=path.join(temp,"frontend");
 let origin,api,env,browser,children=[];
 const report={kind:"TURN08_CHROMIUM_ISOLATED",status:"INCOMPLETE",checks:[],screenshots:[],errors:[],
   backend:"real Django on guarded disposable SQLite",build:"isolated Next webpack production",
-  public_apply:false,scientific_rights_approved:false,canonical_db_opened:false};
+  isolated_public_apply:false,canonical_db_opened:false};
 function check(actual,label){assert(actual,label);report.checks.push(label);}
 function exec(executable,args,cwd,timeout=240000) {
   const p=spawnSync(executable,args,{cwd,env,encoding:"utf8",windowsHide:true,timeout,maxBuffer:4*1024*1024});
@@ -59,13 +59,14 @@ async function getPreview(page,dossierId){
 }
 (async()=>{
   try {
-    const [apiPort,frontPort]=await Promise.all([freePort(),freePort()]);
+    const [apiPort,frontPort,readerPort]=await Promise.all([freePort(),freePort(),freePort()]);
     api="http://127.0.0.1:"+apiPort; origin="http://127.0.0.1:"+frontPort;
+    const reader="http://127.0.0.1:"+readerPort;
     env={...process.env,DB_ENGINE:"sqlite",DEBUG:"1",
       SQLITE_PATH:path.join(temp,"cms-journey.sqlite3"),
       SQLITE_TEST_PATH:path.join(temp,"tests.sqlite3"),CMS_ARTIFACT_ROOT:path.join(temp,"private"),
       CMS_QA_PHASE:"p14",NEXT_PUBLIC_API_URL:api+"/api",CSRF_TRUSTED_ORIGINS:origin,
-      CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1"};
+      CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1",CMS_PUBLICATION_TARGET:"isolated-turn08"};
     check(!fs.existsSync(env.SQLITE_PATH),"Fresh guarded synthetic DB only");
     const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);
     fs.cpSync(realFront,isolatedFront,{recursive:true,filter:(src)=>{
@@ -79,7 +80,8 @@ async function getPreview(page,dossierId){
       "Isolated production Webpack build succeeded without touching original next-env.d.ts");
     const fixture=JSON.parse(exec(py,[path.join(root,"scripts","cms_browser_fixture.py")],path.join(root,"backend"),180000));
     const django=run(py,["manage.py","runserver","127.0.0.1:"+apiPort,"--noreload"],path.join(root,"backend"),"django");
-    await ready(api+"/api/admin/auth/csrf/",django);
+    const publicReader=run(py,["manage.py","runserver","127.0.0.1:"+readerPort,"--noreload"],path.join(root,"backend"),"public-reader");
+    await Promise.all([ready(api+"/api/admin/auth/csrf/",django),ready(reader+"/api/concept-map/",publicReader)]);
     const site=run(process.execPath,[next,"start","-H","127.0.0.1","-p",String(frontPort)],isolatedFront,"next");
     await ready(origin+"/admin-console",site);
     browser=await chromium.launch({headless:true,...(process.platform==="win32"?{channel:"chrome"}:{})});
@@ -109,7 +111,40 @@ async function getPreview(page,dossierId){
       await panel.getByText("مانیفست بررسی منجمد شد.",{exact:false}).waitFor();
       check(!(await panel.innerText()).includes("P07 PRIVATE")&&
         await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
-        `P07 ${domain} freezes a private manifest and displays its receipt without offering public actions`);
+        `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
+      if(domain==="core"){
+        const slug="p07-publication-review-only",path="/api/concepts/"+slug+"/";
+        const graphHasCore=async()=>{
+          const response=await fetch(reader+"/api/concept-map/");
+          assert(response.ok,"Second Django reader graph responds");
+          return (await response.json()).nodes.some(node=>node.slug===slug);
+        };
+        check((await fetch(api+path)).status===404&&!(await graphHasCore()),"P07 Core stays private before Apply on both Django instances");
+        const href=await panel.getByRole("link",{name:"پیوند مانیفست برای مسئول انتشار"}).getAttribute("href");
+        const releasePage=await ctx.newPage();
+        releasePage.on("pageerror",err=>report.errors.push(err.message));
+        await releasePage.goto(origin+href);
+        const release=releasePage.getByRole("region",{name:"انتشار نهایی محتوای نسخه‌مند"});
+        await release.getByText("اثرانگشت مانیفست",{exact:false}).waitFor();
+        async function confirmRelease(name,token){
+          await release.getByRole("button",{name,exact:true}).click();
+          await release.getByLabel("روش تأیید",{exact:true}).selectOption("recovery");
+          await release.getByLabel("کد تأیید همین عملیات").fill(token);
+          await release.getByRole("button",{name:"تأیید عملیات با MFA"}).click();
+        }
+        await confirmRelease("تأیید نهایی انتشار",fixture.users.owner.tokens[2]);
+        await confirmRelease("اعمال انتشار",fixture.users.owner.tokens[3]);
+        await release.getByText("رسید اعمال",{exact:false}).waitFor();
+        const visible=await fetch(api+path);
+        check(visible.ok&&(await visible.json()).slug===slug&&(await graphHasCore()),
+          "P07 final approval and MFA Apply expose the exact synthetic Concept and persist a receipt");
+        report.isolated_public_apply=true;
+        await confirmRelease("لغو تأیید انتشار",fixture.users.owner.tokens[4]);
+        await release.getByRole("status").filter({hasText:"تأیید لغو شده"}).waitFor();
+        check((await fetch(reader+path)).status===404&&!(await graphHasCore()),
+          "P07 withdrawal hides detail and a warmed graph in the second Django process");
+        await releasePage.close();
+      }
     }
     await page.getByLabel("حوزهٔ مجاز").selectOption("brain");
     const entry=page.locator("li.card.stack").filter({hasText:"brain-anatomical-alias"}).first();

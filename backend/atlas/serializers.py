@@ -170,14 +170,15 @@ class DisorderDetailSerializer(DisorderListSerializer):
         )
 
     def get_symptoms(self, obj):
-        return SymptomLinkSerializer([row for row in obj.symptom_links.all() if public_visible(row.symptom)], many=True).data
+        return SymptomLinkSerializer([row for row in obj.symptom_links.all()
+            if public_visible(row) and public_visible(row.symptom)], many=True).data
 
     def get_related(self, obj):
         rows = []
         seen = set()
         for relation in obj.outgoing_relationships.all():
             other = relation.related_disorder
-            if not (other.is_active and public_visible(other)):
+            if not (other.is_active and public_visible(other) and public_visible(relation)):
                 continue
             key = (other.slug, relation.relationship_type)
             if key in seen:
@@ -192,7 +193,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
             })
         for relation in obj.incoming_relationships.all():
             other = relation.disorder
-            if not (other.is_active and public_visible(other)):
+            if not (other.is_active and public_visible(other) and public_visible(relation)):
                 continue
             key = (other.slug, relation.relationship_type)
             if key in seen:
@@ -208,7 +209,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
         return rows
 
     def get_sources(self, obj):
-        return SourceSerializer([x.source for x in obj.source_links.all()], many=True).data
+        return SourceSerializer([x.source for x in obj.source_links.all() if public_visible(x)], many=True).data
 
     def get_study_resources(self, obj):
         quizzes = sorted((q for q in obj.quizzes.all() if (q.is_active and public_visible(q))), key=lambda q: q.title)[:4]
@@ -238,7 +239,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "explanation": link.explanation,
             }
             for link in obj.concept_links.all()
-            if (link.concept.is_active and public_visible(link.concept))
+            if (link.concept.is_active and public_visible(link.concept) and public_visible(link))
         ]
 
     def get_therapies(self, obj):
@@ -534,6 +535,7 @@ class ConceptAliasSerializer(serializers.ModelSerializer):
     class Meta:
         model = ConceptAlias
         fields = ("text", "language", "alias_type")
+        list_serializer_class = PublicListSerializer
 
 
 class ConceptListSerializer(PublicModelSerializer):
@@ -573,14 +575,17 @@ class ConceptCatalogSerializer(ConceptListSerializer):
         )
 
     def get_disorder_count(self, obj):
-        return sum(1 for link in obj.disorder_links.all() if (link.disorder.is_active and public_visible(link.disorder)))
+        return sum(1 for link in obj.disorder_links.all()
+                   if link.disorder.is_active and public_visible(link.disorder) and public_visible(link))
 
     def get_flashcard_count(self, obj):
         return sum(1 for card in obj.flashcards.all() if (card.is_active and public_visible(card)))
 
     def get_relationship_count(self, obj):
-        outgoing = sum(1 for row in obj.outgoing_concept_relationships.all() if (row.target_concept.is_active and public_visible(row.target_concept)))
-        incoming = sum(1 for row in obj.incoming_concept_relationships.all() if (row.source_concept.is_active and public_visible(row.source_concept)))
+        outgoing = sum(1 for row in obj.outgoing_concept_relationships.all()
+                       if row.target_concept.is_active and public_visible(row.target_concept) and public_visible(row))
+        incoming = sum(1 for row in obj.incoming_concept_relationships.all()
+                       if row.source_concept.is_active and public_visible(row.source_concept) and public_visible(row))
         return outgoing + incoming
 
 
@@ -613,7 +618,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
         seen = set()
         for relation in obj.outgoing_concept_relationships.all():
             other = relation.target_concept
-            if not (other.is_active and public_visible(other)):
+            if not (other.is_active and public_visible(other) and public_visible(relation)):
                 continue
             key = (other.slug, relation.relationship_type, "outgoing")
             if key in seen:
@@ -626,11 +631,11 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "relationship_type": relation.relationship_type,
                 "direction": "outgoing",
                 "explanation": relation.explanation,
-                "sources": SourceSerializer([link.source for link in relation.source_links.all()], many=True).data,
+                "sources": SourceSerializer([link.source for link in relation.source_links.all() if public_visible(link)], many=True).data,
             })
         for relation in obj.incoming_concept_relationships.all():
             other = relation.source_concept
-            if not (other.is_active and public_visible(other)):
+            if not (other.is_active and public_visible(other) and public_visible(relation)):
                 continue
             key = (other.slug, relation.relationship_type, "incoming")
             if key in seen:
@@ -643,7 +648,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "relationship_type": relation.relationship_type,
                 "direction": "incoming",
                 "explanation": relation.explanation,
-                "sources": SourceSerializer([link.source for link in relation.source_links.all()], many=True).data,
+                "sources": SourceSerializer([link.source for link in relation.source_links.all() if public_visible(link)], many=True).data,
             })
         return rows
 
@@ -655,7 +660,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "disorder": DisorderListSerializer(link.disorder).data,
             }
             for link in obj.disorder_links.all()
-            if (link.disorder.is_active and public_visible(link.disorder))
+            if (link.disorder.is_active and public_visible(link.disorder) and public_visible(link))
         ]
 
     def get_symptoms(self, obj):
@@ -668,7 +673,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "relationship_type": link.relationship_type,
                 "explanation": link.explanation,
             }
-            for link in obj.symptom_links.all() if public_visible(link.symptom)
+            for link in obj.symptom_links.all() if public_visible(link) and public_visible(link.symptom)
         ]
 
     def get_therapies(self, obj):
@@ -715,7 +720,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
         return rows
 
     def get_sources(self, obj):
-        return SourceSerializer([link.source for link in obj.source_links.all()], many=True).data
+        return SourceSerializer([link.source for link in obj.source_links.all() if public_visible(link)], many=True).data
 
 
 class FlashcardSerializer(PublicModelSerializer):

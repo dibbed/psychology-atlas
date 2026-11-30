@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from .cms_audit import attribution
 from .cms_content import digest
+from .cms_content_models import ContentState
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_publication_candidate_preview import SUPPORTED_DOMAINS, private_candidate_projection
@@ -77,6 +78,23 @@ def _manifest(actor_id, session_id, dossier_id):
             "public_reader_contract": row["public_reader_contract"],
             "post_apply_projection_available": False,
         })
+        if draft["kind"] == "dsm-corpus" and action == "update":
+            from .cms_dsm_publication import activation_snapshot
+            from .models import DSMCorpus
+            state = ContentState.objects.only("canonical_pk", "publication").get(pk=draft["resource_id"])
+            # A staged source archive is required before this action can change the selector.
+            corpora = DSMCorpus.objects.filter(pk=state.canonical_pk).exclude(raw_document={})
+            if state.publication != ContentState.Publication.WITHDRAWN:
+                corpora = corpora.filter(is_active=False)
+            if corpora.exists():
+                actions[-1]["action"] = "activate"
+                activation = activation_snapshot(state.canonical_pk)
+                actions[-1]["activation"] = {"digest": digest(activation),
+                    "record_count": activation["inventory"]["record_count"],
+                    "relation_count": activation["inventory"]["relation_count"]}
+        if actions[-1]["action"] == "update" and ContentState.objects.filter(
+                pk=draft["resource_id"], publication=ContentState.Publication.WITHDRAWN).exists():
+            actions[-1]["action"] = "restore"
 
     # Private content values, answer keys, protected source locators and any
     # arbitrary proposal properties are intentionally absent.

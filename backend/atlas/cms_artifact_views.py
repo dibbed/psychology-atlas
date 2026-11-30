@@ -52,11 +52,11 @@ class ArtifactListView(AdminAPIView):
             allowed |= learning
             if {"cms_user_view", "cms_privacy_export"} <= held:
                 allowed |= Q(kind__in=service.PRIVATE_KINDS, domain="privacy", resource_type="personal_data")
-            from .cms_governance import REGISTRY
-            for resource_type, (model, domain, *_) in REGISTRY.items():
+            from .cms_governance import REGISTRY, require_resource_scope, scoped_resource_rows
+            for resource_type, (_, domain, *_) in REGISTRY.items():
                 if "cms_" + domain + "_view" in held:
                     allowed |= Q(kind="evidence_json", domain=domain, resource_type=resource_type,
-                        resource_id__in=model.objects.values("pk"))
+                        resource_id__in=scoped_resource_rows(request.user, resource_type).values("pk"))
             scope = (request.query_params.get("resource_type"), request.query_params.get("resource_id"),
                 request.query_params.get("resource_version"))
             if any(value is not None for value in scope):
@@ -66,7 +66,9 @@ class ArtifactListView(AdminAPIView):
                 domain = entry(scope[0])[1]
                 if "cms_" + domain + "_view" not in held:
                     raise CMSFailure("NOT_FOUND", 404)
-                binding = resource_binding(scope[0], _integer(scope[1]))
+                identifier = _integer(scope[1])
+                require_resource_scope(request.user, scope[0], identifier)
+                binding = resource_binding(scope[0], identifier)
                 if binding["resource_version"] != scope[2]:
                     raise CMSFailure("NOT_FOUND", 404)
                 allowed = Q(kind="evidence_json", domain=domain, resource_type=scope[0],

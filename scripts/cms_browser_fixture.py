@@ -743,7 +743,7 @@ if phase == "p14":
             raw_document={"raw": "P07 PRIVATE ARCHIVE"})
         review_proposals.update({
             "core": ("concept", {"slug": "p07-publication-review-only",
-                "name_en": "Synthetic unpublished concept", "simple_definition": "P07 PRIVATE PROPOSAL"}),
+                "name_en": "Synthetic unpublished concept", "simple_definition": "Synthetic public definition"}),
             "dsm": ("dsm-record", {"corpus": corpus.pk, "master_id": "P07-QA",
                 "summary": "P07 PRIVATE PROPOSAL"}),
         })
@@ -762,6 +762,23 @@ if phase == "p14":
         proposal_state.version = 1
         proposal_state.save(update_fields=("current_revision", "version"))
         review_fixture["p16"][domain] = str(proposal_state.pk)
+        if domain == "core" and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
+            from django.test import Client, override_settings
+            from atlas.tests_v100_p07_publication import EditorialPublicationTests
+            with override_settings(ALLOWED_HOSTS=["testserver"]):
+                journey = EditorialPublicationTests()
+                journey.owner = User.objects.get(username="qa_owner")
+                journey.editor = Client(enforce_csrf_checks=True)
+                journey.source = dependency_source
+                journey.ok(journey.post(journey.editor, "auth/login/", {
+                    "username": users["owner"]["username"], "password": password,
+                }))
+                journey.ok(journey.post(journey.editor, "auth/verify/", {
+                    "method": "recovery", "token": journey.backup(journey.owner),
+                }))
+                journey.review(proposal_state)
+                journey.rights(proposal_state, "core")
+                journey.rights(proposal_state, "core", "text")
 
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord

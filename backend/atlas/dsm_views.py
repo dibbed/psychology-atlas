@@ -4,14 +4,15 @@ from django.db import connection
 from django.utils import timezone
 from uuid import uuid4
 from django.shortcuts import get_object_or_404
-from rest_framework import generics
+from rest_framework import generics, serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .dsm_serializers import DSMRecordBriefSerializer as BaseDSMRecordBriefSerializer, DSMRecordDetailSerializer as BaseDSMRecordDetailSerializer
-from .cms_public_rights import public_cache_safe, public_resources, public_rights, public_visible, scope_visible
-from .serializers import PublicModelSerializer, PublicListSerializer, public_text
-from .models import DSMCorpus, DSMRecord, DSMRecordRelation
+from .cms_content_models import ContentState
+from .cms_public_rights import managed_publication, public_cache_safe, public_resources, public_rights, public_visible, scope_visible
+from .serializers import DisorderListSerializer, PublicModelSerializer, PublicListSerializer, public_text
+from .models import DSMCorpus, DSMRecord, DSMRecordRelation, Disorder, SourceReference
 from .pagination import AtlasPagination
 from .search_utils import icontains_any
 
@@ -22,12 +23,37 @@ DSM_TEXT_FIELDS = {
 }
 
 
+def _public_source_registry(corpus):
+    if not managed_publication("dsm_corpus", corpus.pk):
+        return corpus.source_registry or {}
+    evidence = ContentState.objects.filter(kind="dsm-corpus", canonical_pk=corpus.pk).values_list(
+        "publication_receipt__approval__evidence", flat=True,
+    ).first() or []
+    bindings = next((item["activation"]["source_bindings"] for item in evidence
+                     if item.get("activation", {}).get("corpus_id") == corpus.pk), {})
+    sources = public_resources(SourceReference).in_bulk(set(bindings.values()))
+    return {key: {"عنوان": sources[pk].title, "نشانی": sources[pk].url,
+                  "کاربرد": sources[pk].citation if public_visible(sources[pk], "text") else ""}
+            for key, pk in bindings.items() if pk in sources}
+
+
 class DSMRecordBriefSerializer(PublicModelSerializer, BaseDSMRecordBriefSerializer):
+    linked_disorder = serializers.SerializerMethodField()
+
     class Meta(BaseDSMRecordBriefSerializer.Meta):
         list_serializer_class = PublicListSerializer
 
+    def get_linked_disorder(self, obj):
+        disorder = obj.linked_disorder
+        if disorder and disorder.is_active and public_visible(disorder):
+            return DisorderListSerializer(disorder).data
+        return None
+
     def to_representation(self, instance):
-        return public_text(instance, super().to_representation(instance), DSM_TEXT_FIELDS)
+        data = public_text(instance, super().to_representation(instance), DSM_TEXT_FIELDS)
+        if managed_publication("dsm_corpus", instance.corpus_id) or managed_publication("dsm_record", instance.pk):
+            data.pop("source_payload", None)
+        return data
 
 
 class DSMRecordDetailSerializer(DSMRecordBriefSerializer, BaseDSMRecordDetailSerializer):
@@ -36,6 +62,12 @@ class DSMRecordDetailSerializer(DSMRecordBriefSerializer, BaseDSMRecordDetailSer
 
     def get_parent(self, obj):
         return DSMRecordBriefSerializer(obj.parent).data if obj.parent_id and public_visible(obj.parent) else None
+
+    def get_sources(self, obj):
+        if not managed_publication("dsm_corpus", obj.corpus_id):
+            return super().get_sources(obj)
+        registry = _public_source_registry(obj.corpus)
+        return [{"key": key, **registry[key]} for key in obj.source_keys if key in registry]
 
     def get_children(self, obj):
         rows = public_rights(obj.children.filter(is_active=True), "dsm_record").select_related("linked_disorder").order_by("sort_index")
@@ -49,7 +81,7 @@ class DSMRecordDetailSerializer(DSMRecordBriefSerializer, BaseDSMRecordDetailSer
             for relation in relations:
                 target = getattr(relation, field)
                 key = (target.pk, relation.relationship_type, direction)
-                if not target.is_active or not public_visible(target) or key in seen:
+                if not target.is_active or target.corpus_id != obj.corpus_id or not public_visible(relation) or not public_visible(target) or key in seen:
                     continue
                 seen.add(key)
                 rows.append({"direction": direction, "relationship_type": relation.relationship_type,
@@ -62,7 +94,7 @@ def public_dsm_records(corpus):
 
 
 def _active_corpus():
-    return DSMCorpus.objects.filter(is_active=True).order_by("-version_date", "-id").first()
+    return public_resources(DSMCorpus).filter(is_active=True).order_by("-version_date", "-id").first()
 
 
 @api_view(["GET"])
@@ -112,7 +144,7 @@ def dsm_overview(request):
         "chapters": chapters,
         "stats": corpus.stats,
         "official_status": corpus.official_status,
-        "source_registry": corpus.source_registry,
+        "source_registry": _public_source_registry(corpus),
         "quality_audit": corpus.quality_audit,
         "study_guide": corpus.study_guide,
         "urgent_warnings": corpus.urgent_warnings,
@@ -128,9 +160,12 @@ def dsm_metadata(request):
     corpus = _active_corpus()
     if not corpus:
         return Response({"detail": "DSM MASTER هنوز وارد نشده است."}, status=404)
+    metadata = corpus.metadata
+    if managed_publication("dsm_corpus", corpus.pk):
+        metadata = {"نسخه": corpus.version_name, "آمار": corpus.stats, "ممیزی کیفیت": corpus.quality_audit}
     return Response({
         "key": corpus.key,
-        "metadata": corpus.metadata,
+        "metadata": metadata,
     })
 
 
@@ -212,7 +247,7 @@ def dsm_record_by_disorder(request, slug):
         return Response({"detail": "DSM MASTER هنوز وارد نشده است."}, status=404)
     record = get_object_or_404(
         public_dsm_records(corpus).select_related("corpus", "parent", "linked_disorder", "linked_disorder__category"),
-        linked_disorder__slug=slug,
+        linked_disorder__in=public_resources(Disorder).filter(slug=slug, is_active=True),
         is_active=True,
     )
     detailed = request.query_params.get("detail", "").strip().lower() in {"1", "true", "yes"}
@@ -278,6 +313,7 @@ def dsm_graph(request):
                 "group_name",
                 "summary",
                 "linked_disorder__slug",
+                "linked_disorder__is_active",
                 "linked_disorder_id",
             )
             .order_by("sort_index", "master_id")
@@ -285,7 +321,7 @@ def dsm_graph(request):
         record_ids = {row["id"] for row in records}
         master_by_id = {row["id"]: row["master_id"] for row in records}
         relations = list(
-            DSMRecordRelation.objects.filter(source_id__in=record_ids, target_id__in=record_ids)
+            public_resources(DSMRecordRelation).filter(source_id__in=record_ids, target_id__in=record_ids)
             .values_list("source_id", "target_id", "relationship_type", "explanation")
             .order_by("source_id", "target_id", "relationship_type")
         )
@@ -340,7 +376,8 @@ def dsm_graph(request):
                     "summary": row["summary"] if scope_visible("dsm_record", row["id"], "text") else "",
                     "degree": degree[row["master_id"]],
                     "href": f"/dsm/{row['master_id']}",
-                    "linked_disorder_slug": row["linked_disorder__slug"] if scope_visible("disorder", row["linked_disorder_id"]) else None,
+                    "linked_disorder_slug": row["linked_disorder__slug"] if row["linked_disorder__is_active"]
+                        and scope_visible("disorder", row["linked_disorder_id"]) else None,
                 }
                 for row in records
             ],

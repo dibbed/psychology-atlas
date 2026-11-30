@@ -301,13 +301,9 @@ class DisorderListView(PublicReadMixin, generics.ListAPIView):
                     "short_description",
                     "overview",
                     "clinical_features",
-                    "dsm_master_records__search_text",
-                    "symptom_links__symptom__name_en",
-                    "symptom_links__symptom__name_fa",
-                    "symptom_links__symptom__description",
                 ),
                 q,
-            )).annotate(
+            ) | _public_disorder_link_match(q, search_description=True)).annotate(
                 _direct_name_match=Case(
                     When(icontains_any(("name_en", "name_fa"), q), then=Value(0)),
                     default=Value(1),
@@ -920,10 +916,10 @@ class ConceptListView(PublicReadMixin, generics.ListAPIView):
             qs = qs.filter(icontains_any(
                 (
                     "name_en", "name_fa", "slug", "simple_definition", "academic_definition", "example",
-                    "counterexample", "recognition_cues", "common_confusions", "aliases__text",
+                    "counterexample", "recognition_cues", "common_confusions",
                 ),
                 q,
-            )).distinct()
+            ) | _public_concept_alias_match(q)).distinct()
         return qs
 
 
@@ -980,7 +976,23 @@ def concept_view(request, slug):
 
 
 def public_search_symptoms():
-    return public_resources(Symptom).filter(disorder_links__disorder__is_active=True)
+    links = public_resources(DisorderSymptom).filter(disorder__in=public_resources(Disorder).filter(is_active=True))
+    return public_resources(Symptom).filter(pk__in=links.values("symptom_id"))
+
+
+def _public_disorder_link_match(q, *, search_description=False):
+    records = public_rights(public_resources(DSMRecord), "dsm_record", "text").filter(
+        is_active=True, linked_disorder_id__isnull=False,
+    ).filter(icontains_any(("search_text",), q))
+    fields = ("name_en", "name_fa", "description") if search_description else ("name_en", "name_fa")
+    symptoms = public_resources(Symptom).filter(icontains_any(fields, q))
+    links = public_resources(DisorderSymptom).filter(symptom__in=symptoms)
+    return Q(pk__in=records.values("linked_disorder_id")) | Q(pk__in=links.values("disorder_id"))
+
+
+def _public_concept_alias_match(q):
+    aliases = public_resources(atlas_models.ConceptAlias).filter(icontains_any(("text",), q))
+    return Q(pk__in=aliases.values("concept_id"))
 
 
 @api_view(["GET"])
@@ -1010,12 +1022,9 @@ def global_search(request):
                 "name_en",
                 "name_fa",
                 "short_description",
-                "dsm_master_records__search_text",
-                "symptom_links__symptom__name_en",
-                "symptom_links__symptom__name_fa",
             ),
             q,
-        ))
+        ) | _public_disorder_link_match(q))
         .annotate(
             _direct_name_match=Case(
                 When(icontains_any(("name_en", "name_fa"), q), then=Value(0)),
@@ -1032,10 +1041,10 @@ def global_search(request):
         .filter(icontains_any(
             (
                 "slug", "name_en", "name_fa", "simple_definition", "academic_definition", "example",
-                "counterexample", "recognition_cues", "common_confusions", "aliases__text",
+                "counterexample", "recognition_cues", "common_confusions",
             ),
             q,
-        ))
+        ) | _public_concept_alias_match(q))
         .prefetch_related(
             "aliases",
             "disorder_links__disorder",
@@ -1260,7 +1269,7 @@ def global_search(request):
 
 def _linked_dsm_nearby_edges():
     rows = (
-        DSMRecordRelation.objects.filter(
+        public_resources(DSMRecordRelation).filter(
             relationship_type=DSMRecordRelation.Kind.NEARBY,
             source__in=public_resources(DSMRecord), target__in=public_resources(DSMRecord),
             source__linked_disorder__in=public_resources(Disorder), target__linked_disorder__in=public_resources(Disorder),
@@ -1340,15 +1349,15 @@ def atlas_overview(request):
     timeline_event_count = public_resources(atlas_models.TimelineEvent).filter(is_active=True).count()
     dsm_nearby_edges = _linked_dsm_nearby_edges()
     graph_edge_count = (
-        ConceptRelationship.objects.filter(
+        public_resources(ConceptRelationship).filter(
             source_concept__is_active=True,
             target_concept__is_active=True,
         ).count()
-        + DisorderConcept.objects.filter(
+        + public_resources(DisorderConcept).filter(
             disorder__is_active=True,
             concept__is_active=True,
         ).count()
-        + DisorderSymptom.objects.filter(disorder__is_active=True).count()
+        + public_resources(DisorderSymptom).filter(disorder__is_active=True).count()
         + ConceptSymptom.objects.filter(concept__is_active=True).count()
         + TherapyDisorder.objects.filter(
             is_active=True,
@@ -1854,7 +1863,7 @@ def _build_atlas_graph():
         }
 
     for relation in (
-        ConceptRelationship.objects.filter(
+        public_resources(ConceptRelationship).filter(
             source_concept_id__in=concept_ids,
             target_concept_id__in=concept_ids,
         )
@@ -1869,7 +1878,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        DisorderConcept.objects.filter(concept_id__in=concept_ids, disorder_id__in=disorder_ids)
+        public_resources(DisorderConcept).filter(concept_id__in=concept_ids, disorder_id__in=disorder_ids)
         .select_related("concept", "disorder")
         .order_by("disorder_id", "sort_order", "id")
     ):
@@ -1882,7 +1891,7 @@ def _build_atlas_graph():
 
     symptom_by_id = {}
     for link in (
-        ConceptSymptom.objects.filter(concept_id__in=concept_ids, symptom__in=public_resources(Symptom))
+        public_resources(ConceptSymptom).filter(concept_id__in=concept_ids, symptom__in=public_resources(Symptom))
         .select_related("concept", "symptom")
         .order_by("concept_id", "sort_order", "id")
     ):
@@ -1895,7 +1904,7 @@ def _build_atlas_graph():
         })
 
     for link in (
-        DisorderSymptom.objects.filter(disorder_id__in=disorder_ids, symptom__in=public_resources(Symptom))
+        public_resources(DisorderSymptom).filter(disorder_id__in=disorder_ids, symptom__in=public_resources(Symptom))
         .select_related("disorder", "symptom")
         .order_by("disorder_id", "sort_order", "id")
     ):

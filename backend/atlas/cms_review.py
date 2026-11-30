@@ -194,11 +194,14 @@ def context(actor_id, session_id, kind, target_id, expected, capability):
     return actor, state, obj
 
 
-def advance(state, actor, status, dependency):
+def advance(state, actor, status, dependency, *, reopen_published=False):
     old = state.current_revision
     new = ContentRevision.objects.create(state=state, sequence=state.version + 1, base_version=state.version,
-        base_digest=old.base_digest, payload=old.payload, payload_digest=old.payload_digest,
-        dependency_digest=dependency, schema_version=old.schema_version, intent=old.intent, status=status, actor=actor)
+        base_digest=state.canonical_digest if reopen_published else old.base_digest,
+        payload=old.payload, payload_digest=old.payload_digest,
+        dependency_digest=dependency, schema_version=old.schema_version,
+        intent="edit" if reopen_published and state.publication == ContentState.Publication.WITHDRAWN else old.intent,
+        status=status, actor=actor)
     if ContentState.objects.filter(pk=state.pk, version=state.version).update(version=F("version") + 1, current_revision=new) != 1:
         raise CMSFailure("STALE_REVISION", 412)
     state.refresh_from_db()
@@ -347,7 +350,8 @@ def reopen_review(actor_id, session_id, kind, target_id, expected, request_id):
             task.status, task.version = "cancelled", task.version + 1
             task.save(update_fields=("status", "version"))
             decision_record(actor, state, task, "invalidated" if approved else "reopened", reason, policy)
-        advance(state, actor, "draft", dependencies(kind, obj, state.current_revision.payload, True))
+        advance(state, actor, "draft", dependencies(kind, obj, state.current_revision.payload, True),
+                reopen_published=bool(state.publication_receipt_id))
         audit(actor, state, "review.reopened", reason, request_id, policy)
         return state
 

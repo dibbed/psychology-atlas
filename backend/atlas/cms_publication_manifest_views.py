@@ -40,3 +40,29 @@ class ManifestReadView(AdminAPIView):
         return Response(read_manifest(
             request.user.pk, request.cms_session.pk, plan_id,
         ))
+
+
+class EditorialPublicationView(AdminAPIView):
+    capability = "cms_enter"
+
+    def get(self, request, plan_id):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        from .cms_editorial_publication import publication_status
+        return Response(publication_status(request.user.pk, request.cms_session.pk, plan_id))
+
+
+class EditorialPublicationActionView(AdminAPIView):
+    capability = "cms_enter"
+    operation = None
+
+    def post(self, request, plan_id):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        from .cms_editorial_publication import apply_publication, publication_decision
+        args = (request.user.pk, request.cms_session.pk, plan_id)
+        if self.operation == "apply":
+            data, created = apply_publication(*args, request.data, self.request_id)
+        else:
+            data, created = publication_decision(*args, self.operation, request.data, self.request_id)
+        return Response(data, status=201 if created else 200)

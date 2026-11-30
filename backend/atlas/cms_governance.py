@@ -13,6 +13,8 @@ from django.utils import timezone
 from . import models as canonical
 from .cms_audit import REVIEW_REASONS, attribution
 from .cms_content import digest
+from .cms_content_models import ContentRevision
+from .cms_domains import DOMAIN_SPECS
 from .cms_governance_models import GovernanceDecision, GovernanceRecord, GovernanceRevision
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
@@ -115,6 +117,9 @@ REGISTRY.update({
          ("source", "source_reference"))),
 })
 MATERIALS = frozenset({"metadata", "image", "text", "translation", "item", "instruction", "questionnaire", "manual"})
+REVISION_RIGHTS_TYPES = {"core": "core_content_revision", "dsm": "dsm_content_revision"}
+REGISTRY.update({kind: (ContentRevision, domain, "id", None, None, ())
+                 for domain, kind in REVISION_RIGHTS_TYPES.items()})
 USES = frozenset({"public_display", "digital", "commercial", "redistribution", "derivative", "translation", "owner_access", "metadata_listing"})
 RIGHTS_STATUSES = frozenset({"unknown", "allowed", "restricted", "conflict"})
 WORKFLOW_STATUSES = frozenset({"submitted", "in_review", "approved", "rejected", "revoked"})
@@ -129,6 +134,37 @@ def entry(resource_type):
     if type(resource_type) is not str or resource_type not in REGISTRY:
         raise CMSFailure("NOT_FOUND", 404)
     return REGISTRY[resource_type]
+
+
+def scoped_resource_rows(actor, resource_type):
+    model, domain, *_ = entry(resource_type)
+    rows = model.objects.all()
+    if resource_type not in REVISION_RIGHTS_TYPES.values():
+        return rows
+    from .cms_content import scoped_revisions
+    held = effective_permissions(actor)
+    if not {f"cms_{domain}_view", f"cms_{domain}_preview"} <= held:
+        return rows.none()
+    rows = rows.filter(status=ContentRevision.Status.APPROVED)
+    visible = Q(pk__in=[])
+    for kind, spec in DOMAIN_SPECS.items():
+        if spec["domain"] == domain:
+            visible |= Q(pk__in=scoped_revisions(actor, kind, rows.filter(state__kind=kind), held=held).values("pk"))
+    return rows.filter(visible)
+
+
+def require_resource_scope(actor, resource_type, resource_id):
+    if resource_type not in REVISION_RIGHTS_TYPES.values():
+        return
+    if type(resource_id) is not int or not 0 < resource_id < 2**63:
+        raise CMSFailure("NOT_FOUND", 404)
+    domain = entry(resource_type)[1]
+    revision = ContentRevision.objects.select_related("state").filter(pk=resource_id, status="approved").first()
+    from .cms_domains import required_reference_capabilities
+    if (revision is None or DOMAIN_SPECS[revision.state.kind]["domain"] != domain
+            or not {f"cms_{domain}_view", f"cms_{domain}_preview",
+                    *required_reference_capabilities(revision.state.kind, revision.payload)} <= effective_permissions(actor)):
+        raise CMSFailure("NOT_FOUND", 404)
 
 
 def snapshot(obj):
@@ -157,16 +193,28 @@ def source_snapshot(source_ids, lock=False):
 
 
 def target_snapshot(resource_type, resource_id, lock=False):
-    model, _, _, _, _, parents = entry(resource_type)
+    model, domain, _, _, _, parents = entry(resource_type)
     if type(resource_id) is not int or not 0 < resource_id < 2**63:
         raise CMSFailure("NOT_FOUND", 404)
     rows = model.objects
     if lock:
         canonical.lock_brain_curation(connection.alias)
         rows = rows.select_for_update()
+    if resource_type in REVISION_RIGHTS_TYPES.values():
+        rows = rows.filter(state__kind__in=[kind for kind, spec in DOMAIN_SPECS.items() if spec["domain"] == domain],
+                           status=ContentRevision.Status.APPROVED)
     obj = rows.filter(pk=resource_id).first()
     if obj is None:
         raise CMSFailure("NOT_FOUND", 404)
+    if resource_type in REVISION_RIGHTS_TYPES.values():
+        if digest(obj.payload) != obj.payload_digest:
+            raise CMSFailure("INVALID_REVISION", 409)
+        value = {"id": obj.pk, "state": str(obj.state_id), "payload": obj.payload_digest,
+                 "base": obj.base_digest, "dependencies": obj.dependency_digest, "intent": obj.intent}
+        if obj.state.kind == "dsm-corpus" and obj.intent == "edit":
+            from .cms_dsm_publication import activation_inventory
+            value["corpus"] = activation_inventory(obj.state.canonical_pk, lock)["digest"]
+        return obj, value
     value = {"canonical": snapshot(obj), "parents": {}}
     for field, parent_type in parents:
         parent_id = getattr(obj, field + "_id")
@@ -205,8 +253,14 @@ def decision_caps(record):
 
 def conflict(reviewer, record, policy):
     # P04's exact solo-owner/two-person semantics, with retained contributor identity.
+    authorship = attribution(reviewer.pk) in record.contributors
+    if record.resource_type in REVISION_RIGHTS_TYPES.values():
+        require_resource_scope(reviewer, record.resource_type, record.resource_id)
+        authorship |= ContentRevision.objects.filter(
+            state__revisions__pk=record.resource_id, status=ContentRevision.Status.DRAFT, actor=reviewer,
+        ).exists()
     class Subject:
-        authors = [reviewer.pk] if attribution(reviewer.pk) in record.contributors else []
+        authors = [reviewer.pk] if authorship else []
     reviewer_conflict(reviewer, Subject(), policy)
 
 
@@ -293,6 +347,8 @@ def validate_payload(kind, data, lock=False):
     if kind not in {"rights", "terminology"} or not isinstance(data, dict) or set(data) - fields:
         raise CMSFailure("INVALID_FIELDS", 400)
     binding = resource_binding(data.get("resource_type"), data.get("resource_id"), lock)
+    if binding["resource_type"] in REVISION_RIGHTS_TYPES.values() and kind != "rights":
+        raise CMSFailure("INVALID_FIELDS", 400)
     version = _text(data.get("resource_version"), 500, True)
     if version != binding["resource_version"]:
         raise CMSFailure("RESOURCE_VERSION_CHANGED", 409)
@@ -401,6 +457,9 @@ def eligibility(record, lock=False):
     status = payload["status"]
     if record.status != "approved":
         return {"eligible": False, "status": status if status != "allowed" else "unknown", "blockers": ["APPROVAL_REQUIRED"]}
+    if (status == "allowed" and record.resource_type in REVISION_RIGHTS_TYPES.values()
+            and record.intended_use == "public_display" and payload["public_access"] != "public"):
+        return {"eligible": False, "status": "restricted", "blockers": ["RIGHTS_PUBLIC_ACCESS_REQUIRED"]}
     return {"eligible": status == "allowed", "status": status, "blockers": [] if status == "allowed" else ["RIGHTS_" + status.upper()]}
 
 
@@ -452,6 +511,9 @@ def governance_dependency_snapshot(source_ids, lock=False, resource_type=None, r
         sources = source_snapshot(source_ids, lock)
         # JSON containment differs on SQLite; typed scopes are selected first, evidence matched in Python.
         rows = GovernanceRecord.objects.select_related("current_revision", "assignee").order_by("pk")
+        if resource_type not in REVISION_RIGHTS_TYPES.values():
+            # Release rights are decided after scientific review and are pinned separately at Apply.
+            rows = rows.exclude(resource_type__in=REVISION_RIGHTS_TYPES.values())
         if lock:
             rows = rows.select_for_update(of=("self",))
         ids = set(sources["source_ids"])
@@ -491,6 +553,7 @@ def resolve(actor, kind, record_id, lock=False):
         raise CMSFailure("NOT_FOUND", 404)
     if record.domain != entry(record.resource_type)[1]:
         raise CMSFailure("NOT_FOUND", 404)
+    require_resource_scope(actor, record.resource_type, record.resource_id)
     return record
 
 
@@ -532,6 +595,7 @@ def create_governance(actor_id, session_id, kind, data, request_id):
         domain = entry(data.get("resource_type"))[1]
         require(actor, "cms_" + domain + "_view")
         require(actor, "cms_" + domain + "_edit")
+        require_resource_scope(actor, data.get("resource_type"), data.get("resource_id"))
         payload, binding, dep, _ = validate_payload(kind, data, lock=True)
         artifact_access(actor, payload)
         record = GovernanceRecord.objects.create(kind=kind, domain=domain, resource_type=binding["resource_type"],
