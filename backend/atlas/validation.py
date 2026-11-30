@@ -2,7 +2,7 @@ from rest_framework.exceptions import ValidationError
 
 
 def positive_int(value, *, field: str, maximum: int | None = None) -> int:
-    """Parse a positive integer without allowing pathological giant integer strings."""
+    """Accept positive integers or up to 12 ASCII digits; reject booleans."""
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         raise ValidationError({field: "مقدار باید یک عدد صحیح مثبت باشد."})
 

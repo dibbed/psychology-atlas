@@ -12,7 +12,8 @@ _PERSIAN_TO_ARABIC = str.maketrans({
 })
 
 
-def search_variants(value: str):
+def search_variants(value: str) -> tuple[str, ...]:
+    """Return distinct Arabic/Persian spellings in preference order."""
     value = value.strip()
     if not value:
         return ()
