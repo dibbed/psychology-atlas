@@ -83,6 +83,6 @@ See [CI](.github/workflows/ci.yml) for backend tests, migration checks, scientif
 
 ## Usage and licensing
 
-This public repository is a portfolio and technical showcase, not an open-source grant. No public permission to copy, modify, redistribute, sublicense or create derivative works is granted beyond applicable GitHub Terms of Service; obtain written permission from the rights holder for other uses.
+This public repository is a portfolio and technical showcase. **No open-source license is granted.** No public permission to copy, modify, redistribute, sublicense or create derivative works is granted beyond applicable GitHub Terms of Service; obtain written permission from the rights holder for other uses.
 
 Third-party scientific data retain their own licenses, including selected FMA data (CC BY 4.0) and CBIG network metadata (MIT). See [third-party attribution](docs/research/brain/v0.9.2c/THIRD_PARTY_NOTICES.md).
