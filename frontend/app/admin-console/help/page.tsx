@@ -23,7 +23,7 @@ const sections:{title:string;intro:string;items:{cap:string|string[];label:strin
       {cap:"cms_user_view",label:"فهرست حساب‌ها",href:"/admin-console/accounts",scope:"شناسه و وضعیت مجاز، بدون اطلاعات شخصی"},
       {cap:"cms_audit_view",label:"تاریخچهٔ Audit",href:"/admin-console/audit",scope:"اطلاعات رویداد، بدون محتوای خصوصی"},
       {cap:"cms_search",label:"جست‌وجوی داخلی",href:"/admin-console/search",scope:"کلید پژوهشی، شناسهٔ محتوا و شمارهٔ دقیق Audit با مجوز جداگانه؛ بدون متن محرمانه"},
-      {cap:["cms_publication_validate_cases","cms_publication_validate_learning","cms_publication_validate_brain","cms_publication_validate_assessment"],label:"فهرست و بازبینی محدود P16",href:"/admin-console/publication-preflight",scope:"اثرانگشت نسخه، وابستگی زنده، وضعیت بازبینی CMS و مجوز فرادادهٔ منبع؛ بدون Apply"},
+      {cap:["cms_publication_validate_cases","cms_publication_validate_learning","cms_publication_validate_brain","cms_publication_validate_assessment","cms_publication_validate_core","cms_publication_validate_dsm"],label:"فهرست و بازبینی محدود P16",href:"/admin-console/publication-preflight",scope:"اثرانگشت نسخه، وابستگی زنده، وضعیت بازبینی CMS و مجوز فرادادهٔ منبع"},
       {cap:"cms_owner",label:"سلامت عملیات",href:"/admin-console/operations",scope:"Job/DB/Artifact و مغایرت ساختاری رسید CaseRevision؛ بدون Repair یا Restore"},
       {cap:"cms_enter",label:"Jobهای قابل مشاهده",href:"/admin-console/jobs",scope:"Jobها طبق مجوز واقعی سرور"},
     ]},

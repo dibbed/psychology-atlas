@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from .cms_content import digest
 from .cms_content_models import ContentState, ContentRevision
-from .models import Category, Disorder, Quiz, QuizQuestion, QuizChoice, StudyActivity
+from .models import Category, Concept, DSMCorpus, DSMRecord, Disorder, Quiz, QuizQuestion, QuizChoice, SourceReference, StudyActivity
 from .tests_v100_p01 import BASE, SecurityFixture
 
 
@@ -90,6 +90,70 @@ class PublicationSelectionsTests(SecurityFixture, TestCase):
             PublicationCandidateSelection.objects.filter(pk=row.pk).update(domain="brain")
         with self.assertRaises(ValidationError):
             PublicationCandidateSelection.objects.filter(pk=row.pk).delete()
+
+    def test_core_and_dsm_prepare_exact_private_editorial_candidates(self):
+        concept = Concept.objects.create(slug="p07-review-concept", name_en="Synthetic concept")
+        source = SourceReference.objects.create(
+            title="Synthetic reference", citation="Disposable test fixture",
+            url="https://example.invalid/p07", verification_status="source_checked",
+        )
+        corpus = DSMCorpus.objects.create(key="p07-review-corpus", title="Synthetic inactive corpus",
+                                          source_sha256="a" * 64, is_active=False,
+                                          raw_document={"raw": "PRIVATE_CORPUS_ARCHIVE"})
+        cases = {
+            "core": self.proposal("concept-source", "", {"concept": concept.pk, "source": source.pk,
+                                                            "note": "PRIVATE_PROPOSAL_VALUE"}),
+            "dsm": self.proposal("dsm-record", "", {"corpus": corpus.pk, "master_id": "P07-QA",
+                                                       "summary": "PRIVATE_PROPOSAL_VALUE"}),
+        }
+        dossiers = {}
+        for domain, proposal in cases.items():
+            with self.subTest(domain=domain):
+                entry = self.entry(domain, proposal.kind, str(proposal.pk))
+                other_domain = "dsm" if domain == "core" else "core"
+                self.assertEqual(self.post_selection(other_domain, [entry]).status_code, 400)
+                selected = self.post_selection(domain, [entry])
+                self.assertEqual(selected.status_code, 201, selected.content[:400])
+                picked = selected.json()
+                selection_url = f'publication/selections/{picked["id"]}/'
+                current = self.owner_client.get(BASE + selection_url + "verify/")
+                self.assertEqual(current.status_code, 200, current.content[:400])
+                self.assertTrue(current.json()["all_snapshots_current"], current.content[:1200])
+                self.assertIn("LIVE_SOURCE_RIGHTS_REVALIDATION_REQUIRED", current.json()["review_blockers"])
+                prepared = self.post(self.owner_client, selection_url + "prepare/", {
+                    "request_key": str(uuid.uuid4()), "selection_digest": picked["selection_digest"],
+                })
+                self.assertEqual(prepared.status_code, 201, prepared.content[:400])
+                dossier = prepared.json()
+                dossiers[domain] = dossier["id"]
+                self.assertEqual(dossier["domain"], domain)
+                self.assertFalse(dossier["approved"])
+                self.assertFalse(dossier["publication_available"])
+                self.assertNotIn(b"PRIVATE_", selected.content + current.content + prepared.content)
+                self.assertEqual(self.owner_client.get(
+                    BASE + f'publication/preparations/{dossier["id"]}/dry-run/').status_code, 404)
+                self.assertEqual(self.owner_client.get(
+                    BASE + f'publication/preparations/?domain={domain}').json()["count"], 1)
+
+        scoped = self.sign_in(self.user("p07-core-preflight", staff=True, caps=(
+            "cms_enter", "cms_core_view", "cms_publication_validate_core", "cms_publication_select_core",
+        )))
+        inventory = scoped.get(BASE + "publication/preflight/?domain=core")
+        self.assertEqual(inventory.status_code, 200, inventory.content[:300])
+        self.assertEqual(inventory.json()["count"], 0)
+        self.assertEqual(scoped.get(BASE + "publication/preflight/?domain=dsm").status_code, 403)
+        for dossier_id in dossiers.values():
+            self.assertEqual(scoped.get(BASE + f"publication/preparations/{dossier_id}/").status_code, 404)
+
+        SourceReference.objects.filter(pk=source.pk).update(title="Synthetic reference drift")
+        self.assertFalse(self.owner_client.get(
+            BASE + f'publication/preparations/{dossiers["core"]}/verify/').json()["snapshot_current"])
+        self.assertTrue(self.owner_client.get(
+            BASE + f'publication/preparations/{dossiers["dsm"]}/verify/').json()["snapshot_current"])
+        self.assertFalse(DSMRecord.objects.filter(corpus=corpus).exists())
+        corpus.refresh_from_db()
+        self.assertFalse(corpus.is_active)
+        self.assertEqual(corpus.raw_document, {"raw": "PRIVATE_CORPUS_ARCHIVE"})
 
     def test_same_key_recovers_original_snapshot_after_content_changes(self):
         from .cms_publication_selection_models import PublicationCandidateSelection

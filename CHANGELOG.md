@@ -11,6 +11,7 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ### Added
 
+- 2026-11-30 — Core/Concept and DSM draft proposals can enter the private publication review queue, with scoped selection, immutable preparation dossiers, and live dependency rechecks.
 - Turn 08 W16-02: exact revision-bound, immutable private frozen review manifests for Learning, Brain and Assessment, with safe dry-run, idempotent freeze, actor-scoped receipt, a schema-checked digest, Persian UI and migration `0061`. **Review-only:** no public Apply/clearance or candidate data is exposed.
 - Turn 08 W16-03: independent reviewer source/scientific/rights **attestation records** for W16 frozen manifests, per-kind capability and two-person gates, append-only evidence/revocation, fresh policy and source checks, redacted API status and Persian reviewer form, migration `0062`. Attestations are **not** legal/scientific publication clearance or authority for Apply.
 - W16 plan-lineage schema preparation: migration `0063` adds a nullable self-reference and changes dossier binding to a foreign key for a possible later reinstatement plan. **No generic reinstatement operation is implemented.**

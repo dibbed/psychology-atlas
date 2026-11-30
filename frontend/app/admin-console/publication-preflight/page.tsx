@@ -4,7 +4,15 @@ import {cms,CmsError,type CmsPage} from "@/lib/cms";
 import {CmsState,useCms} from "@/components/cms/CmsShell";
 import FrozenManifestPanel from "@/components/cms/FrozenManifestPanel";
 
-type Domain="cases"|"learning"|"brain"|"assessment";
+const domainLabels={
+  cases:"کیس‌های آموزشی",
+  learning:"محتوای یادگیری",
+  brain:"پیشنهادهای اطلس مغز",
+  assessment:"فرادادهٔ ابزارهای سنجش",
+  core:"محتوا و مفاهیم اطلس",
+  dsm:"مجموعه‌ها و رکوردهای DSM",
+} as const;
+type Domain=keyof typeof domainLabels;
 type Entry={kind:string;resource_id:string|number;case_id?:number;version?:number;
   revision_digest?:string;content_digest?:string;proposal_digest?:string;revision_status?:string;
   dependency_ids?:Record<string,number[]>;content_issues?:string[];
@@ -166,14 +174,13 @@ const reasons:Record<string,string>={
 };
 export default function PublicationPreflight(){
   const {can}=useCms();
-  const canCases=can("cms_publication_validate_cases")&&can("cms_cases_view");
-  const canLearning=can("cms_publication_validate_learning")&&can("cms_learning_view");
-  const canBrain=can("cms_publication_validate_brain")&&can("cms_brain_view");
-  const canAssessment=can("cms_publication_validate_assessment")&&can("cms_assessment_view");
+  const allowedDomains=(Object.keys(domainLabels) as Domain[]).filter(
+    value=>can("cms_publication_validate_"+value)&&can("cms_"+value+"_view"),
+  );
+  const canInventory=allowedDomains.length>0;
   const [domain,setDomain]=useState<Domain>("cases");
-  const activeDomain=(domain==="cases"&&canCases)||(domain==="learning"&&canLearning)||
-    (domain==="brain"&&canBrain)||(domain==="assessment"&&canAssessment)
-    ?domain:(canCases?"cases":canLearning?"learning":canBrain?"brain":"assessment");
+  const activeDomain=allowedDomains.includes(domain)?domain:allowedDomains[0]??"cases";
+  const supportsFrozenPreview=activeDomain==="learning"||activeDomain==="brain"||activeDomain==="assessment";
   const [page,setPage]=useState(1);
   const [data,setData]=useState<Inventory>();
   const [error,setError]=useState("");
@@ -208,7 +215,7 @@ export default function PublicationPreflight(){
   const retryRef=useRef<SelectionPayload|undefined>(undefined);
   const generation=useRef(0);
   const canSelect=activeDomain!=="cases"&&can("cms_publication_select_"+activeDomain);
-  const canPreview=canSelect&&can("cms_"+activeDomain+"_preview");
+  const canPreview=canSelect&&supportsFrozenPreview&&can("cms_"+activeDomain+"_preview");
   useEffect(()=>()=>{generation.current++;},[activeDomain,canSelect]);
   useEffect(()=>{
     if(!canPreview){
@@ -396,7 +403,7 @@ export default function PublicationPreflight(){
     return ()=>{active=false;};
   },[canSelect,activeDomain,inboxVersion]);
   useEffect(()=>{
-    if(!canCases&&!canLearning&&!canBrain&&!canAssessment)return;
+    if(!canInventory)return;
     let active=true;setLoading(true);setError("");
     const query=new URLSearchParams({domain:activeDomain,page:String(page),page_size:"30"});
     void cms<Inventory>("/publication/preflight/?"+query.toString())
@@ -404,8 +411,8 @@ export default function PublicationPreflight(){
       .catch(e=>{if(active){setData(undefined);
         setError(e instanceof CmsError?e.message:"فهرست بررسی مقدماتی قابل خواندن نیست.");setLoading(false);}});
     return ()=>{active=false;};
-  },[canCases,canLearning,canBrain,canAssessment,activeDomain,page]);
-  if(!canCases&&!canLearning&&!canBrain&&!canAssessment)return <CmsState empty="بررسی مقدماتی انتشار به مجوز اختصاصی همان دامنه نیاز دارد."/>;
+  },[canInventory,activeDomain,page]);
+  if(!canInventory)return <CmsState empty="بررسی مقدماتی انتشار به مجوز اختصاصی همان دامنه نیاز دارد."/>;
   const clearSelection=()=>{
     generation.current++;
     setChosen({});setSelection(undefined);setSelectionError("");
@@ -424,13 +431,10 @@ export default function PublicationPreflight(){
     <div className="cms-title">
       <p className="eyebrow">P16 | Publication Preflight</p>
       <h1>صف انتشار، فقط بررسی مقدماتی</h1>
-      <p className="muted">این صفحه فقط پیش‌نویس‌ها و پیشنهادهای نسخه‌مند را بازرسی می‌کند. وضعیت یا اثرانگشت، مجوز انتشار مستقیم نیست؛ هر انتشار به تأیید علمی و حقوقی واقعی، مانیفست معتبر و MFA مستقل نیاز دارد. Brain، Assessment و Learning در این صفحه امکان Apply ندارند.</p>
+      <p className="muted">پیش‌نویس‌های نسخه‌مند را برای بازبینی انتخاب و پروندهٔ آماده‌سازی را ثبت کنید. انتشار به تأیید علمی و حقوقی، مانیفست معتبر و تأیید دومرحله‌ای مستقل نیاز دارد.</p>
     </div>
     <label>حوزهٔ مجاز<select value={activeDomain} onChange={e=>change(e.target.value as Domain)}>
-      {canCases&&<option value="cases">کیس‌های آموزشی</option>}
-      {canLearning&&<option value="learning">محتوای یادگیری</option>}
-      {canBrain&&<option value="brain">پیشنهادهای اطلس مغز</option>}
-      {canAssessment&&<option value="assessment">فرادهٔ ابزارهای سنجش</option>}
+      {allowedDomains.map(value=><option key={value} value={value}>{domainLabels[value]}</option>)}
     </select></label>
     {error&&<p role="alert">{error}</p>}
     {loading&&<CmsState loading/>}
@@ -632,10 +636,10 @@ export default function PublicationPreflight(){
             {preparationCheck&&<p role="status">{preparationCheck.snapshot_current?
               "نسخه و شواهدِ بررسی‌شده با پروندهٔ ثابت مطابق‌اند. هنوز مجوز انتشار وجود ندارد.":
               "نسخه، سیاست یا شواهد از زمان ثبت پرونده تغییر کرده‌اند. پرونده باید مجدداً آماده شود."}</p>}
-            <FrozenManifestPanel key={preparation.id}
+            {supportsFrozenPreview&&<FrozenManifestPanel key={preparation.id}
               domain={activeDomain} dossierId={preparation.id}
               dossierDigest={preparation.dossier_digest}
-              valid={preparationCheck?.snapshot_current===true}/>
+              valid={preparationCheck?.snapshot_current===true}/>}
             <p className="muted">این رسید مجوز نشر عمومی یا تأیید مستقل انسانی نیست. مانیفست بررسی ثابت نیز مجوز Apply نیست.</p>
           </section>}
         </div>}

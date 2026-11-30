@@ -12,13 +12,14 @@ from .cms_case_publication import _review_status
 from .cms_learning_fingerprint import draft_fingerprint, KIND_MODELS
 
 from .cms_policy import CMSFailure, policy_lock, require
+from .cms_publication_selection_models import PublicationCandidateSelection
 from .cms_views import AdminAPIView, page
 from .models import (
     CaseRevision, CognitiveDistortionPracticeItem, DailyChallenge, Flashcard, Quiz,
 )
 
 
-_DOMAINS = {"cases", "learning", "brain", "assessment"}
+_DOMAINS = {"cases", *PublicationCandidateSelection.Domain.values}
 _REVIEW_BLOCKERS = (
     "SCIENTIFIC_REVIEW_NOT_LINKED", "SOURCE_RIGHTS_REVIEW_NOT_LINKED",
     "P16_MANIFEST_AND_RECEIPT_REQUIRED",
@@ -86,7 +87,7 @@ class PublicationPreflightView(AdminAPIView):
                         "version": rev.version, "eligible": not blockers,
                         "revision_digest": case_revision_fingerprint(rev),
                         "blockers": sorted(set(blockers))})
-            elif domain in {"brain", "assessment"}:
+            elif domain != "learning":
                 # Existing P02 editorial proposals are immutable snapshots,
                 # never canonical publication receipts. Keep all payload,
                 # private source metadata and creator identity out of this API.
@@ -146,7 +147,7 @@ class PublicationPreflightView(AdminAPIView):
                 **meta, "domain": domain, "results": rows,
                 "publication_available": domain == "cases",
                 "scope": ("private_editorial_proposals_only"
-                          if domain in {"brain", "assessment"}
+                          if domain not in {"cases", "learning"}
                           else "private_unpublished_candidates_only"),
                 "notice": ("REVIEWED_CASES_REQUIRE_EXPLICIT_MANIFEST_APPROVAL_AND_MFA_APPLY"
                            if domain == "cases"

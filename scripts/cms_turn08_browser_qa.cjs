@@ -90,6 +90,22 @@ async function getPreview(page,dossierId){
     check(true,"Real owner MFA login through same-origin proxy");
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
+    for(const domain of ["core","dsm"]){
+      await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
+      const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[domain]});
+      await candidate.getByRole("checkbox").check();
+      await page.getByRole("button",{name:"ثبت بستهٔ بازبینی بدون انتشار"}).click();
+      await page.getByRole("button",{name:"بررسی وضعیت فعلی بسته"}).click();
+      await page.getByRole("button",{name:"ثبت پروندهٔ آماده‌سازی بدون انتشار"}).click();
+      const dossier=page.getByRole("region",{name:"رسید پروندهٔ آماده‌سازی ثابت"});
+      await dossier.waitFor();
+      await dossier.getByRole("button",{name:"تطبیق پروندهٔ ثابت با وضعیت زنده"}).click();
+      await dossier.getByRole("status").filter({hasText:"با پروندهٔ ثابت مطابق‌اند"}).waitFor();
+      check(!(await dossier.innerText()).includes("P07 PRIVATE"),
+        `P07 ${domain} seals and rechecks the exact private dossier without displaying raw content`);
+      check(await dossier.getByRole("button",{name:/Dry-run|Apply|پیش‌نمایش خصوصی دقیق/}).count()===0,
+        `P07 ${domain} only exposes the supported preparation actions`);
+    }
     await page.getByLabel("حوزهٔ مجاز").selectOption("brain");
     const entry=page.locator("li.card.stack").filter({hasText:"brain-anatomical-alias"}).first();
     await entry.getByRole("checkbox").check();

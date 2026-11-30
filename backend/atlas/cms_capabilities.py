@@ -290,7 +290,8 @@ READY_CAPABILITIES |= frozenset({
     "cms_publication_validate_cases", "cms_publication_validate_learning",
     "cms_publication_validate_brain", "cms_publication_validate_assessment",
     "cms_publication_select_learning", "cms_publication_select_brain",
-    "cms_publication_select_assessment",
+    "cms_publication_select_assessment", "cms_publication_validate_core",
+    "cms_publication_validate_dsm", "cms_publication_select_core", "cms_publication_select_dsm",
 })
 
 # W16-02: safe frozen review manifests only; Approval and public Apply remain unready.

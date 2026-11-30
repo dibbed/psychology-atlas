@@ -10,7 +10,7 @@ from .cms_audit import attribution
 from .cms_content import digest
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, policy_lock, require
-from .cms_publication_candidate_preview import private_candidate_projection
+from .cms_publication_candidate_preview import SUPPORTED_DOMAINS, private_candidate_projection
 from .cms_publication_plan_models import PublicationFrozenManifest
 from .cms_publication_preparation import _owned_dossier, verify_preparation
 from .cms_publication_selection import _uuid
@@ -25,6 +25,8 @@ def _access(actor, session_id, dossier_id, *, ability):
     # Independent W16-02 ability, not broader edit/publish permission.
     # Enforce before the dossier lookup, but never reveal foreign IDs.
     dossier, selection = _owned_dossier(actor, session_id, dossier_id)
+    if selection.domain not in SUPPORTED_DOMAINS:
+        raise CMSFailure("NOT_FOUND", 404)
     require(actor, "cms_publication_" + ability + "_" + selection.domain)
     return dossier, selection
 

@@ -719,7 +719,7 @@ if phase == "p14":
     # These fixtures have no source/rights approval and must never be published.
     from atlas.cms_content import digest as editorial_digest
     from atlas.cms_content_models import ContentRevision, ContentState
-    from atlas.models import AssessmentInstrument, BrainAnatomicalEntity, SourceReference
+    from atlas.models import AssessmentInstrument, BrainAnatomicalEntity, DSMCorpus, SourceReference
     dependency_source = SourceReference.objects.create(title="P16 synthetic dependency evidence",
         citation="P16 synthetic citation for disposable tests", doi="10.1234/fake.p16.browser",
         verification_status="source_checked")
@@ -729,11 +729,25 @@ if phase == "p14":
         name_en="Synthetic private instrument", is_active=False)
     review_fixture["p16_source_id"] = dependency_source.pk
     review_fixture["p16"] = {}
-    for domain, kind, parent_field, parent in (
+    review_proposals = {
+        domain: (kind, {parent_field: parent.pk, "source": dependency_source.pk,
+            "text": "P16 PRIVATE SYNTHETIC SECRET " + domain, "language": "en", "alias_type": "alternative"})
+        for domain, kind, parent_field, parent in (
             ("brain", "brain-anatomical-alias", "entity", dependency_brain),
-            ("assessment", "assessment-alias", "instrument", dependency_instrument)):
-        payload = {parent_field: parent.pk, "source": dependency_source.pk,
-            "text": "P16 PRIVATE SYNTHETIC SECRET " + domain, "language": "en", "alias_type": "alternative"}
+            ("assessment", "assessment-alias", "instrument", dependency_instrument),
+        )
+    }
+    if database.parent.name.startswith("atlas-p14-browser-turn08-"):
+        corpus = DSMCorpus.objects.create(key="p07-disposable-publication-review",
+            title="Synthetic inactive corpus", is_active=False, source_sha256="7" * 64,
+            raw_document={"raw": "P07 PRIVATE ARCHIVE"})
+        review_proposals.update({
+            "core": ("concept", {"slug": "p07-publication-review-only",
+                "name_en": "Synthetic unpublished concept", "simple_definition": "P07 PRIVATE PROPOSAL"}),
+            "dsm": ("dsm-record", {"corpus": corpus.pk, "master_id": "P07-QA",
+                "summary": "P07 PRIVATE PROPOSAL"}),
+        })
+    for domain, (kind, payload) in review_proposals.items():
         initial = editorial_digest({})
         proposal_state = ContentState.objects.create(
             kind=kind, canonical_digest=initial, publication=ContentState.Publication.NEVER,

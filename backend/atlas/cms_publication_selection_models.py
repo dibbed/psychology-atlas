@@ -8,10 +8,15 @@ from .cms_content_models import AppendOnlyModel
 
 
 class PublicationCandidateSelection(AppendOnlyModel):
+    class Domain(models.TextChoices):
+        LEARNING = "learning", "Learning"
+        BRAIN = "brain", "Brain"
+        ASSESSMENT = "assessment", "Assessment"
+        CORE = "core", "Core"
+        DSM = "dsm", "DSM"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    domain = models.CharField(max_length=16, choices=(
-        ("learning", "Learning"), ("brain", "Brain"), ("assessment", "Assessment"),
-    ))
+    domain = models.CharField(max_length=16, choices=Domain.choices)
     request_key = models.UUIDField(unique=True)
     request_digest = models.CharField(max_length=64)
     selection = models.JSONField(default=dict)

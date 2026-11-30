@@ -19,6 +19,7 @@ from .cms_sessions import current_session
 # Explicitly limited to short identity fields already present on the exact
 # selected version. Source metadata, raw notes and other texts are not copied.
 _DISPLAY_FIELDS = ("slug", "key", "name_en", "name_fa", "label", "title")
+SUPPORTED_DOMAINS = frozenset({"learning", "brain", "assessment"})
 
 # Reader topology is a private impact *hint* only, not a serializer or proof
 # that a draft would be published. Unknown consumers must remain unknown.
@@ -312,6 +313,8 @@ def private_candidate_projection(actor_id, session_id, dossier_id):
     with policy_lock():
         actor = get_user_model().objects.get(pk=actor_id)
         row, selection = _owned_dossier(actor, session_id, dossier_id)
+        if selection.domain not in SUPPORTED_DOMAINS:
+            raise CMSFailure("NOT_FOUND", 404)
         require(actor, "cms_" + selection.domain + "_preview")
         current = verify_preparation(actor_id, session_id, row.pk)
         if not current["snapshot_current"]:
