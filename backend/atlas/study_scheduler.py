@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from . import models
+from .cms_public_rights import public_items
 from .learning import available_flashcards
 from .study_planning import (
     SCOPE_TARGETS,
@@ -178,7 +179,7 @@ def _generation_window(plan, today):
 
 def _block_queryset():
     return models.StudyBlock.objects.annotate(
-        has_available_distortion=Exists(models.CognitiveDistortionPracticeItem.objects.filter(
+        has_available_distortion=Exists(public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
             target_concept_id=OuterRef("concept_id"), is_active=True, archived_at__isnull=True)),
     ).select_related(
         "plan",
@@ -224,7 +225,7 @@ def _block_target_active(block, *, for_display=False):
         if for_display and hasattr(block, "has_available_distortion"):
             return bool(block.has_available_distortion)
         # Mutations recheck availability after any row-lock wait.
-        return models.CognitiveDistortionPracticeItem.objects.filter(
+        return public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
             target_concept_id=block.concept_id, is_active=True, archived_at__isnull=True).exists()
     target_type, target = _block_target(block)
     if target is None:
@@ -450,7 +451,7 @@ def _build_candidates(plan, scopes, start, end):
 
     if practice_disorder_scopes:
         quizzes = (
-            models.Quiz.objects.filter(
+            public_items(models.Quiz.objects.all()).filter(
                 archived_at__isnull=True, is_active=True,
                 disorder_id__in=practice_disorder_scopes,
                 disorder__is_active=True,
@@ -502,7 +503,7 @@ def _build_candidates(plan, scopes, start, end):
 
     if distortion_scopes:
         active_distortion_concepts = set(
-            models.CognitiveDistortionPracticeItem.objects.filter(
+            public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
                 archived_at__isnull=True, is_active=True,
                 target_concept_id__in=distortion_scopes,
                 target_concept__is_active=True,

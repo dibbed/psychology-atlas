@@ -948,7 +948,7 @@ class FlashcardListView(PublicReadMixin, generics.ListAPIView):
     serializer_class = FlashcardSerializer
 
     def get_queryset(self):
-        qs = public_rights(available_flashcards(), "flashcard").select_related("concept", "disorder", "disorder__category")
+        qs = available_flashcards(include_restricted_metadata=True).select_related("concept", "disorder", "disorder__category")
         concept = self.request.query_params.get("concept", "").strip()
         disorder = self.request.query_params.get("disorder", "").strip()
         difficulty = self.request.query_params.get("difficulty", "").strip()
@@ -1312,7 +1312,7 @@ def atlas_overview(request):
         Q(disorder__isnull=True) | Q(disorder__is_active=True)
     )
     valid_cases = public_rights(public_available_clinical_cases(), "clinical_case")
-    valid_challenges = DailyChallenge.objects.filter(is_active=True, archived_at__isnull=True).filter(
+    valid_challenges = public_items(DailyChallenge.objects.filter(is_active=True, archived_at__isnull=True)).filter(
         Q(concept__isnull=True) | Q(concept__is_active=True),
         Q(disorder__isnull=True) | Q(disorder__is_active=True),
     )
@@ -2777,7 +2777,7 @@ def _practice_item_queryset(*, difficulty=""):
     )
     if difficulty:
         qs = qs.filter(difficulty=difficulty)
-    return qs
+    return public_items(qs)
 
 
 def _practice_item_is_valid(item):
@@ -2867,6 +2867,8 @@ def distortion_practice_submit(request, slug):
             pk=item.pk, archived_at__isnull=True, is_active=True, target_concept__is_active=True,
             target_concept__subtype=Concept.Subtype.COGNITIVE_DISTORTION,
             target_concept__in=public_resources(Concept))
+        if not public_visible(item) or not public_visible(item, "item"):
+            return Response({"detail": "Practice unavailable."}, status=404)
         item.active_choices = list(_practice_choice_queryset().filter(item=item))
         choice = next((row for row in item.active_choices if row.pk == choice_id), None)
         if choice is None:

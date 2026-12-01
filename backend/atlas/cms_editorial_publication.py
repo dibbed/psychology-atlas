@@ -33,7 +33,7 @@ from .models import DSMCorpus, ScientificReviewStatus, SourceReference, lock_bra
 
 
 STEP_UP_ACTIONS = {"publication_approve": "approve", "publication_revoke": "revoke", "publication_apply": "apply"}
-DOMAINS = frozenset(REVISION_RIGHTS_TYPES)
+DOMAINS = frozenset((*REVISION_RIGHTS_TYPES, "learning"))
 DSM_ROWS = {"dsm-record", "dsm-record-relation"}
 REVIEWED_ADAPTERS = {"brain": brain_adapter, "assessment": assessment_adapter}
 _DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -66,6 +66,9 @@ def _plan(actor, session_id, plan_id, ability):
     domain = plan.dossier.selection.domain
     require(actor, f"cms_{domain}_view")
     require(actor, f"cms_publication_{ability}_{domain}")
+    if domain == "learning":
+        require(actor, "cms_learning_preview")
+        return _validated_manifest(plan)
     if scoped_states(actor, ContentState.objects.filter(
             pk__in=[item["resource_id"] for item in _validated_manifest(plan).manifest["actions"]]
     )).count() != plan.manifest["item_count"]:
@@ -89,7 +92,10 @@ def _eligible_reviewer(actor, plan, policy):
 
 
 def _rights_evidence(domain, revision_id, materials):
-    resource = REVISION_RIGHTS_TYPES[domain]
+    return _scoped_rights_evidence(REVISION_RIGHTS_TYPES[domain], revision_id, materials)
+
+
+def _scoped_rights_evidence(resource, revision_id, materials):
     version = resource_binding(resource, revision_id, lock=True)["resource_version"]
     decision_ids = []
     for material in materials:
@@ -125,6 +131,9 @@ def _check_items(actor, plan, role_version, review_policy):
         raise CMSFailure("PUBLICATION_POLICY_STALE", 409)
     domain = plan.manifest["domain"]
     require(actor, "cms_source_view")
+    if domain == "learning":
+        from .cms_learning_publication import check_items
+        return check_items(actor, plan)
     rights_budget = {"remaining": MAX_RIGHTS_SOURCES}
     evidence = []
     items = []
@@ -224,6 +233,9 @@ def publication_receipt_current(receipt_id):
                 or receipt.plan.approvals.filter(target=approval.target, id__gt=approval.pk, outcome="revoked").exists()):
             return False
         try:
+            if domain == "learning":
+                from .cms_learning_publication import receipt_current
+                return receipt_current(receipt)
             for item in approval.evidence:
                 sources = source_snapshot(item["source_ids"], lock=True)
                 if (sources["source_digest"] != item["sources"] or sources["unavailable_source_ids"]
@@ -395,6 +407,17 @@ def apply_publication(actor_id, session_id, plan_id, data, request_id):
             raise CMSFailure("PUBLICATION_APPROVAL_STALE", 409)
         consume_step_up(session_id, actor, "publication_apply", str(plan.pk), data)
         effects = []
+        if plan.manifest["domain"] == "learning":
+            from .cms_learning_publication import activate, bind_receipt
+            try:
+                effects = activate(items, evidence)
+                receipt = PublicationReceipt.objects.create(plan=plan, approval=approval, request_key=key,
+                    effects=effects, actor=actor, actor_ref=attribution(actor.pk))
+                bind_receipt(receipt)
+            except (IntegrityError, ValidationError, ModelValidationError) as exc:
+                raise CMSFailure("PUBLICATION_CANONICAL_CONFLICT", 409) from exc
+            _audit(actor, "publication.applied", plan, request_id, role_policy)
+            return _receipt_data(receipt), True
         try:
             for (state, obj, candidate, payload, action), bound_evidence in zip(items, evidence):
                 if effects and action in {"create", "update", "restore"}:

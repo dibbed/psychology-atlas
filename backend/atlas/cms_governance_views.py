@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from .cms_governance import (APPROVAL_REASONS, COMMON, COMPUTED_STATUSES, REGISTRY, REVIEW_REASONS,
     RIGHTS_FIELDS, TERM_FIELDS, WORKFLOW_STATUSES, conflict, create_governance, decision_caps,
     entry, mutate_governance, record_data, resolve, resource_binding, scoped_resource_rows,
-    REVISION_RIGHTS_TYPES)
+    EXACT_RIGHTS_TYPES)
 from .cms_governance_models import GovernanceDecision, GovernanceRecord
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
 from .cms_review import current_policy
@@ -45,7 +45,7 @@ class GovernanceResourcesView(AdminAPIView):
             _, domain, en, fa, _, _ = entry(resource_type)
             held = effective_permissions(request.user)
             if ("cms_" + domain + "_view" not in held or
-                    (resource_type in REVISION_RIGHTS_TYPES.values() and "cms_" + domain + "_preview" not in held)):
+                    (resource_type in EXACT_RIGHTS_TYPES and "cms_" + domain + "_preview" not in held)):
                 raise CMSFailure("NOT_FOUND", 404)
             query = request.query_params.get("q", "").strip()
             if len(query) > 200:
@@ -56,7 +56,7 @@ class GovernanceResourcesView(AdminAPIView):
             meta, rows = page(request, rows, extra=("resource_type", "q"))
             types = [{"resource_type": t, "domain": e[1]} for t, e in REGISTRY.items()
                      if "cms_" + e[1] + "_view" in held
-                     and (t not in REVISION_RIGHTS_TYPES.values() or "cms_" + e[1] + "_preview" in held)]
+                     and (t not in EXACT_RIGHTS_TYPES or "cms_" + e[1] + "_preview" in held)]
             return Response({**meta, "results": [resource_binding(resource_type, row.pk) for row in rows], "resource_types": types})
 
 
@@ -86,8 +86,8 @@ class GovernanceListView(AdminAPIView):
             read_context(request)
             domains = [domain for domain in {e[1] for e in REGISTRY.values()} if "cms_" + domain + "_view" in effective_permissions(request.user)]
             rows = GovernanceRecord.objects.filter(kind=kind, domain__in=domains).select_related("current_revision", "assignee").order_by("-created_at", "-pk")
-            scope = ~Q(resource_type__in=REVISION_RIGHTS_TYPES.values())
-            for revision_type in REVISION_RIGHTS_TYPES.values():
+            scope = ~Q(resource_type__in=EXACT_RIGHTS_TYPES)
+            for revision_type in EXACT_RIGHTS_TYPES:
                 scope |= Q(resource_type=revision_type,
                            resource_id__in=scoped_resource_rows(request.user, revision_type).values("pk"))
             rows = rows.filter(scope)

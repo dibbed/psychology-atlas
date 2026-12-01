@@ -296,11 +296,11 @@ READY_CAPABILITIES |= frozenset({
     "cms_publication_validate_history", "cms_publication_select_history",
 })
 
-# W16-02: safe frozen review manifests only; Approval and public Apply remain unready.
+# W16-02 immutable review manifests; target-bound release is enabled separately.
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
     for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy", "history") for operation in ("freeze", "verify"))
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("core", "dsm", "therapy", "history", "brain", "assessment") for operation in ("approve", "apply"))
+    for domain in ("core", "dsm", "therapy", "history", "brain", "assessment", "learning") for operation in ("approve", "apply"))
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,
@@ -316,7 +316,8 @@ READY_CAPABILITIES |= frozenset({"cms_study_view"})
 # P14 first redacted private account directory only. Sensitive reads/writes remain unready.
 READY_CAPABILITIES |= frozenset({"cms_user_view"})
 
-# P13 first bounded Quiz authoring/validation and write-free preview. No publication.
+# P13 bounded authoring/preview; independent W16-09 Learning publication review.
+READY_CAPABILITIES |= frozenset({"cms_review_decide_learning_source", "cms_review_decide_learning_scientific"})
 READY_CAPABILITIES |= frozenset({"cms_learning_view", "cms_learning_create", "cms_learning_edit", "cms_learning_validate", "cms_learning_preview"})
 
 # P11 metadata-only Assessment proposals. P16 publication, item banks and test

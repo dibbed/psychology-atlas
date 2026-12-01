@@ -95,7 +95,7 @@ export default function PublicationAttestations(){
     const body={
       kind,outcome,manifest_digest:manifestDigest,request_key:retryKey.current,
       evidence_source_ids:outcome==="revoked"?[]:sourceList,
-      rights_scope:outcome==="attested"&&kind==="rights"?["metadata","text","translation"]:[],
+      rights_scope:outcome==="attested"&&kind==="rights"?(domain==="learning"?["metadata","text","translation","item"]:["metadata","text","translation"]):[],
       evidence_reference:outcome==="revoked"?"":evidenceReference,self_review_ack:true,
     };
     setBusy(true);setError("");
@@ -184,7 +184,7 @@ export default function PublicationAttestations(){
             onChange={e=>{setEvidenceReference(e.target.value);retryKey.current="";setProofReady(false);}}
             maxLength={400} placeholder="شناسه/ارجاع سندی که خودتان واقعاً بررسی کرده‌اید"/>
         </label>
-        {kind==="rights"&&<p className="muted">دامنهٔ ثبت: metadata، text، translation.
+        {kind==="rights"&&<p className="muted">دامنهٔ ثبت: metadata، text، translation{domain==="learning"?"، item":""}.
           درج این دامنه‌ها به معنی تأیید قانونی حق استفادهٔ عمومی نیست.</p>}
       </>}
       <label>

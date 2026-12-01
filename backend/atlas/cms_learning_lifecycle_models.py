@@ -25,3 +25,22 @@ class LearningArchiveReceipt(AppendOnlyModel):
             models.CheckConstraint(condition=models.Q(kind__in=("quiz", "flashcard", "daily", "distortions")),
                                    name="ck_learning_archive_kind"),
         ]
+
+
+class LearningPublicationBinding(AppendOnlyModel):
+    """One immutable released identity, tied to the atomic publication receipt."""
+
+    kind = models.CharField(max_length=24)
+    resource_id = models.PositiveBigIntegerField()
+    receipt = models.ForeignKey("atlas.PublicationReceipt", on_delete=models.PROTECT,
+                                related_name="learning_bindings")
+    content_digest = models.CharField(max_length=64)
+
+    class Meta(AppendOnlyModel.Meta):
+        abstract = False
+        constraints = [
+            models.UniqueConstraint(fields=("kind", "resource_id"), name="uq_learning_publication_identity"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("quiz", "flashcard", "daily_challenge", "distortion_practice")),
+                name="ck_learning_publication_kind"),
+        ]

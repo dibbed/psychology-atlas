@@ -7,9 +7,9 @@ import {usePrivateCms} from "./CmsJobsShared";
 type Operation="approve"|"apply"|"revoke";
 type Status={
   target:string;
-  domain:"core"|"dsm"|"therapy"|"history"|"brain"|"assessment";
+  domain:"core"|"dsm"|"therapy"|"history"|"brain"|"assessment"|"learning";
   manifest_digest:string;
-  actions:{kind:string;resource_id:string;revision_id:number;action:string;changed_public_fields:string[]}[];
+  actions:{kind:string;resource_id:string|number;revision_id:number|null;action:string;changed_public_fields:string[]}[];
   approval:{outcome:"approved"|"revoked";request_key:string}|null;
   receipt:{id:number;request_key:string;effects:{kind:string;canonical_id:number;action:string}[]}|null;
 };
@@ -18,6 +18,9 @@ const labels:Record<Operation,string>={
   approve:"تأیید نهایی انتشار",apply:"اعمال انتشار",revoke:"لغو تأیید انتشار",
 };
 const issues:Record<string,string>={
+  LEARNING_ATTESTATIONS_REQUIRED:"گواهی مستقل منبع، علمی و حقوقی همراه با دامنهٔ آیتم لازم است.",
+  LEARNING_CLAIM_EVIDENCE_REQUIRED:"همهٔ ادعاهای فعال باید استناد جاری و قابل بازبینی داشته باشند.",
+  LEARNING_HISTORY_OR_PUBLIC:"برای حفظ تاریخچه، انتشار فقط برای هویت تازهٔ بدون سابقه مجاز است.",
   PUBLICATION_RIGHTS_REQUIRED:"مجوز معتبر نمایش عمومی برای مواد این نسخه را در بخش حقوق تکمیل کنید.",
   SCIENTIFIC_APPROVAL_REQUIRED:"بازبینی علمی و منبعِ همین نسخه باید تکمیل شود.",
   PUBLICATION_MANIFEST_STALE:"داده‌ها یا تصمیم‌های بازبینی تغییر کرده‌اند. پرونده و مانیفست تازه لازم است.",
@@ -89,9 +92,9 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
       <p>مقصد <bdi>{status.target}</bdi></p>
       {!digest&&<>
         <p>اثرانگشت مانیفست <code dir="ltr" style={{overflowWrap:"anywhere"}}>{status.manifest_digest}</code></p>
-        <ul>{status.actions.map(item=><li key={item.resource_id}>
-          <a href={`/admin-console/content/${item.kind}/${item.resource_id}`}><bdi>{item.kind}</bdi></a>
-          {" · "}نسخهٔ <bdi>{item.revision_id}</bdi>{" · "}
+        <ul>{status.actions.map(item=><li key={item.kind+':'+item.resource_id}>
+          {status.domain==="learning"?<bdi>{item.kind} #{item.resource_id}</bdi>:<a href={`/admin-console/content/${item.kind}/${item.resource_id}`}><bdi>{item.kind}</bdi></a>}
+          {item.revision_id!==null&&<>{" · "}نسخهٔ <bdi>{item.revision_id}</bdi></>}{" · "}
           <bdi>{item.action}</bdi>{" · "}<bdi>{item.changed_public_fields.join("، ")}</bdi>
         </li>)}</ul>
       </>}

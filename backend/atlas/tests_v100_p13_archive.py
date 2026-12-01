@@ -431,7 +431,7 @@ class LearningArchiveConcurrencyTests(SecurityFixture, TransactionTestCase):
                     close_old_connections()
                     def observe_lock(execute, sql, params, many, context):
                         if ("FOR UPDATE" in sql and item._meta.db_table in sql) or (
-                                kind in {"daily", "distortions"} and "pg_advisory_xact_lock" in sql):
+                                "pg_advisory_xact_lock" in sql):
                             started.set()
                         return execute(sql, params, many, context)
                     try:
@@ -463,7 +463,7 @@ class LearningArchiveConcurrencyTests(SecurityFixture, TransactionTestCase):
                         type(item).objects.select_for_update().get(pk=item.pk)
                         future = executor.submit(learner_write)
                         self.assertTrue(started.wait(5))
-                        # The held canonical row forces the already-admitted learner to wait.
+                        # The held policy and canonical row force the admitted learner to wait.
                         self.assertFalse(future.done())
                         archive_learning(self.owner.pk, session_id, kind, item.pk,
                                          expected, body, uuid.uuid4())

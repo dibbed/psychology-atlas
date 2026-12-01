@@ -771,7 +771,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
     def test_identical_import_enqueues_converge_under_real_policy_lock(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
-        from django.db import close_old_connections
+        from django.db import close_old_connections, connections
         from .cms_jobs import enqueue_job
         artifact = self.ready_bundle()
         barrier, key = Barrier(2), uuid.uuid4()
@@ -783,7 +783,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
                 job = enqueue_job(self.owner.pk, self.sid, artifact["id"], key, uuid.uuid4(), kind="learning_import")
                 return str(job.pk)
             finally:
-                close_old_connections()
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: enqueue(), range(2)))
@@ -796,7 +796,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
     def test_two_workers_claim_and_apply_one_learning_import(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
-        from django.db import close_old_connections
+        from django.db import close_old_connections, connections
         self.assertEqual(self.import_job(self.ready_bundle()).status_code, 202)
         barrier = Barrier(2)
 
@@ -807,7 +807,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
                 job = run_once()
                 return job.status if job else None
             finally:
-                close_old_connections()
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: work(), range(2)))
@@ -817,7 +817,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
         self.assertEqual(self.history(), self.before)
 
     def _work_after_policy_wait(self, waited):
-        from django.db import close_old_connections, connection
+        from django.db import close_old_connections, connection, connections
 
         def observe(execute, sql, params, many, context):
             if "pg_advisory_xact_lock" in sql:
@@ -830,7 +830,7 @@ class LearningTransferConcurrencyTests(LearningTransferFixture, TransactionTestC
                 job = run_once()
                 return job.status, job.error_code, job.output_artifact_id
         finally:
-            close_old_connections()
+            connections.close_all()
 
     def test_manifest_is_stale_after_real_editor_commits_during_policy_wait(self):
         from concurrent.futures import ThreadPoolExecutor

@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .learning import record_activity
+from .cms_policy import policy_lock
 from .validation import positive_int
 from .models import (
     CaseAttempt,
@@ -52,13 +53,15 @@ def _normalize_answers(answers, expected_question_ids, *, label):
     return normalized
 
 
-@transaction.atomic
+@policy_lock()
 def submit_quiz(*, user, quiz, answers):
     # Synchronize learner submissions with P13 private editorial writes on
     # PostgreSQL. The CMS editor locks the same Quiz row before replacing any
     # unpublished question set; historical answer rows remain protected.
     quiz = Quiz.objects.select_for_update().get(pk=quiz.pk)
-    if quiz.archived_at is not None:
+    from .cms_public_rights import public_visible
+    if (quiz.archived_at is not None or not quiz.is_active
+            or not public_visible(quiz) or not public_visible(quiz, "item")):
         raise ValidationError("این آزمون دیگر برای پاسخ فعال نیست.")
     question_ids = set(quiz.questions.filter(is_active=True).values_list("id", flat=True))
     if not question_ids:

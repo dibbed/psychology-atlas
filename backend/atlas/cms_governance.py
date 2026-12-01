@@ -120,6 +120,19 @@ MATERIALS = frozenset({"metadata", "image", "text", "translation", "item", "inst
 REVISION_RIGHTS_TYPES = {domain: f"{domain}_content_revision" for domain in ("core", "dsm", "therapy", "history", "brain", "assessment")}
 REGISTRY.update({kind: (ContentRevision, domain, "id", None, None, ())
                  for domain, kind in REVISION_RIGHTS_TYPES.items()})
+LEARNING_RIGHTS_TYPES = {
+    "quiz": "learning_quiz_revision",
+    "flashcard": "learning_flashcard_revision",
+    "daily_challenge": "learning_daily_revision",
+    "distortion_practice": "learning_distortion_revision",
+}
+REGISTRY.update({
+    LEARNING_RIGHTS_TYPES["quiz"]: (canonical.Quiz, "learning", "title", None, None, ()),
+    LEARNING_RIGHTS_TYPES["flashcard"]: (canonical.Flashcard, "learning", "slug", None, None, ()),
+    LEARNING_RIGHTS_TYPES["daily_challenge"]: (canonical.DailyChallenge, "learning", "id", None, None, ()),
+    LEARNING_RIGHTS_TYPES["distortion_practice"]: (canonical.CognitiveDistortionPracticeItem, "learning", "slug", None, None, ()),
+})
+EXACT_RIGHTS_TYPES = frozenset((*REVISION_RIGHTS_TYPES.values(), *LEARNING_RIGHTS_TYPES.values()))
 USES = frozenset({"public_display", "digital", "commercial", "redistribution", "derivative", "translation", "owner_access", "metadata_listing"})
 RIGHTS_STATUSES = frozenset({"unknown", "allowed", "restricted", "conflict"})
 WORKFLOW_STATUSES = frozenset({"submitted", "in_review", "approved", "rejected", "revoked"})
@@ -139,6 +152,10 @@ def entry(resource_type):
 def scoped_resource_rows(actor, resource_type):
     model, domain, *_ = entry(resource_type)
     rows = model.objects.all()
+    if resource_type in LEARNING_RIGHTS_TYPES.values():
+        if not {"cms_learning_view", "cms_learning_preview"} <= effective_permissions(actor):
+            return rows.none()
+        return rows.filter(seed_managed=False)
     if resource_type not in REVISION_RIGHTS_TYPES.values():
         return rows
     from .cms_content import scoped_revisions
@@ -154,6 +171,10 @@ def scoped_resource_rows(actor, resource_type):
 
 
 def require_resource_scope(actor, resource_type, resource_id):
+    if resource_type in LEARNING_RIGHTS_TYPES.values():
+        if type(resource_id) is not int or not scoped_resource_rows(actor, resource_type).filter(pk=resource_id).exists():
+            raise CMSFailure("NOT_FOUND", 404)
+        return
     if resource_type not in REVISION_RIGHTS_TYPES.values():
         return
     if type(resource_id) is not int or not 0 < resource_id < 2**63:
@@ -215,6 +236,13 @@ def target_snapshot(resource_type, resource_id, lock=False):
             from .cms_dsm_publication import activation_inventory
             value["corpus"] = activation_inventory(obj.state.canonical_pk, lock)["digest"]
         return obj, value
+    if resource_type in LEARNING_RIGHTS_TYPES.values():
+        from .cms_learning_fingerprint import draft_fingerprint
+        if obj.seed_managed:
+            raise CMSFailure("NOT_FOUND", 404)
+        kind = next(kind for kind, name in LEARNING_RIGHTS_TYPES.items() if name == resource_type)
+        content = draft_fingerprint(kind, obj, normalize_activation=True, lock=lock)
+        return obj, {"kind": kind, "content_digest": content["content_digest"]}
     value = {"canonical": snapshot(obj), "parents": {}}
     for field, parent_type in parents:
         parent_id = getattr(obj, field + "_id")
@@ -254,6 +282,11 @@ def decision_caps(record):
 def conflict(reviewer, record, policy):
     # P04's exact solo-owner/two-person semantics, with retained contributor identity.
     authorship = attribution(reviewer.pk) in record.contributors
+    if record.resource_type in LEARNING_RIGHTS_TYPES.values():
+        from .cms_learning_authors import learning_authors
+        require_resource_scope(reviewer, record.resource_type, record.resource_id)
+        kind = next(kind for kind, name in LEARNING_RIGHTS_TYPES.items() if name == record.resource_type)
+        authorship |= reviewer.pk in learning_authors(kind, record.resource_id)
     if record.resource_type in REVISION_RIGHTS_TYPES.values():
         require_resource_scope(reviewer, record.resource_type, record.resource_id)
         authorship |= ContentRevision.objects.filter(
@@ -347,7 +380,7 @@ def validate_payload(kind, data, lock=False):
     if kind not in {"rights", "terminology"} or not isinstance(data, dict) or set(data) - fields:
         raise CMSFailure("INVALID_FIELDS", 400)
     binding = resource_binding(data.get("resource_type"), data.get("resource_id"), lock)
-    if binding["resource_type"] in REVISION_RIGHTS_TYPES.values() and kind != "rights":
+    if binding["resource_type"] in EXACT_RIGHTS_TYPES and kind != "rights":
         raise CMSFailure("INVALID_FIELDS", 400)
     version = _text(data.get("resource_version"), 500, True)
     if version != binding["resource_version"]:
@@ -457,7 +490,7 @@ def eligibility(record, lock=False):
     status = payload["status"]
     if record.status != "approved":
         return {"eligible": False, "status": status if status != "allowed" else "unknown", "blockers": ["APPROVAL_REQUIRED"]}
-    if (status == "allowed" and record.resource_type in REVISION_RIGHTS_TYPES.values()
+    if (status == "allowed" and record.resource_type in EXACT_RIGHTS_TYPES
             and record.intended_use == "public_display" and payload["public_access"] != "public"):
         return {"eligible": False, "status": "restricted", "blockers": ["RIGHTS_PUBLIC_ACCESS_REQUIRED"]}
     return {"eligible": status == "allowed", "status": status, "blockers": [] if status == "allowed" else ["RIGHTS_" + status.upper()]}
@@ -511,9 +544,9 @@ def governance_dependency_snapshot(source_ids, lock=False, resource_type=None, r
         sources = source_snapshot(source_ids, lock)
         # JSON containment differs on SQLite; typed scopes are selected first, evidence matched in Python.
         rows = GovernanceRecord.objects.select_related("current_revision", "assignee").order_by("pk")
-        if resource_type not in REVISION_RIGHTS_TYPES.values():
+        if resource_type not in EXACT_RIGHTS_TYPES:
             # Release rights are decided after scientific review and are pinned separately at Apply.
-            rows = rows.exclude(resource_type__in=REVISION_RIGHTS_TYPES.values())
+            rows = rows.exclude(resource_type__in=EXACT_RIGHTS_TYPES)
         if lock:
             rows = rows.select_for_update(of=("self",))
         ids = set(sources["source_ids"])

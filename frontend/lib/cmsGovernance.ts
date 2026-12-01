@@ -51,6 +51,10 @@ export type GovernanceKind = "rights" | "terminology";
 export type GovernanceEvidence = { source_id?: number; artifact_id?: string; locator: string };
 export type ResourceBinding = { resource_type: string; resource_id: number; domain: string; resource_version: string; resource_digest: string; name_en: string; name_fa: string };
 export const governanceResources: Record<string, { domain: string; label: string }> = {
+  learning_quiz_revision: { domain: "learning", label: "نسخهٔ دقیق آزمون" },
+  learning_flashcard_revision: { domain: "learning", label: "نسخهٔ دقیق فلش‌کارت" },
+  learning_daily_revision: { domain: "learning", label: "نسخهٔ دقیق چالش روزانه" },
+  learning_distortion_revision: { domain: "learning", label: "نسخهٔ دقیق تمرین تحریف" },
   core_content_revision: { domain: "core", label: "نسخهٔ تأییدشدهٔ محتوای اصلی" },
   dsm_content_revision: { domain: "dsm", label: "نسخهٔ تأییدشدهٔ DSM" },
   assessment_content_revision: { domain: "assessment", label: "نسخهٔ تأییدشدهٔ فرادادهٔ سنجش" },

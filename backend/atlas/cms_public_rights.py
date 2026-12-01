@@ -10,7 +10,8 @@ RESOURCE_TYPES = {
     "Symptom": "symptom", "Concept": "concept", "DSMRecord": "dsm_record",
     "Therapy": "therapy", "Technique": "technique", "Psychologist": "psychologist",
     "Theory": "theory", "TimelineEvent": "timeline_event", "ClinicalCase": "clinical_case",
-    "Flashcard": "flashcard", "Quiz": "quiz", "BrainAnatomicalEntity": "brain_anatomical_entity",
+    "Flashcard": "flashcard", "Quiz": "quiz", "DailyChallenge": "daily_challenge",
+    "CognitiveDistortionPracticeItem": "distortion_practice", "BrainAnatomicalEntity": "brain_anatomical_entity",
     "BrainNetwork": "brain_network", "AssessmentInstrument": "assessment_instrument",
     "AssessmentVersion": "assessment_version", "AssessmentLanguageForm": "assessment_language_form",
     "AssessmentValidationStudy": "assessment_validation_study",
@@ -55,11 +56,11 @@ class PublicRightsContextMiddleware:
 
 
 def _public_index():
-    from .cms_governance import REVISION_RIGHTS_TYPES
+    from .cms_governance import EXACT_RIGHTS_TYPES
     from .cms_governance_models import GovernanceRecord
     from .cms_content_models import ContentState
     from .cms_source_models import SourceState
-    from .cms_learning_lifecycle_models import LearningArchiveReceipt
+    from .cms_learning_lifecycle_models import LearningArchiveReceipt, LearningPublicationBinding
     holder = _request_index.get()
     token = (connection.atomic_blocks[-1] if connection.in_atomic_block else None, cache.get("atlas_public_rights_revision"))
     if holder is not None and holder.get("token") == token:
@@ -70,7 +71,7 @@ def _public_index():
             return local[1]
     # A process-local cache cannot observe another worker's rights revocation.
     scopes = GovernanceRecord.objects.filter(kind="rights").exclude(
-        resource_type__in=REVISION_RIGHTS_TYPES.values(),
+        resource_type__in=EXACT_RIGHTS_TYPES,
     ).order_by().values_list(
         "resource_type", "resource_id", "material", "intended_use")
     inactive = SourceState.objects.filter(Q(archived=True) | Q(deleted=True)).order_by().annotate(
@@ -86,7 +87,11 @@ def _public_index():
         material=Value("__publication__", output_field=CharField()),
         receipt_key=Value("", output_field=CharField()),
     ).values_list("kind", "canonical_pk", "material", "receipt_key")
-    rows = list(scopes.union(inactive, archived, publications))
+    learning_publications = LearningPublicationBinding.objects.order_by().annotate(
+        material=Value("__publication__", output_field=CharField()),
+        receipt_key=Value("", output_field=CharField()),
+    ).values_list("kind", "resource_id", "material", "receipt_key")
+    rows = list(scopes.union(inactive, archived, publications, learning_publications))
     index = {"scopes": {row for row in rows if row[2] not in {"__lifecycle__", "__archive__", "__publication__"}},
              "inactive_sources": {row[1] for row in rows if row[2] == "__lifecycle__"},
              "learning_archives": {(row[0], row[1]) for row in rows if row[2] == "__archive__"},
@@ -115,6 +120,10 @@ def _publication_visible(resource_type, pk):
         return True
     checks = index["publication_checks"]
     if key not in checks:
+        if resource_type in {"quiz", "flashcard", "daily_challenge", "distortion_practice"}:
+            from .cms_learning_publication import binding_visible
+            checks[key] = binding_visible(resource_type, pk, index["receipt_checks"])
+            return checks[key]
         from .cms_content import canonical_snapshot, digest
         from .cms_content_models import ContentState
         from .cms_domains import DOMAIN_SPECS
@@ -135,6 +144,11 @@ def _publication_visible(resource_type, pk):
             visible = receipts[state.publication_receipt_id]
         checks[key] = visible
     return checks[key]
+
+
+def publication_visible(resource_type, pk):
+    """Receipt-only gate, including for archived historical material."""
+    return _publication_visible(resource_type, pk)
 
 
 def managed_publication(resource_type, pk):
@@ -194,7 +208,7 @@ def public_visible(obj, material="metadata", intended_use="public_display"):
     kind = RESOURCE_TYPES.get(type(obj).__name__)
     if kind is None:
         return True
-    if kind in {"quiz", "flashcard"} and obj.archived_at is not None:
+    if kind in {"quiz", "flashcard", "daily_challenge", "distortion_practice"} and obj.archived_at is not None:
         return False
     if kind == "therapy" and not scope_visible("therapy_family", obj.family_id):
         return False
@@ -202,7 +216,8 @@ def public_visible(obj, material="metadata", intended_use="public_display"):
 
 
 def scope_visible(kind, pk, material="metadata", intended_use="public_display"):
-    if learning_archived(kind, pk) or not _publication_visible(kind, pk):
+    archive_kind = {"daily_challenge": "daily", "distortion_practice": "distortions"}.get(kind, kind)
+    if learning_archived(archive_kind, pk) or not _publication_visible(kind, pk):
         return False
     if kind == "source_reference" and pk in _public_index()["inactive_sources"]:
         return False

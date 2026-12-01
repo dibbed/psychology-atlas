@@ -119,7 +119,12 @@ def _receipt(row, *, recovered=False):
 def _review_subject_authors(plan):
     authors = {plan.actor_id}
     selection = plan.dossier.selection
-    if selection.domain != "learning":
+    if selection.domain == "learning":
+        from .cms_learning_authors import learning_authors
+        authors.update((selection.actor_id, plan.dossier.actor_id))
+        for item in selection.selection["items"]:
+            authors.update(learning_authors(item["kind"], item["resource_id"]))
+    else:
         # Match P04: submitted/review transitions do not erase earlier draft authorship.
         authors.update(ContentRevision.objects.filter(
             state_id__in=[item["resource_id"] for item in selection.selection["items"]],

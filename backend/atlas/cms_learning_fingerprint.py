@@ -24,7 +24,7 @@ PARENT_FIELDS = {
     "quiz": ("id", "slug", "title", "description", "disorder_id", "archived_at",
              "is_active", "seed_managed", "updated_at"),
     "flashcard": ("id", "slug", "front", "back", "hint", "difficulty", "concept_id",
-                  "disorder_id", "archived_at", "is_active", "seed_managed", "updated_at"),
+                  "disorder_id", "sort_order", "archived_at", "is_active", "seed_managed", "updated_at"),
     "daily_challenge": ("id", "prompt", "explanation", "concept_id", "disorder_id",
                         "sort_order", "archived_at", "is_active", "seed_managed", "updated_at"),
     "distortion_practice": ("id", "slug", "prompt", "explanation", "difficulty",
@@ -57,7 +57,7 @@ def _dependencies(kind, item, children):
     return {name: sorted(values) for name, values in ids.items() if values}
 
 
-def _dependency_snapshot(dependency_ids, *, required_ids=None):
+def _dependency_snapshot(dependency_ids, *, required_ids=None, lock=True, strict=False):
     """Fingerprint all referenced history; enforce eligibility on active uses."""
     result, issues = {}, []
     for name, klass in (("concept", models.Concept), ("disorder", models.Disorder)):
@@ -69,7 +69,8 @@ def _dependency_snapshot(dependency_ids, *, required_ids=None):
         fields = ("id", "is_active", "updated_at", "subtype") if name == "concept" else (
             "id", "is_active", "updated_at",
         )
-        rows = list(klass.objects.select_for_update().filter(
+        queryset = klass.objects.select_for_update() if lock else klass.objects
+        rows = list(queryset.filter(
             pk__in=identifiers,
         ).order_by("pk").values(*fields))
         result[name] = rows
@@ -80,21 +81,27 @@ def _dependency_snapshot(dependency_ids, *, required_ids=None):
             issues.append("DEPENDENCY_MISSING")
         if any(not row["is_active"] for row in rows if row["id"] in required):
             issues.append("INACTIVE_DEPENDENCY")
-        if any(not scope_visible(name, row["id"]) for row in rows if row["id"] in required):
+        if any(not scope_visible(name, row["id"], material) for row in rows if row["id"] in required
+               for material in (("metadata", "text", "translation", "item") if strict else ("metadata",))):
             issues.append("DEPENDENCY_PUBLIC_UNAVAILABLE")
     return result, issues
 
 
-def draft_fingerprint(kind, item):
+def draft_fingerprint(kind, item, *, normalize_activation=False, lock=True):
     """Return a closed, read-only preflight snapshot with no educational text."""
     if kind not in KIND_MODELS or not isinstance(item, KIND_MODELS[kind]):
         raise CMSFailure("INVALID_KIND", 400)
     issues = []
-    if kind in {"quiz", "flashcard"} and any(
+    if not normalize_activation and kind in {"quiz", "flashcard"} and any(
         not scope_visible(kind, item.pk, material) for material in ("metadata", "item")
     ):
         issues.append("CONTENT_PUBLIC_UNAVAILABLE")
     parent = _fields(item, PARENT_FIELDS[kind])
+    if normalize_activation:
+        # Activation alone does not change the reviewed educational material.
+        parent.pop("is_active")
+        parent.pop("updated_at")
+        parent.pop("archived_at")
     children = []
 
     if kind == "quiz":
@@ -162,6 +169,8 @@ def draft_fingerprint(kind, item):
             for choice in active
         ):
             issues.append("ANSWER_KEY_INVALID")
+        if item.difficulty not in models.CognitiveDistortionPracticeItem.Difficulty.values:
+            issues.append("DIFFICULTY_INVALID")
         if item.target_concept.subtype != models.Concept.Subtype.COGNITIVE_DISTORTION:
             issues.append("TARGET_INVALID")
 
@@ -173,7 +182,7 @@ def draft_fingerprint(kind, item):
         required_ids = {"concept": [item.target_concept_id] + [
             choice["concept_id"] for choice in children if choice["is_active"] and choice["concept_id"]
         ]}
-    dependency_state, dependency_issues = _dependency_snapshot(dependency_ids, required_ids=required_ids)
+    dependency_state, dependency_issues = _dependency_snapshot(dependency_ids, required_ids=required_ids, lock=lock, strict=normalize_activation)
     issues.extend(dependency_issues)
     if kind == "distortion_practice":
         # Match the active-answer semantics of the P13 practice validator.
@@ -196,7 +205,7 @@ def draft_fingerprint(kind, item):
                 any(not valid_distortion(identifier) for identifier in active_ids)):
             issues.append("CHOICE_CONCEPT_INVALID")
     document = {
-        "schema": "learning-draft-preflight-v1",
+        "schema": "learning-publication-content-v1" if normalize_activation else "learning-draft-preflight-v1",
         "kind": kind, "parent": parent, "children": children,
         "dependencies": dependency_state,
     }

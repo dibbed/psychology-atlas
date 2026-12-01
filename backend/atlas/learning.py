@@ -7,6 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .cms_policy import policy_lock
+
 from .models import (
     Concept,
     DailyChallenge,
@@ -19,8 +21,12 @@ from .models import (
 )
 
 
-def available_flashcards():
-    return Flashcard.objects.filter(is_active=True, archived_at__isnull=True).filter(
+def available_flashcards(*, include_restricted_metadata=False):
+    from .cms_public_rights import public_items, public_rights
+    cards = Flashcard.objects.filter(is_active=True, archived_at__isnull=True)
+    # The catalog retains redacted legacy item metadata; learner operations do not.
+    visible = public_rights(cards, "flashcard") if include_restricted_metadata else public_items(cards)
+    return visible.filter(
         Q(concept__isnull=True) | Q(concept__is_active=True),
         Q(disorder__isnull=True) | Q(disorder__is_active=True),
     )
@@ -94,13 +100,15 @@ def _update_concept_from_review(user, flashcard: Flashcard, rating: str):
     )
 
 
-@transaction.atomic
+@policy_lock()
 def review_flashcard(*, user, flashcard: Flashcard, rating: str):
     valid = {choice for choice, _ in UserFlashcardProgress.Rating.choices}
     if rating not in valid:
         raise ValueError("invalid_rating")
     flashcard = Flashcard.objects.select_for_update().get(pk=flashcard.pk)
-    if flashcard.archived_at is not None or not flashcard.is_active:
+    from .cms_public_rights import public_visible
+    if (flashcard.archived_at is not None or not flashcard.is_active
+            or not public_visible(flashcard) or not public_visible(flashcard, "item")):
         raise ValueError("inactive_flashcard")
     if flashcard.concept_id and not flashcard.concept.is_active:
         raise ValueError("inactive_concept")
@@ -326,7 +334,9 @@ def challenge_public_eligible(challenge, *, allow_archived=False):
     """Historical archived attempts remain readable; revoked linked rights never do."""
     if challenge is None:
         return False
-    from .cms_public_rights import learning_archived, scope_visible
+    from .cms_public_rights import learning_archived, scope_visible, publication_visible
+    if not publication_visible("daily_challenge", challenge.pk):
+        return False
     if not allow_archived and (
         not challenge.is_active or challenge.archived_at is not None
         or learning_archived("daily", challenge.pk)

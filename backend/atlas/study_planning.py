@@ -298,9 +298,10 @@ def _target_active(target_type, target):
     if target_type == "therapy":
         return bool(target.is_active and target.family_id and target.family.is_active)
     if target_type == "quiz":
-        from .cms_public_rights import learning_archived
+        from .cms_public_rights import learning_archived, public_visible
         return bool(target.is_active and target.archived_at is None
             and not learning_archived("quiz", target.pk)
+            and public_visible(target) and public_visible(target, "item")
             and (target.disorder_id is None or target.disorder.is_active))
     if target_type == "clinical_case":
         revision = target.current_revision
@@ -664,7 +665,8 @@ def _active_scope_queryset(target_type):
     if target_type == "therapy":
         return qs.filter(is_active=True, family__is_active=True).select_related("family")
     if target_type == "quiz":
-        return qs.filter(is_active=True).filter(
+        from .cms_public_rights import public_items
+        return public_items(qs.filter(is_active=True)).filter(
             Q(disorder__isnull=True) | Q(disorder__is_active=True)
         ).select_related("disorder")
     if target_type == "clinical_case":

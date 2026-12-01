@@ -11,6 +11,7 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ### Added
 
+- 2026-12-02 — Reviewed Learning publication supports version-bound source and rights attestations, independent approval, fresh MFA, atomic activation and immutable receipts across four content kinds, with revocation-aware learner readers and history preservation.
 - 2026-11-30 — Core and DSM releases require scoped scientific and rights decisions, explicit environment-bound approval and fresh MFA. Atomic Apply records an immutable receipt, activates a staged DSM corpus without rewriting prior versions, and updates public readers only after commit.
 - 2026-11-30 — Core/Concept and DSM draft proposals can enter the private publication review queue, with scoped selection, immutable preparation dossiers, and live dependency rechecks.
 - 2026-11-30 — Core and DSM dossiers support private, immutable review manifests with current public-reader impact, revision and archive intent, and a dry-run that leaves canonical content intact.
