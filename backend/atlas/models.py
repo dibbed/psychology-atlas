@@ -4234,7 +4234,7 @@ from .assessment_models import (  # noqa: E402,F401 — Django discovers these c
 )
 
 from .cms_models import (  # noqa: E402,F401
-    AccountSecurityState, AdminLoginThrottle, AdminAuditEvent, AdminSession, RolePolicy,
+    AccountRecoveryChallenge, AccountSecurityState, AdminLoginThrottle, AdminAuditEvent, AdminSession, RolePolicy,
 )
 from .cms_content_models import ContentRevision, ContentState  # noqa: E402,F401
 from .cms_review_models import ReviewPolicy, ReviewPolicyRevision, ReviewTask, ReviewDecision  # noqa: E402,F401

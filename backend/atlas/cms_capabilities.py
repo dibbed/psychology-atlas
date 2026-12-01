@@ -313,8 +313,8 @@ READY_CAPABILITIES |= frozenset(
 # P15 aggregate-only study telemetry; no private learner reads/corrections.
 READY_CAPABILITIES |= frozenset({"cms_study_view"})
 
-# P14 first redacted private account directory only. Sensitive reads/writes remain unready.
-READY_CAPABILITIES |= frozenset({"cms_user_view"})
+# P14 account directory and target recovery contract; recovery also requires a configured provider.
+READY_CAPABILITIES |= frozenset({"cms_user_view", "cms_user_recovery"})
 
 # P13 bounded authoring/preview; independent W16-09 Learning publication review.
 READY_CAPABILITIES |= frozenset({"cms_review_decide_learning_source", "cms_review_decide_learning_scientific"})

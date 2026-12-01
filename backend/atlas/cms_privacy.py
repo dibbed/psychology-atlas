@@ -81,6 +81,10 @@ SUPPORT_ACTION_CATEGORIES = {
     "privacy.exported": "private_export",
     "study.operated": "study_support",
     "account.revoke": "account_security",
+    "account.recovery_requested": "account_security",
+    "account.recovery_delivered": "account_security",
+    "account.recovery_completed": "account_security",
+    "account.recovery_notified": "account_security",
     "roles.user": "account_security",
 }
 

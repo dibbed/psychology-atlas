@@ -128,6 +128,13 @@ const errorMessages: Record<string, string> = {
   INVALID_DECISION: "نتیجهٔ تصمیم معتبر نیست.", INVALID_REASON: "دلیل با نتیجهٔ بررسی سازگار نیست.",
   INVALID_POLICY: "سیاست یا دلیل انتخاب‌شده معتبر نیست.", POLICY_UNCHANGED: "سیاست انتخاب‌شده با سیاست فعلی یکسان است.",
   STEP_UP_REQUIRED: "این تغییر به تأیید دومرحله‌ای تازه و متصل به همین سیاست نیاز دارد.",
+  RECOVERY_UNAVAILABLE: "کانال مستقل بازیابی در این محیط در دسترس نیست.",
+  RECOVERY_TARGET_DENIED: "بازیابی این حساب از مسیر مدیریت مجاز نیست.",
+  RECOVERY_ALREADY_PENDING: "درخواست بازیابی معتبر دیگری وجود دارد.",
+  RECOVERY_DELIVERY_FAILED: "ارسال رمز تأیید نشد؛ این درخواست قابل استفاده نیست.",
+  RECOVERY_REQUEST_CONFLICT: "شناسهٔ درخواست با پرونده یا حساب دیگری مرتبط است.",
+  RECOVERY_INVALID: "درخواست بازیابی معتبر نیست یا منقضی شده است.",
+  PASSWORD_REJECTED: "گذرواژهٔ تازه شرایط امنیتی لازم را ندارد.",
   PRIVACY_LIMIT: "متن این صفحه از سقف امن بیشتر است؛ برای بررسی دادهٔ بزرگ به مدیر مجاز مراجعه کنید.",
   CANONICAL_RECONCILIATION_REQUIRED: "محتوای اصلی تغییر کرده؛ ابتدا پیشنهاد را با نسخهٔ فعلی تطبیق دهید.",
 };

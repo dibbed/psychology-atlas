@@ -27,6 +27,31 @@ class AccountSecurityState(models.Model):
         default_permissions = ()
 
 
+class AccountRecoveryChallenge(models.Model):
+    """Short-lived target recovery authorization; plaintext secrets never persist."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request_key = models.UUIDField(unique=True, editable=False)
+    subject = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="cms_recovery_challenges")
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="cms_recovery_issues")
+    subject_generation = models.PositiveBigIntegerField()
+    policy_version = models.PositiveBigIntegerField()
+    token_digest = models.CharField(max_length=64, blank=True)
+    case_digest = models.CharField(max_length=64)
+    delivery_state = models.CharField(max_length=12, default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    completed_at = models.DateTimeField(null=True)
+    notified_at = models.DateTimeField(null=True)
+
+    class Meta:
+        default_permissions = ()
+        indexes = [models.Index(fields=("subject", "expires_at"), name="cms_recovery_subject_exp")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(delivery_state__in=("pending", "delivered", "failed")),
+                                   name="ck_cms_recovery_delivery"),
+        ]
+
+
 class AdminSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

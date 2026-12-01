@@ -2,6 +2,7 @@ from django.urls import include, path
 
 from . import cms_views as v
 from . import cms_privacy as privacy
+from . import cms_account_recovery as recovery
 from . import cms_privacy_io as privacy_io
 from . import cms_study_actions as study_actions
 from . import cms_content_views as content
@@ -105,6 +106,7 @@ urlpatterns = [
     path("audit/", content.AuditView.as_view()),
     path("audit/<int:event_id>/", content.AuditView.as_view()),
     path("auth/csrf/", v.CSRFView.as_view()),
+    path("auth/account-recovery/redeem/", recovery.AccountRecoveryRedeemView.as_view()),
     path("auth/login/", v.LoginView.as_view()),
     path("auth/verify/", v.VerifyView.as_view()),
     path("auth/complete/", v.CompleteView.as_view()),
@@ -148,6 +150,8 @@ urlpatterns = [
     path("users/privacy/schema/", privacy.PrivacySchemaView.as_view()),
     path("users/<int:user_id>/", user_directory.CMSUserDetailView.as_view()),
     path("users/<int:user_id>/privacy/read/", privacy.PrivacyReadView.as_view()),
+    path("users/<int:user_id>/recovery/", recovery.AccountRecoveryView.as_view()),
+    path("users/<int:user_id>/recovery/notice/", recovery.AccountRecoveryNoticeView.as_view()),
     path("users/<int:user_id>/privacy/export/", privacy_io.PrivacyExportView.as_view()),
     path("users/<int:user_id>/study/operate/", study_actions.StudyOperationView.as_view()),
     path("roles/permissions/", v.PermissionsView.as_view()),

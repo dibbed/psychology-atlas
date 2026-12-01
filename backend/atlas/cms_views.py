@@ -251,7 +251,7 @@ class StepUpView(AdminAPIView):
                 valid_target = True
             except (ValueError, TypeError, AttributeError):
                 valid_target = False
-        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "study_correct", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
+        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "account_recovery", "recovery_notice", "study_correct", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
             raise CMSFailure("INVALID_INPUT", 400)
         required = "cms_roles_edit" if action in {"user", "group", "delete_group", "create_group"} else "cms_user_revoke_sessions"
         if action == "review_policy":
@@ -281,6 +281,13 @@ class StepUpView(AdminAPIView):
                 raise CMSFailure("INVALID_INPUT", 400)
             require(request.user, "cms_user_view")
             required = "cms_privacy_sensitive_read" if action == "privacy_read" else "cms_privacy_export"
+        if action in {"account_recovery", "recovery_notice"}:
+            from .cms_account_recovery import issue_request, notice_request
+            (issue_request if action == "account_recovery" else notice_request)(bound)
+            if not 0 < target_id < 2**63:
+                raise CMSFailure("INVALID_INPUT", 400)
+            require(request.user, "cms_user_view")
+            required = "cms_user_recovery"
         if action in {"revoke_mfa", "regenerate_recovery"}:
             if target_id != request.user.pk:
                 raise CMSFailure("NOT_FOUND", 404)
@@ -299,7 +306,7 @@ class StepUpView(AdminAPIView):
             if action == "study_correct":
                 for cap in REQUIRED:
                     require(request.user, cap)
-            if action in {"learning_archive", "privacy_read", "privacy_export"}:
+            if action in {"learning_archive", "privacy_read", "privacy_export", "account_recovery", "recovery_notice"}:
                 require(request.user, "cms_learning_view" if action == "learning_archive" else "cms_user_view")
                 require(request.user, required)
             request.session.cycle_key()
