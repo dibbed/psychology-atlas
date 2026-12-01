@@ -143,7 +143,7 @@ for name, caps in (("owner", ["cms_owner"]), ("reader", ["cms_enter", "cms_catal
     user.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy", codename__in=caps))
     TOTPDevice.objects.create(user=user, name="default", confirmed=True)
     backup = StaticDevice.objects.create(user=user, name="backup", confirmed=True)
-    token_count = 15 if name == "owner" and database.parent.name.startswith("atlas-p14-browser-turn08-") else 8
+    token_count = 18 if name == "owner" and database.parent.name.startswith("atlas-p14-browser-turn08-") else 8
     tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(token_count)]
     users[name] = {"username": user.username, "password": password, "tokens": tokens}
 
@@ -754,6 +754,8 @@ if phase == "p14":
                 "year_start": 1950, "event_type": "publication", "description_en": "Synthetic chronology"}),
             "brain_release": ("brain-anatomical-entity", {"slug": "p10-publication-review-only",
                 "name_en": "Synthetic unpublished anatomy", "kind": "region", "laterality": "bilateral"}),
+            "assessment_release": ("assessment-instrument", {"slug": "p11-publication-review-only",
+                "name_en": "Synthetic unpublished assessment"}),
         })
     for domain, (kind, payload) in review_proposals.items():
         initial = editorial_digest({})
@@ -770,7 +772,7 @@ if phase == "p14":
         proposal_state.version = 1
         proposal_state.save(update_fields=("current_revision", "version"))
         review_fixture["p16"][domain] = str(proposal_state.pk)
-        if domain in {"core", "therapy", "history", "brain_release"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
+        if domain in {"core", "therapy", "history", "brain_release", "assessment_release"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
             from django.test import Client, override_settings
             from atlas.tests_v100_p07_publication import EditorialPublicationTests
             with override_settings(ALLOWED_HOSTS=["testserver"]):
@@ -785,7 +787,7 @@ if phase == "p14":
                     "method": "recovery", "token": journey.backup(journey.owner),
                 }))
                 journey.review(proposal_state)
-                rights_domain = "brain" if domain == "brain_release" else domain
+                rights_domain = domain.removesuffix("_release")
                 journey.rights(proposal_state, rights_domain)
                 journey.rights(proposal_state, rights_domain, "text")
 

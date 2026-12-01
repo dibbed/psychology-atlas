@@ -92,8 +92,8 @@ async function getPreview(page,dossierId){
     check(true,"Real owner MFA login through same-origin proxy");
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
-    for(const key of ["core","dsm","therapy","history","brain_release"]){
-      const domain=key==="brain_release"?"brain":key;
+    for(const key of ["core","dsm","therapy","history","brain_release","assessment_release"]){
+      const domain=key.replace(/_release$/,"");
       await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
       const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[key]});
       await candidate.getByRole("checkbox").check();
@@ -113,10 +113,10 @@ async function getPreview(page,dossierId){
       check(!(await panel.innerText()).includes("P07 PRIVATE")&&
         await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
         `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
-      if(["core","therapy","history","brain"].includes(domain)){
-        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only",brain:"p10-publication-review-only"}[domain];
-        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/",brain:"/api/brain-anatomy/"}[domain]+slug+"/";
-        const tokenBase={core:2,therapy:5,history:8,brain:11}[domain];
+      if(["core","therapy","history","brain","assessment"].includes(domain)){
+        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only",brain:"p10-publication-review-only",assessment:"p11-publication-review-only"}[domain];
+        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/",brain:"/api/brain-anatomy/",assessment:"/api/assessments/"}[domain]+slug+"/";
+        const tokenBase={core:2,therapy:5,history:8,brain:11,assessment:14}[domain];
         const graphHasCore=async()=>{
           const response=await fetch(reader+"/api/concept-map/");
           assert(response.ok,"Second Django reader graph responds");

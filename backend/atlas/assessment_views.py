@@ -21,7 +21,7 @@ def public_sets():
     # Resolve shared bibliographies once, rather than repeating provenance regex work in every nested subquery.
     source_ids = list(public_sources().values_list("pk", flat=True))
     checked = dict(is_active=True, review_status="reviewed")
-    links = m.AssessmentSource.objects.filter(source_id__in=source_ids, note__regex=NONBLANK_PATTERN)
+    links = public_resources(m.AssessmentSource).filter(source_id__in=source_ids, note__regex=NONBLANK_PATTERN)
     instruments = public_rights(m.AssessmentInstrument.objects.filter(**checked).filter(Exists(links.filter(instrument_id=OuterRef("pk")))), "assessment_instrument")
     versions = public_rights(m.AssessmentVersion.objects.filter(**checked, instrument__in=instruments).filter(Exists(links.filter(version_id=OuterRef("pk")))), "assessment_version")
     forms = public_rights(m.AssessmentLanguageForm.objects.filter(**checked, version__in=versions).filter(Exists(links.filter(language_form_id=OuterRef("pk")))), "assessment_language_form")
@@ -67,6 +67,7 @@ def public_sets():
         Q(predicate__in=("measures", "research_measure_of", "monitors"), concept__in=public_resources(m.Concept).filter(is_active=True), symptom__isnull=True, disorder__isnull=True)
         | Q(predicate__in=("screens_for", "monitors"), symptom__in=public_resources(m.Symptom), concept__isnull=True, disorder__isnull=True)
         | Q(predicate__in=("screens_for", "monitors", "diagnostic_support_for"), disorder__in=public_resources(m.Disorder).filter(is_active=True), concept__isnull=True, symptom__isnull=True))
+    relations = public_rights(relations, "assessment_relation")
     return dict(source_ids=source_ids, instruments=instruments, versions=versions, forms=forms, studies=studies,
                 findings=findings, aliases=aliases, access=access, relations=relations, links=links)
 

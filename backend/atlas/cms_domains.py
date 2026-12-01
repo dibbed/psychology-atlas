@@ -417,7 +417,7 @@ def validate_snapshot(kind, payload, obj=None):
     # A proposal is not a reviewed canonical write. Brain claim edits are
     # validated as unreviewed and only the atomic publication adapter may
     # demote/re-review the persisted record with exact evidence.
-    if spec["domain"] == "brain" and hasattr(candidate, "review_status"):
+    if spec["domain"] in {"brain", "assessment"} and hasattr(candidate, "review_status"):
         candidate.review_status = atlas.ScientificReviewStatus.UNREVIEWED
     for name in IDENTITIES & data.keys():
         if obj and _identity(data[name]).casefold() != _identity(getattr(obj, name)).casefold():

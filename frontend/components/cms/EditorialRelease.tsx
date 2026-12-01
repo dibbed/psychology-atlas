@@ -7,7 +7,7 @@ import {usePrivateCms} from "./CmsJobsShared";
 type Operation="approve"|"apply"|"revoke";
 type Status={
   target:string;
-  domain:"core"|"dsm"|"therapy"|"history"|"brain";
+  domain:"core"|"dsm"|"therapy"|"history"|"brain"|"assessment";
   manifest_digest:string;
   actions:{kind:string;resource_id:string;revision_id:number;action:string;changed_public_fields:string[]}[];
   approval:{outcome:"approved"|"revoked";request_key:string}|null;

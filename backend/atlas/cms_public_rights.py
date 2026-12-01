@@ -16,6 +16,7 @@ RESOURCE_TYPES = {
     "AssessmentValidationStudy": "assessment_validation_study",
     "AssessmentPsychometricEvidence": "assessment_psychometric_evidence",
     "AssessmentAlias": "assessment_alias", "AssessmentAccess": "assessment_access",
+    "AssessmentSource": "assessment_source", "AssessmentRelation": "assessment_relation",
     "DSMCorpus": "dsm_corpus", "DSMRecordRelation": "dsm_record_relation",
     "DisorderSymptom": "disorder_symptom", "DifferentialRelationship": "differential_relationship",
     "DisorderSource": "disorder_source", "DisorderConcept": "disorder_concept",
@@ -117,16 +118,16 @@ def _publication_visible(resource_type, pk):
         from .cms_content import canonical_snapshot, digest
         from .cms_content_models import ContentState
         from .cms_domains import DOMAIN_SPECS
-        from .cms_editorial_publication import publication_receipt_current
+        from .cms_editorial_publication import publication_receipt_current, REVIEWED_ADAPTERS
         kind = resource_type.replace("_", "-")
         state = ContentState.objects.filter(kind=kind, canonical_pk=pk).first()
         obj = DOMAIN_SPECS[kind]["model"].objects.filter(pk=pk).first()
         visible = bool(state and state.publication_receipt_id and state.publication != ContentState.Publication.WITHDRAWN
                        and obj and state.canonical_digest == digest(canonical_snapshot(kind, obj)))
-        if visible and DOMAIN_SPECS[kind]["domain"] == "brain":
-            from .cms_brain_publication import source_link_snapshot
+        domain = DOMAIN_SPECS[kind]["domain"]
+        if visible and domain in REVIEWED_ADAPTERS:
             effect = next((row for row in state.publication_receipt.effects if row["state_id"] == str(state.pk)), {})
-            visible = effect.get("brain_source_digest") == digest(source_link_snapshot(obj))
+            visible = effect.get(domain + "_source_digest") == digest(REVIEWED_ADAPTERS[domain].source_link_snapshot(obj))
         if visible:
             receipts = index["receipt_checks"]
             if state.publication_receipt_id not in receipts:

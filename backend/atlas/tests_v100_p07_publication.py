@@ -22,6 +22,8 @@ from .tests_v100_p01 import BASE, SecurityFixture
 class PublicationFixture(SecurityFixture):
     def setUp(self):
         super().setUp()
+        # TransactionTestCase flush removes migration-seeded singleton rows.
+        ReviewPolicy.objects.get_or_create(pk=1)
         self.editor = self.sign_in(self.owner)
         self.source = SourceReference.objects.create(
             title="Isolated publication test document", citation="Synthetic test evidence",

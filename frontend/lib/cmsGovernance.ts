@@ -53,6 +53,7 @@ export type ResourceBinding = { resource_type: string; resource_id: number; doma
 export const governanceResources: Record<string, { domain: string; label: string }> = {
   core_content_revision: { domain: "core", label: "نسخهٔ تأییدشدهٔ محتوای اصلی" },
   dsm_content_revision: { domain: "dsm", label: "نسخهٔ تأییدشدهٔ DSM" },
+  assessment_content_revision: { domain: "assessment", label: "نسخهٔ تأییدشدهٔ فرادادهٔ سنجش" },
   brain_content_revision: { domain: "brain", label: "نسخهٔ تأییدشدهٔ آناتومی و شبکه" },
   history_content_revision: { domain: "history", label: "نسخهٔ تأییدشدهٔ تاریخچه" },
   therapy_content_revision: { domain: "therapy", label: "نسخهٔ تأییدشدهٔ درمان و تکنیک" },

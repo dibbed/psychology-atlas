@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 from .brain_publication import source_is_resolved
 from .cms_audit import attribution
 from . import cms_brain_publication as brain_adapter
+from . import cms_assessment_publication as assessment_adapter
 from .cms_content import canonical_snapshot, digest, scoped_states
 from .cms_content_models import ContentState
 from .cms_domains import DOMAIN_SPECS, _candidate, validate_snapshot
@@ -34,6 +35,7 @@ from .models import DSMCorpus, ScientificReviewStatus, SourceReference, lock_bra
 STEP_UP_ACTIONS = {"publication_approve": "approve", "publication_revoke": "revoke", "publication_apply": "apply"}
 DOMAINS = frozenset(REVISION_RIGHTS_TYPES)
 DSM_ROWS = {"dsm-record", "dsm-record-relation"}
+REVIEWED_ADAPTERS = {"brain": brain_adapter, "assessment": assessment_adapter}
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 _TARGET = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 
@@ -192,8 +194,8 @@ def _check_items(actor, plan, role_version, review_policy):
         })
         if expected_action == "activate":
             evidence[-1]["activation"] = {"corpus_id": obj.pk, "source_bindings": dict(bindings), **activation}
-        if domain == "brain":
-            evidence[-1]["brain_source_ids"] = brain_adapter.source_bindings(candidate, obj, tasks, expected_action)
+        if domain in REVIEWED_ADAPTERS:
+            evidence[-1][domain + "_source_ids"] = REVIEWED_ADAPTERS[domain].source_bindings(candidate, obj, tasks, expected_action)
         items.append((state, obj, candidate, payload, expected_action))
     return items, evidence
 
@@ -325,8 +327,9 @@ def _write_item(state, obj, candidate, payload, action, evidence=None):
         if hasattr(obj, "is_active") and state.kind != "dsm-record":
             obj.is_active = False
             obj.save(update_fields=["is_active", "updated_at"])
-    elif DOMAIN_SPECS[state.kind]["domain"] == "brain" and hasattr(candidate, "review_status"):
-        obj = brain_adapter.write_reviewed(candidate, obj, payload, action, evidence["brain_source_ids"])
+    elif DOMAIN_SPECS[state.kind]["domain"] in REVIEWED_ADAPTERS and hasattr(candidate, "review_status"):
+        domain = DOMAIN_SPECS[state.kind]["domain"]
+        obj = REVIEWED_ADAPTERS[domain].write_reviewed(candidate, obj, payload, action, evidence[domain + "_source_ids"])
     elif action != "restore" or state.kind not in DSM_ROWS:
         if state.kind == "dsm-record":
             candidate.search_text = dsm_search_text(vars(candidate))
@@ -359,8 +362,9 @@ def _write_item(state, obj, candidate, payload, action, evidence=None):
     effect = {"state_id": str(state.pk), "kind": state.kind, "canonical_id": obj.pk,
             "revision": state.current_revision_id, "action": action,
             "before_digest": previous_digest, "after_digest": state.canonical_digest}
-    if DOMAIN_SPECS[state.kind]["domain"] == "brain":
-        effect["brain_source_digest"] = digest(brain_adapter.source_link_snapshot(obj))
+    domain = DOMAIN_SPECS[state.kind]["domain"]
+    if domain in REVIEWED_ADAPTERS:
+        effect[domain + "_source_digest"] = digest(REVIEWED_ADAPTERS[domain].source_link_snapshot(obj))
     if switched_off:
         effect["previous_corpora"] = switched_off
     return effect
