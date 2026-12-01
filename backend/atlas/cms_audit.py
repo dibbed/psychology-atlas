@@ -135,7 +135,7 @@ ACTIONS |= frozenset("privacy.read." + scope for scope in (
     "quiz_attempts", "quiz_answers", "case_attempts", "case_events", "daily_attempts", "distortion_attempts",
     "study_plans", "study_scopes", "study_blocks", "study_sessions", "study_availability",
     "recommendations", "activities", "recommendation_feedback",
-    "disorder_bookmarks", "concept_bookmarks", "therapy_bookmarks", "study_settings"))
+    "disorder_bookmarks", "concept_bookmarks", "therapy_bookmarks", "study_settings", "account_summary"))
 REASONS |= frozenset({"PRIVACY_SUPPORT"})
 ACTIONS |= frozenset({"privacy.export_requested", "privacy.exported"})
 REASONS |= frozenset({"PRIVACY_REQUEST"})

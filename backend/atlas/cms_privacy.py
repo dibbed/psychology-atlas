@@ -3,7 +3,7 @@ import uuid
 
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.db.models import BigIntegerField, BinaryField, CharField, Sum, TextField, Value
+from django.db.models import BigIntegerField, BinaryField, CharField, Q, Sum, TextField, Value
 from django.db.models.functions import Cast, Coalesce, Length
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -68,6 +68,40 @@ STUDY_DIAGNOSTIC_LABELS = {
 }
 
 
+SUMMARY_SCOPE = "account_summary"
+SUMMARY_COUNT_SCOPES = (
+    "disorder_notes", "concept_notes", "therapy_notes",
+    "disorder_bookmarks", "concept_bookmarks", "therapy_bookmarks",
+    "disorder_progress", "concept_progress", "flashcard_srs", "quiz_attempts",
+    "case_attempts", "daily_attempts", "distortion_attempts", "study_plans",
+    "study_sessions",
+)
+SUPPORT_ACTION_CATEGORIES = {
+    "privacy.export_requested": "private_export",
+    "privacy.exported": "private_export",
+    "study.operated": "study_support",
+    "account.revoke": "account_security",
+    "roles.user": "account_security",
+}
+
+
+def account_summary(subject_id, current_event_id):
+    # Counts only; no row content, actor identity, audit payload or support references.
+    result = {
+        scope: SCOPES[scope][0].objects.filter(**{SCOPES[scope][1]: subject_id}).count()
+        for scope in SUMMARY_COUNT_SCOPES
+    }
+    events = AdminAuditEvent.objects.filter(target_kind="user", target_id=subject_id, outcome="success").filter(
+        Q(action__startswith="privacy.read.") | Q(action__in=SUPPORT_ACTION_CATEGORIES)
+    ).exclude(pk=current_event_id).order_by("-created_at", "-pk").values("action", "created_at")[:10]
+    result["recent_support_actions"] = [
+        {"category": "private_read" if event["action"].startswith("privacy.read.") else SUPPORT_ACTION_CATEGORIES[event["action"]],
+         "created_at": event["created_at"].isoformat()}
+        for event in events
+    ]
+    return result
+
+
 class PrivacyParser(BaseParser):
     media_type = "application/json"
 
@@ -81,10 +115,10 @@ class PrivacyParser(BaseParser):
 def read_request(data):
     if (type(data) is not dict or set(data) != {"purpose", "case_ref", "scope", "page"}
             or data["purpose"] != "SUPPORT_REQUEST" or type(data["scope"]) is not str
-            or (data["scope"] not in SCOPES and data["scope"] not in STUDY_DIAGNOSTICS)
+            or (data["scope"] not in SCOPES and data["scope"] not in STUDY_DIAGNOSTICS and data["scope"] != SUMMARY_SCOPE)
             or type(data["page"]) is not int or not 1 <= data["page"] <= 10000 or type(data["case_ref"]) is not str):
         raise CMSFailure("INVALID_INPUT", 400)
-    if data["scope"] == "recommendations" and data["page"] != 1:
+    if data["scope"] in ("recommendations", SUMMARY_SCOPE) and data["page"] != 1:
         raise CMSFailure("INVALID_INPUT", 400)
     try:
         reference = uuid.UUID(data["case_ref"])
@@ -122,9 +156,13 @@ def read_private(actor, session_id, subject_id, data, request_id):
         if not get_user_model().objects.filter(pk=subject_id).exists():
             raise CMSFailure("NOT_FOUND", 404)
         consume_step_up(session_id, actor, "privacy_read", subject_id, data)
-        AdminAuditEvent.objects.create(actor=actor, action="privacy.read." + data["scope"], outcome="success", target_kind="user",
+        event = AdminAuditEvent.objects.create(actor=actor, action="privacy.read." + data["scope"], outcome="success", target_kind="user",
             target_id=subject_id, target_key=salted_hmac("cms-privacy-case-v1", data["case_ref"], algorithm="sha256").hexdigest(),
             reason="PRIVACY_SUPPORT", request_id=request_id, policy_version=policy.version)
+        if data["scope"] == SUMMARY_SCOPE:
+            return {"subject_id": subject_id, "scope": SUMMARY_SCOPE, "purpose": data["purpose"],
+                    "page": 1, "page_size": PAGE_SIZE, "count": 1,
+                    "results": [account_summary(subject_id, event.pk)], "as_of": timezone.now().isoformat()}
         if data["scope"] == "recommendations":
             from .recommendation_views import assemble_recommendations
             now = timezone.now()
@@ -168,6 +206,7 @@ class PrivacySchemaView(AdminAPIView):
         with policy_lock():
             require_privacy(request.user, "sensitive_read")
             scopes = [{"key": key, "label": SCOPE_LABELS[key]} for key in SCOPES]
+            scopes.insert(0, {"key": SUMMARY_SCOPE, "label": "خلاصهٔ شمارشی حساب و سابقهٔ پشتیبانی"})
             from .cms_policy import effective_permissions
             if "cms_study_view" in effective_permissions(request.user):
                 scopes.extend({"key": key, "label": label} for key, label in STUDY_DIAGNOSTIC_LABELS.items())
