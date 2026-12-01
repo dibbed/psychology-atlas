@@ -16,14 +16,14 @@ from .cms_privacy import PrivacyParser
 from .cms_sessions import consume_step_up, current_session
 from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
-from .models import StudyPlan, StudyBlock, StudySession
+from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
 from .study_planning import StudyPlanningError, transition_study_plan
-from .study_scheduler import reschedule_study_block, skip_study_block, unlock_study_block
+from .study_scheduler import _generate_study_plan_once, reschedule_study_block, skip_study_block, unlock_study_block
 from .study_sessions import StudySessionError, abandon_session
 
 MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession}
-ACTIONS = {"plan": {"pause", "resume"}, "block": {"reschedule", "skip", "unlock"}, "session": {"abandon"}}
-PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "updated_at")
+ACTIONS = {"plan": {"pause", "resume", "archive", "generate"}, "block": {"reschedule", "skip", "unlock"}, "session": {"abandon"}}
+PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "generation_fingerprint", "updated_at")
 FIELDS = {
     "plan": ("id", "user_id", *PLAN_FIELDS),
     "block": ("id", "plan_id", "scope_id", "status", "origin", "block_kind", "scheduled_date", "sequence",
@@ -38,12 +38,35 @@ REQUIRED = {"cms_user_view", "cms_study_view", "cms_study_correct"}
 def snapshots(kind, rows):
     fields = FIELDS[kind] + (() if kind == "plan" else tuple("plan__"+field for field in PLAN_FIELDS))
     result = {}
-    for state in rows.values(*fields):
+    states = list(rows.values(*fields))
+    configuration = {}
+    if kind == "plan":
+        ids = [row["id"] for row in states]
+        settings = {row["user_id"]: row for row in UserStudySettings.objects.filter(
+            user_id__in={row["user_id"] for row in states}).values("user_id", "study_timezone",
+            "default_daily_minutes", "default_session_minutes", "week_starts_on", "updated_at")}
+        configuration = {row["id"]: {"settings": settings.get(row["user_id"]), "availability": [], "scopes": []}
+                         for row in states}
+        for entry in StudyPlanAvailability.objects.filter(plan_id__in=ids).order_by("plan_id", "weekday").values(
+                "plan_id", "weekday", "available_minutes"):
+            configuration[entry["plan_id"]]["availability"].append(entry)
+        for entry in StudyPlanScope.objects.filter(plan_id__in=ids).order_by("plan_id", "id").values(
+                "plan_id", "id", "priority", "include_practice", "sort_order", "disorder_id",
+                "concept_id", "therapy_id", "theory_id", "psychologist_id", "timeline_event_id",
+                "quiz_id", "clinical_case_id"):
+            configuration[entry["plan_id"]]["scopes"].append(entry)
+    for state in states:
+        if kind == "plan":
+            state["configuration"] = configuration[state["id"]]
         raw = json.dumps(state, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
         tag = '"'+hashlib.sha256(raw.encode()).hexdigest()+'"'
         actions = []
         if kind == "plan":
             actions = ["pause"] if state["status"] == "active" else ["resume"] if state["status"] == "paused" else []
+            if state["status"] in {"draft", "active", "paused"}:
+                actions.append("generate")
+            if state["status"] != "archived":
+                actions.append("archive")
         elif kind == "block" and state["status"] == "pending" and state["plan__status"] == "active":
             actions = ["reschedule", "skip"]
             if state["origin"] == "generated" and state["locked_by_user"]:
@@ -131,6 +154,9 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         for cap in REQUIRED:
             require(actor, cap)
         rows = MODELS[kind].objects.filter(pk=row.pk)
+        if kind == "plan":
+            # Keep timezone and other settings stable between the ETag check and scheduler execution.
+            list(UserStudySettings.objects.select_for_update().filter(user=subject).values_list("pk", flat=True))
         snapshot = snapshots(kind, rows)[row.pk]
         if snapshot["etag"] != expected:
             raise CMSFailure("STALE_REVISION", 412)
@@ -139,7 +165,12 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
         try:
             if kind == "plan":
-                transition_study_plan(subject, identifier, "activate" if data["action"] == "resume" else "pause")
+                if data["action"] == "generate":
+                    # The policy transaction already owns the plan row. Calling the
+                    # public wrapper here would invert its process mutex -> row order.
+                    _generate_study_plan_once(subject, identifier)
+                else:
+                    transition_study_plan(subject, identifier, "activate" if data["action"] == "resume" else data["action"])
             elif kind == "session":
                 abandon_session(subject, identifier)
             elif data["action"] == "reschedule":

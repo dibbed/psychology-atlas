@@ -20,6 +20,6 @@ class StudyOperationReceipt(AppendOnlyModel):
     class Meta(AppendOnlyModel.Meta):
         abstract = False
         constraints = [models.CheckConstraint(condition=(
-            models.Q(kind="plan", action__in=("pause", "resume"))
+            models.Q(kind="plan", action__in=("pause", "resume", "generate", "archive"))
             | models.Q(kind="block", action__in=("reschedule", "skip", "unlock"))
             | models.Q(kind="session", action="abandon")), name="ck_study_support_action")]

@@ -97,6 +97,50 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         with self.assertRaises(ValidationError):
             receipt.delete()
 
+    def test_plan_generate_and_archive_use_canonical_services(self):
+        from .cms_study_operation_models import StudyOperationReceipt
+        from .models import StudySession
+        initial = self.block.pk
+        body = self.intent(action="generate")
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.generation_version, 1)
+        self.assertTrue(StudyBlock.objects.filter(pk=initial, locked_by_user=True).exists())
+        self.assertEqual(StudySession.objects.filter(user=self.normal).count(), 0)
+        body = self.intent(action="archive")
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.status, "archived")
+        self.assertEqual(self.inspect("plan", self.plan.pk)["actions"], [])
+        self.assertEqual(StudyOperationReceipt.objects.count(), 2)
+        self.assertEqual(self.history(), self.before)
+
+    def test_generation_proof_stales_on_configuration_change(self):
+        body = self.intent(action="generate")
+        self.authorize(body)
+        # A first-generation plan has no fingerprint to invalidate; child configuration still matters.
+        self.plan.availability.filter(weekday=0).update(available_minutes=17)
+        self.assertEqual(self.apply(body).status_code, 412)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.generation_version, 0)
+        self.assertEqual(self.history(), self.before)
+
+    def test_generation_proof_stales_on_settings_change(self):
+        from .models import UserStudySettings
+        body = self.intent(action="generate")
+        self.authorize(body)
+        UserStudySettings.objects.filter(user=self.normal).update(default_daily_minutes=35)
+        self.assertEqual(self.apply(body).status_code, 412)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.generation_version, 0)
+        self.assertEqual(self.history(), self.before)
+
     def test_no_proof_binding_conflict_stale_header_and_audit_rollback(self):
         body = self.intent()
         self.assertEqual(self.apply(body).status_code, 403)
@@ -142,7 +186,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         StudyPlan.objects.filter(pk=self.plan.pk).update(status="draft")
         self.assertEqual(self.apply(fresh).status_code, 412)
         draft = self.inspect("plan", self.plan.pk)
-        self.assertEqual(draft["actions"], [])
+        self.assertEqual(set(draft["actions"]), {"generate", "archive"})
         fresh = {**fresh, "etag": draft["etag"], "request_key": str(uuid.uuid4())}
         self.authorize(fresh)
         self.assertEqual(self.apply(fresh).status_code, 409)

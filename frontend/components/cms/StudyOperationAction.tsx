@@ -8,7 +8,7 @@ import {usePrivateCms} from "./CmsJobsShared";
 export type StudyOperation={kind:"plan"|"block"|"session";etag:string;actions:string[]};
 type Intent={kind:StudyOperation["kind"];target_id:number;action:string;etag:string;purpose:"SUPPORT_REQUEST";
   case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string};
-const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",abandon:"رهاکردن نشست"};
+const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",abandon:"رهاکردن نشست"};
 
 export default function StudyOperationAction({userId,targetId,operation,caseRef,onDirty}:{userId:number;targetId:number;
   operation:StudyOperation;caseRef:string;onDirty:(id:string,value:boolean)=>void}){
@@ -44,6 +44,8 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
         <label>عملیات پشتیبانی مطالعه<select value={action} disabled={!!intent} onChange={event=>setAction(event.target.value)}>
           {operation.actions.map(value=><option key={value} value={value}>{labels[value]??value}</option>)}
         </select></label>
+        {action==="archive"&&<p>برنامه از چرخهٔ فعال خارج می‌شود؛ سابقه و شواهد آموزشی حفظ می‌شوند.</p>}
+        {action==="generate"&&<p>زمان‌بندی از تنظیمات جاری کاربر ساخته می‌شود؛ بلوک‌های قفل‌شده و سابقه حفظ می‌شوند.</p>}
         {action==="reschedule"&&<label>روز جدید بلوک<input type="date" required value={date} disabled={!!intent} onChange={event=>setDate(event.target.value)}/></label>}
         <label><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)}/>درخواست پشتیبانی و اثر همین عمل را بررسی کرده‌ام.</label>
         {!replay&&<><label>روش تأیید اقدام مطالعه<select value={method} onChange={event=>setMethod(event.target.value)}><option value="totp">TOTP</option><option value="recovery">کد بازیابی یک‌بارمصرف</option></select></label>
