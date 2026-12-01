@@ -109,6 +109,26 @@ def _graph_contract(payload):
             if row["source_key"] in auto_sources:
                 _invalid()
             auto_sources.add(row["source_key"])
+    # Reject cycles even in disconnected active branches before replacing any rows.
+    active = {key for key, step in steps.items() if step['is_active']}
+    edges = {key: [] for key in active}
+    indegree = dict.fromkeys(active, 0)
+    for row in collections['transitions']:
+        source, target = row['source_key'], row['target_key']
+        if row['is_active'] and row['outcome'] == 'continue' and source in active and target in active:
+            edges[source].append(target)
+            indegree[target] += 1
+    queue = [key for key in active if indegree[key] == 0]
+    visited = 0
+    while queue:
+        key = queue.pop()
+        visited += 1
+        for target in edges[key]:
+            indegree[target] -= 1
+            if indegree[target] == 0:
+                queue.append(target)
+    if visited != len(active):
+        raise CMSFailure('GRAPH_CYCLE', 409)
     return collections
 
 

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import {cms, CmsError} from "@/lib/cms";
+import {CaseGraphCanvas} from "./CaseGraphCanvas";
 
 export type InspectorGraph = {
   case_id: number; revision_id: number; rubric_version: number; entry_step_id: number | null;
@@ -15,7 +16,7 @@ type Dimension = {key:string;label:string;description:string;is_active:boolean};
 type Question = {key:string;step_key:string;prompt:string;explanation:string;dimension_key:string|null;is_active:boolean};
 type Choice = {key:string;question_key:string;text:string;score_value:number;feedback:string;is_active:boolean};
 type Transition = {source_key:string;choice_key:string|null;target_key:string|null;outcome:string;is_active:boolean};
-type Draft = {
+export type Draft = {
   entry_step_key:string|null;rubric_version:number;
   steps:Step[];scoring_dimensions:Dimension[];questions:Question[];
   choices:Choice[];transitions:Transition[];
@@ -187,6 +188,9 @@ export function CaseGraphForm({graph,etag,onSaved,onDirtyChange}:{
       {error||status||null}
     </div>
     <form className="stack" onSubmit={save}>
+      <CaseGraphCanvas draft={draft} disabled={busy} onEdit={update=>{
+        setDraft(update);setDirty(true);setStatus("");
+      }} onRemoveStep={index=>remove("steps",index)}/>
       <fieldset className="stack">
         <legend>نسخه و مسیر شروع</legend>
         <label>نقطه شروع
