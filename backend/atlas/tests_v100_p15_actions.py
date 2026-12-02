@@ -34,7 +34,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.reference = str(uuid.uuid4())
 
     def inspect(self, kind, identifier):
-        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions"}[kind]
+        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions", "settings": "study_settings"}[kind]
         body = {"purpose": "SUPPORT_REQUEST", "case_ref": self.reference, "scope": scope, "page": 1}
         self.step_up(self.client, self.operator, "privacy_read", self.normal.pk, body)
         response = self.post(self.client, f"users/{self.normal.pk}/privacy/read/", body)
@@ -121,6 +121,40 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(StudyOperationReceipt.objects.count(), 2)
         self.assertEqual(self.history(), self.before)
 
+    def test_configuration_support_uses_canonical_validation_and_preserves_history(self):
+        from .models import UserStudySettings
+        from .cms_study_operation_models import StudyOperationReceipt
+        settings = UserStudySettings.objects.get(user=self.normal)
+        body = self.intent("settings", settings.pk, "settings_update", configuration={
+            "study_timezone": "UTC", "default_daily_minutes": 60,
+            "default_session_minutes": 25, "week_starts_on": 1})
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertEqual(self.apply(body).status_code, 200)
+        settings.refresh_from_db()
+        self.assertEqual(settings.default_daily_minutes, 60)
+        transition_study_plan(self.normal, self.plan.pk, "pause")
+        body = self.intent(action="availability", configuration={"availability": [
+            {"weekday": day, "available_minutes": 20 + day} for day in range(7)]})
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertEqual(self.plan.availability.get(weekday=6).available_minutes, 26)
+        body = self.intent(action="scopes", configuration={"scopes": [
+            {"target_type": "disorder", "target_slug": self.disorder.slug, "priority": 5,
+             "include_practice": False, "sort_order": 0}]})
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.scope.refresh_from_db()
+        self.block.refresh_from_db()
+        self.assertEqual(self.scope.priority, 5)
+        self.assertEqual(self.block.scope_id, self.scope.pk)
+        body = self.intent(action="scopes", configuration={"scopes": []})
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 409)
+        self.assertTrue(StudyPlanScope.objects.filter(pk=self.scope.pk).exists())
+        self.assertEqual(StudyOperationReceipt.objects.count(), 3)
+        self.assertEqual(self.history(), self.before)
+
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")
         self.authorize(body)
@@ -186,7 +220,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         StudyPlan.objects.filter(pk=self.plan.pk).update(status="draft")
         self.assertEqual(self.apply(fresh).status_code, 412)
         draft = self.inspect("plan", self.plan.pk)
-        self.assertEqual(set(draft["actions"]), {"generate", "archive"})
+        self.assertEqual(set(draft["actions"]), {"generate", "archive", "availability", "scopes"})
         fresh = {**fresh, "etag": draft["etag"], "request_key": str(uuid.uuid4())}
         self.authorize(fresh)
         self.assertEqual(self.apply(fresh).status_code, 409)

@@ -178,7 +178,7 @@ def update_study_settings(user, payload):
             errors={"missing_fields": missing},
         )
 
-    obj = study_settings_for_user(user)
+    obj = models.UserStudySettings.objects.select_for_update().get(pk=study_settings_for_user(user).pk)
     timezone_name = _settings_timezone(payload["study_timezone"])
     daily = _bounded_int(
         payload["default_daily_minutes"],
@@ -695,7 +695,7 @@ def _active_scope_queryset(target_type):
 
 
 @transaction.atomic
-def replace_plan_scopes(user, plan_id, payload):
+def replace_plan_scopes(user, plan_id, payload, *, preserve_referenced=False):
     _reject_unknown_fields(payload, {"scopes"})
     plan = _editable_configuration_plan(user, plan_id)
     rows = payload.get("scopes")
@@ -735,7 +735,7 @@ def replace_plan_scopes(user, plan_id, payload):
 
         target_type = item.get("target_type")
         slug = item.get("target_slug")
-        if target_type not in SCOPE_TARGETS or not isinstance(slug, str) or not slug.strip():
+        if not isinstance(target_type, str) or target_type not in SCOPE_TARGETS or not isinstance(slug, str) or not slug.strip():
             raise StudyPlanningError(
                 "study_plan_scope_invalid",
                 "نوع یا شناسه محتوای انتخاب‌شده نامعتبر است.",
@@ -818,9 +818,31 @@ def replace_plan_scopes(user, plan_id, payload):
         scope.clean()
         resolved.append(scope)
 
-    plan.scopes.all().delete()
-    if resolved:
-        models.StudyPlanScope.objects.bulk_create(resolved)
+    if preserve_referenced:
+        # Keep the identities of existing targets and never detach a historical block.
+        def identity(scope):
+            return next((field, getattr(scope, field + "_id")) for field, _ in SCOPE_TARGETS.values()
+                        if getattr(scope, field + "_id") is not None)
+
+        current = {identity(scope): scope for scope in plan.scopes.select_for_update()}
+        proposed = {identity(scope): scope for scope in resolved}
+        removed = [scope.pk for key, scope in current.items() if key not in proposed]
+        if models.StudyBlock.objects.filter(scope_id__in=removed).exists():
+            raise StudyPlanningError("study_scope_in_use", "دامنه دارای سابقهٔ بلوک است.", status_code=409)
+        plan.scopes.filter(pk__in=removed).delete()
+        for key, proposed_scope in proposed.items():
+            existing = current.get(key)
+            if existing is None:
+                proposed_scope.save()
+            else:
+                existing.priority = proposed_scope.priority
+                existing.include_practice = proposed_scope.include_practice
+                existing.sort_order = proposed_scope.sort_order
+                existing.save(update_fields=("priority", "include_practice", "sort_order", "updated_at"))
+    else:
+        plan.scopes.all().delete()
+        if resolved:
+            models.StudyPlanScope.objects.bulk_create(resolved)
     if plan.generation_fingerprint:
         plan.generation_fingerprint = ""
         plan.save(update_fields=("generation_fingerprint", "updated_at"))

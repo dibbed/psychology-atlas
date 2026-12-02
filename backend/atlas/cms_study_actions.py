@@ -17,15 +17,21 @@ from .cms_sessions import consume_step_up, current_session
 from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
 from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
-from .study_planning import StudyPlanningError, transition_study_plan
+from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
+    update_study_settings, replace_plan_availability, replace_plan_scopes)
 from .study_scheduler import _generate_study_plan_once, reschedule_study_block, skip_study_block, unlock_study_block
 from .study_sessions import StudySessionError, abandon_session
 
-MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession}
-ACTIONS = {"plan": {"pause", "resume", "archive", "generate"}, "block": {"reschedule", "skip", "unlock"}, "session": {"abandon"}}
+MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings}
+ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
+    "block": {"reschedule", "skip", "unlock"}, "session": {"abandon"}, "settings": {"settings_update"}}
+CONFIG_FIELDS = {"settings_update": {"study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on"},
+    "availability": {"availability"}, "scopes": {"scopes"}}
+SETTINGS_FIELDS = ("study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on")
 PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "generation_fingerprint", "updated_at")
 FIELDS = {
     "plan": ("id", "user_id", *PLAN_FIELDS),
+    "settings": ("id", "user_id", *SETTINGS_FIELDS, "updated_at"),
     "block": ("id", "plan_id", "scope_id", "status", "origin", "block_kind", "scheduled_date", "sequence",
         "locked_by_user", "updated_at", "disorder_id", "concept_id", "therapy_id", "theory_id",
         "psychologist_id", "timeline_event_id", "quiz_id", "clinical_case_id"),
@@ -36,7 +42,7 @@ REQUIRED = {"cms_user_view", "cms_study_view", "cms_study_correct"}
 
 
 def snapshots(kind, rows):
-    fields = FIELDS[kind] + (() if kind == "plan" else tuple("plan__"+field for field in PLAN_FIELDS))
+    fields = FIELDS[kind] + (tuple("plan__"+field for field in PLAN_FIELDS) if kind in {"block", "session"} else ())
     result = {}
     states = list(rows.values(*fields))
     configuration = {}
@@ -53,7 +59,7 @@ def snapshots(kind, rows):
         for entry in StudyPlanScope.objects.filter(plan_id__in=ids).order_by("plan_id", "id").values(
                 "plan_id", "id", "priority", "include_practice", "sort_order", "disorder_id",
                 "concept_id", "therapy_id", "theory_id", "psychologist_id", "timeline_event_id",
-                "quiz_id", "clinical_case_id"):
+                "quiz_id", "clinical_case_id", *(field + "__slug" for field, _ in SCOPE_TARGETS.values())):
             configuration[entry["plan_id"]]["scopes"].append(entry)
     for state in states:
         if kind == "plan":
@@ -67,18 +73,37 @@ def snapshots(kind, rows):
                 actions.append("generate")
             if state["status"] != "archived":
                 actions.append("archive")
+            if state["status"] in {"draft", "paused"}:
+                actions.extend(("availability", "scopes"))
+        elif kind == "settings":
+            actions = ["settings_update"]
         elif kind == "block" and state["status"] == "pending" and state["plan__status"] == "active":
             actions = ["reschedule", "skip"]
             if state["origin"] == "generated" and state["locked_by_user"]:
                 actions.append("unlock")
         elif kind == "session" and state["status"] == "in_progress":
             actions = ["abandon"]
-        result[state["id"]] = {"kind": kind, "etag": tag, "actions": actions}
+        operation = {"kind": kind, "etag": tag, "actions": actions}
+        if kind == "settings":
+            operation["configuration"] = {key: state[key] for key in SETTINGS_FIELDS}
+        elif kind == "plan" and "scopes" in actions:
+            config = state["configuration"]
+            operation["configuration"] = {
+                "availability": [{key: entry[key] for key in ("weekday", "available_minutes")}
+                                 for entry in config["availability"]],
+                "scopes": [
+                    {"target_type": target_type, "target_slug": entry[field + "__slug"],
+                     "priority": entry["priority"], "include_practice": entry["include_practice"], "sort_order": entry["sort_order"]}
+                    for entry in config["scopes"] for target_type, (field, _) in SCOPE_TARGETS.items()
+                    if entry[field + "_id"] is not None
+                ],
+            }
+        result[state["id"]] = operation
     return result
 
 
 def add_operations(actor, scope, selected, results):
-    kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session"}.get(scope)
+    kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session", "study_settings": "settings"}.get(scope)
     if kind and REQUIRED <= effective_permissions(actor):
         operations = snapshots(kind, selected)
         for row in results:
@@ -89,7 +114,7 @@ def operation_request(data):
     fields = {"kind", "target_id", "action", "etag", "purpose", "case_ref", "reason", "request_key"}
     if (type(data) is not dict or type(data.get("kind")) is not str or data["kind"] not in MODELS
             or type(data.get("action")) is not str or data["action"] not in ACTIONS[data["kind"]]
-            or set(data) != fields | ({"scheduled_date"} if data["action"] == "reschedule" else set())
+            or set(data) != fields | ({"scheduled_date"} if data["action"] == "reschedule" else {"configuration"} if data["action"] in CONFIG_FIELDS else set())
             or type(data.get("target_id")) is not int or not 0 < data["target_id"] < 2**63
             or data.get("purpose") != "SUPPORT_REQUEST" or data.get("reason") != "STUDY_SUPPORT"
             or type(data.get("etag")) is not str or not re.fullmatch(r'"[0-9a-f]{64}"', data["etag"])):
@@ -104,11 +129,20 @@ def operation_request(data):
     if data["action"] == "reschedule" and (type(data["scheduled_date"]) is not str
             or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data["scheduled_date"])):
         raise CMSFailure("INVALID_INPUT", 400)
+    if data["action"] in CONFIG_FIELDS:
+        config = data["configuration"]
+        if type(config) is not dict or set(config) != CONFIG_FIELDS[data["action"]]:
+            raise CMSFailure("INVALID_INPUT", 400)
     return data
 
 
 def _locked_target(subject, kind, identifier):
     rows = MODELS[kind].objects
+    if kind == "settings":
+        row = rows.select_for_update().filter(pk=identifier, user=subject).first()
+        if row is None:
+            raise CMSFailure("NOT_FOUND", 404)
+        return row
     owner = "plan__user" if kind == "block" else "user"
     locator = rows.filter(pk=identifier, **{owner: subject}).values("pk", *(('plan_id',) if kind != "plan" else ())).first()
     if locator is None:
@@ -164,8 +198,14 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
             raise CMSFailure("STUDY_NOT_ACTIONABLE", 409)
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
         try:
-            if kind == "plan":
-                if data["action"] == "generate":
+            if kind == "settings":
+                update_study_settings(subject, data["configuration"])
+            elif kind == "plan":
+                if data["action"] == "availability":
+                    replace_plan_availability(subject, identifier, data["configuration"])
+                elif data["action"] == "scopes":
+                    replace_plan_scopes(subject, identifier, data["configuration"], preserve_referenced=True)
+                elif data["action"] == "generate":
                     # The policy transaction already owns the plan row. Calling the
                     # public wrapper here would invert its process mutex -> row order.
                     _generate_study_plan_once(subject, identifier)
