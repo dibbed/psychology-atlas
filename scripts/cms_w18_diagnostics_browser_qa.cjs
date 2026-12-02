@@ -42,6 +42,10 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  check(await panel.getByLabel("نسخهٔ فعلی منبع").isVisible(),"Version-bound source form available");
  const links=page.getByRole("region",{name:"مسیرهای عملیاتی کنترل‌شده"});
  check(await links.getByRole("link").count()===5,"Canonical operational navigation available");
+ for(const href of await links.getByRole("link").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("href")))){
+   const navigation=await page.request.get(origin+href);
+   check(navigation.ok(),"Canonical navigation route exists: "+href);
+ }
  await page.setViewportSize({width:320,height:790});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"320px RTL diagnostic fits");await shot(page,"01-diagnostic");
  check(report.errors.length===0,"No unhandled browser errors");report.status="PASS";
  }catch(e){report.status="FAIL";report.error=String(e);console.error(String(e));process.exitCode=1}
