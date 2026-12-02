@@ -91,6 +91,30 @@ class DiagnosticTests(SecurityFixture, TestCase):
         case = m.ClinicalCase.objects.create(slug="isolated-case", title="Synthetic", is_active=False)
         self.assertEqual(self.run_check(self.body("audit_case_graphs", case.pk))["status"], "PASS")
 
+    def test_source_impact_exact_version_aggregate_and_no_private_payload(self):
+        from .cms_source_models import SourceState
+        source = m.SourceReference.objects.create(title="Synthetic source", citation="PRIVATE_SOURCE_TEXT")
+        concept = m.Concept.objects.create(slug="diagnostic-source", name_en="Synthetic concept")
+        m.ConceptSource.objects.create(concept=concept, source=source)
+        state = SourceState.objects.create(source_pk=source.pk, version=3)
+        body = {**self.body("source_impact", source.pk), "source_version": 3}
+        self.step_up(self.editor, self.owner, "operations_diagnostic", 1, body)
+        response = self.post(self.editor, "operations/diagnostics/", body)
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["scope"], "source")
+        self.assertEqual(data["source_version"], 3)
+        self.assertEqual(data["counts"]["canonical"], 1)
+        self.assertFalse(data["scientific_or_release_authorization"])
+        self.assertNotIn("PRIVATE_SOURCE_TEXT", str(data))
+        self.assertNotIn("diagnostic-source", str(data))
+        self.assertTrue(m.ConceptSource.objects.filter(concept=concept, source=source).exists())
+        self.assertEqual(AdminAuditEvent.objects.get(pk=data["audit_id"]).action, "operations.diagnostic")
+        stale = {**body, "case_ref": str(uuid4()), "source_version": 2}
+        self.step_up(self.editor, self.owner, "operations_diagnostic", 1, stale)
+        self.code(self.post(self.editor, "operations/diagnostics/", stale), "SOURCE_VERSION_CHANGED", 409)
+        self.assertEqual(state.version, 3)
+
     def test_row_budget_and_sql_mutation_guard(self):
         with patch("atlas.cms_diagnostics.MAX_ROWS", -1):
             body = self.body("audit_recommendation_feedback", self.normal.pk)

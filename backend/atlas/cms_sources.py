@@ -79,7 +79,11 @@ def source_snapshot(source):
         "archived": state.archived if state else False, "deleted": state.deleted if state else False}
 
 
-def _owners(row, source_field, lock=False):
+def _unbounded_scan(rows):
+    return rows
+
+
+def _owners(row, source_field, lock=False, scan=_unbounded_scan):
     """Fingerprint claim context, including its parents and checked study findings."""
     result, seen = [], set()
     queue = [row]
@@ -99,14 +103,14 @@ def _owners(row, source_field, lock=False):
             rows = target.objects.filter(pk=target_id)
             if lock:
                 rows = rows.select_for_update()
-            parent = rows.first() if target_id else None
+            parent = scan(rows).first() if target_id else None
             if parent is not None:
                 queue.append(parent)
         if type(current).__name__ == "AssessmentValidationStudy":
             findings = current.findings.order_by("pk")
             if lock:
                 findings = findings.select_for_update()
-            queue.extend(findings)
+            queue.extend(scan(findings))
     return sorted(result, key=lambda x: (x["model"], str(x["id"])))
 
 
@@ -144,14 +148,14 @@ def _bibliographic_paths(value, source, external_ids=(), path="", canonical_ids=
     return sorted(set(paths))
 
 
-def _impact(source, lock=False):
+def _impact(source, lock=False, scan=_unbounded_scan):
     canonical, review, archives, contexts = [], [], [], []
     for relation in sorted(SourceReference._meta.related_objects, key=lambda r: (r.related_model.__name__, r.field.name)):
         model, field = relation.related_model, relation.field.name
         rows = _query(model, lock).filter(**{field + "_id": source.pk})
-        for row in rows:
+        for row in scan(rows):
             known = model.__name__ in MUTABLE_MODELS
-            owners = _owners(row, field, lock) if known else []
+            owners = _owners(row, field, lock, scan) if known else []
             snapshot = _row_snapshot(row)
             checked = snapshot.get("review_status") not in (None, "", "unreviewed") or any(
                 owner["snapshot"].get("review_status") not in (None, "", "unreviewed") for owner in owners)
@@ -180,7 +184,7 @@ def _impact(source, lock=False):
     from .cms_domains import DOMAIN_SPECS, domain_for as content_domain
     for name in ("ReviewTask", "ReviewDecision"):
         model = apps.get_model("atlas", name)
-        for row in _query(model, lock).select_related("subject__state" if name == "ReviewTask" else "task__subject__state"):
+        for row in scan(_query(model, lock).select_related("subject__state" if name == "ReviewTask" else "task__subject__state")):
             evidence = row.evidence if isinstance(row.evidence, list) else []
             matches = [e for e in evidence if isinstance(e, dict) and e.get("source_id") == source.pk]
             if matches:
@@ -190,20 +194,23 @@ def _impact(source, lock=False):
 
     corpus_model, record_model = apps.get_model("atlas", "DSMCorpus"), apps.get_model("atlas", "DSMRecord")
     external_by_corpus = {}
-    for corpus in _query(corpus_model, lock):
+    for corpus in scan(_query(corpus_model, lock)):
         registry = corpus.source_registry if isinstance(corpus.source_registry, dict) else {}
         keys = {str(key) for key, value in registry.items() if _bibliographic_paths(value, source)}
         external_by_corpus[corpus.pk] = keys
         for field in ("source_registry", "metadata", "raw_document"):
             archive(corpus, field, _bibliographic_paths(getattr(corpus, field), source, keys), "dsm")
         if keys:
-            for record in _query(record_model, lock).filter(corpus=corpus):
+            for record in scan(_query(record_model, lock).filter(corpus=corpus)):
                 if set(str(v) for v in record.source_keys or []) & keys:
                     archive(record, "source_keys", ["/"], "dsm")
                     archive(record, "source_payload", ["/"], "dsm")
 
     research = apps.get_model("atlas", "ResearchRecord")
-    records = list(_query(research, lock))
+    research_rows = _query(research, lock)
+    if scan is not _unbounded_scan:
+        research_rows = research_rows.select_related("dataset")
+    records = list(scan(research_rows))
     external_by_dataset = {}
     for row in records:
         if row.section == "sources" and row.promoted_model == "atlas.sourcereference" and row.promoted_pk == source.pk:
@@ -221,7 +228,7 @@ def _impact(source, lock=False):
                 archive(row, "source_ids", ["/"], "research")
             if source_row:
                 archive(row, "promoted_pk", ["/"], "research")
-    for dataset in _query(apps.get_model("atlas", "ResearchDataset"), lock):
+    for dataset in scan(_query(apps.get_model("atlas", "ResearchDataset"), lock)):
         external_ids = external_by_dataset.get(dataset.pk, set())
         for field in ("metadata", "ingestion_audit", "raw_document"):
             paths = _bibliographic_paths(getattr(dataset, field), source, external_ids)
@@ -229,14 +236,14 @@ def _impact(source, lock=False):
 
     # Derived source mappings are immutable retained provenance, not canonical FK rewrites.
     decisions = apps.get_model("atlas", "ResearchRecordDecision")
-    for row in _query(decisions, lock).select_related("record__dataset"):
+    for row in scan(_query(decisions, lock).select_related("record__dataset")):
         if source.pk in row.mapping.get("source_ids", []):
             archive(row, "mapping", ["/source_ids"], "research", detail={
                 "private": isinstance(row.record.dataset.ingestion_audit, dict) and "cms_owner_ref" in row.record.dataset.ingestion_audit})
             contexts.append({"key": f"ResearchRecord:{row.record_id}", "row": _row_snapshot(row.record)})
 
     # Governance revisions can reference a source exclusively through JSON, without any source FK.
-    for row in _query(apps.get_model("atlas", "ContentRevision"), lock).select_related("state"):
+    for row in scan(_query(apps.get_model("atlas", "ContentRevision"), lock).select_related("state")):
         spec = DOMAIN_SPECS.get(row.state.kind)
         if spec is None:
             continue
@@ -261,7 +268,7 @@ def _impact(source, lock=False):
     except LookupError:
         governance = None
     if governance is not None:
-        for row in _query(governance, lock).select_related("record"):
+        for row in scan(_query(governance, lock).select_related("record")):
             paths = _bibliographic_paths(row.payload, source, canonical_ids=True)
             linked = source.pk in row.source_ids or str(source.pk) in row.source_ids
             target = row.record.resource_type == "source_reference" and row.record.resource_id == source.pk
@@ -270,15 +277,15 @@ def _impact(source, lock=False):
                 if linked:
                     archive(row, "source_ids", ["/"], row.record.domain, review)
                 contexts.append({"key": f"GovernanceRecord:{row.record_id}", "row": _row_snapshot(row.record)})
-                for decision in _query(apps.get_model("atlas", "GovernanceDecision"), lock).filter(record_id=row.record_id):
+                for decision in scan(_query(apps.get_model("atlas", "GovernanceDecision"), lock).filter(record_id=row.record_id)):
                     contexts.append({"key": f"GovernanceDecision:{decision.pk}", "row": _row_snapshot(decision)})
 
-    for row in _query(apps.get_model("atlas", "AdminArtifact"), lock).filter(resource_type="source_reference", resource_id=source.pk):
+    for row in scan(_query(apps.get_model("atlas", "AdminArtifact"), lock).filter(resource_type="source_reference", resource_id=source.pk)):
         archive(row, "resource_id", ["/resource_id"], "source", detail={"private": True})
 
     successors = [{"id": row.pk, "source_id": row.source_pk, "successor_id": row.successor_pk,
         "operation": row.operation, "plan_id": str(row.plan_id)} for row in
-        _query(SourceSuccessor, lock).filter(Q(source_pk=source.pk) | Q(successor_pk=source.pk))]
+        scan(_query(SourceSuccessor, lock).filter(Q(source_pk=source.pk) | Q(successor_pk=source.pk)))]
     protection = [{"code": "SOURCE_PROTECTED", "key": item["key"], "message": "Checked claims retain their provenance."}
         for item in canonical if item["protected"]]
     try:
@@ -292,8 +299,8 @@ def _impact(source, lock=False):
     return public, {"contexts": sorted(contexts, key=lambda x: x["key"]), "successors": successors}
 
 
-def source_impact(source):
-    return _impact(source)[0]
+def source_impact(source, scan=_unbounded_scan):
+    return _impact(source, scan=scan)[0]
 
 
 def source_fingerprint(source):

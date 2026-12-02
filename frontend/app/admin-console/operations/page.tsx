@@ -118,6 +118,18 @@ export default function OperationsHealth(){
     {busy&&!data&&<CmsState loading/>}
     <IncidentControls/>
     <DiagnosticControls/>
+    <section className="card stack" aria-label="مسیرهای عملیاتی کنترل‌شده">
+      <h2>مسیرهای عملیاتی کنترل‌شده</h2>
+      <p className="muted">عملیات نوشتنی و دریافت فایل در سرویس‌های اصلی خود انجام می‌شوند؛ این فهرست مجوز تازه ایجاد نمی‌کند و مسیر موازی اجرا ندارد.</p>
+      <ul className="stack">
+        {can("cms_source_view")&&<li><a className="cms-link" href="/admin-console/sources">منابع و جزئیات مراجع وابسته</a>؛ نسخهٔ منبع را پیش از تشخیص بررسی کنید.</li>}
+        {can("cms_research_view")&&<li><a className="cms-link" href="/admin-console/research">ورودی پژوهش و خروجی مجاز</a>؛ بارگذاری، نگاشت و Export در جریان پژوهش.</li>}
+        {can("cms_enter")&&<li><a className="cms-link" href="/admin-console/jobs">صف Job و دریافت نتیجه</a>؛ کنترل scope و وضعیت اجرای ثبت‌شده.</li>}
+        {can("cms_owner")&&<li><a className="cms-link" href="/admin-console/publication-release">مرکز انتشار و رسیدها</a>؛ گیت مستقل انتشار و بازبینی حقوق.</li>}
+        {can("cms_audit_view")&&<li><a className="cms-link" href="/admin-console/audit">سوابق و خروجی Audit</a>؛ محدود به رویدادهای مجاز.</li>}
+      </ul>
+      <p className="muted">Backup و Restore واقعی بدون زیرساخت و پروفایل تأییدشده در دسترس نیستند.</p>
+    </section>
     {data&&<div className="stack">
       <p className="muted">زمان ثبت سرور: <time dateTime={data.as_of}>{data.as_of}</time></p>
       <section className="card stack"><h2>دیتابیس و Migration</h2>

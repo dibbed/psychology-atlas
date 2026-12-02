@@ -23,4 +23,4 @@ class DiagnosticView(AdminAPIView):
         if request.query_params:
             raise CMSFailure("INVALID_QUERY", 400)
         return Response(run_diagnostic(request.user, request.cms_session.pk,
-                    payload(request, {"operation", "target_id", "case_ref"}), self.request_id))
+                    payload(request, {"operation", "target_id", "case_ref", "source_version"}), self.request_id))

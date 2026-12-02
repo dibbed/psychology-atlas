@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, connection, transaction
-from django.db.models import Q, TextField, Sum
+from django.db.models import Q, CharField, JSONField, TextField, Sum
 from django.db.models.functions import Cast, Length
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -28,6 +28,7 @@ CATALOG = {
     "audit_v06_release": ("history_corpus", ("cms_history_view", "cms_history_validate")),
     "verify_research_datasets": ("dataset", ("cms_research_view", "cms_research_raw_read")),
     "verify_brain_receipt": ("dataset", ("cms_brain_view", "cms_publication_verify_brain", "cms_research_raw_read")),
+    "source_impact": ("source", ("cms_source_view",)),
 }
 MAX_ROWS = 3000
 MAX_TEXT_UNITS = 4 * 1024 * 1024
@@ -46,12 +47,17 @@ class Discard:
 
 
 def diagnostic_request(data):
-    if (type(data) is not dict or set(data) != {"operation", "target_id", "case_ref"}
+    fields = {"operation", "target_id", "case_ref"}
+    if type(data) is dict and data.get("operation") == "source_impact":
+        fields.add("source_version")
+    if (type(data) is not dict or set(data) != fields
             or type(data["operation"]) is not str or data["operation"] not in CATALOG
             or type(data["target_id"]) is not int or not 0 <= data["target_id"] < 2**63
             or type(data["case_ref"]) is not str):
         raise CMSFailure("INVALID_INPUT", 400)
     kind = CATALOG[data["operation"]][0]
+    if kind == "source" and (type(data["source_version"]) is not int or not 0 <= data["source_version"] < 2**63):
+        raise CMSFailure("INVALID_INPUT", 400)
     if (kind.endswith("_corpus") and data["target_id"] != 0
             or not kind.endswith("_corpus") and data["target_id"] == 0):
         raise CMSFailure("INVALID_INPUT", 400)
@@ -124,6 +130,61 @@ def limit_text(rows, fields):
         size += rows.aggregate(size=Sum(Length(Cast(field, TextField()))))["size"] or 0
     if size > MAX_TEXT_UNITS:
         raise CMSFailure("DIAGNOSTIC_LIMIT", 409)
+
+
+class SourceScanBudget:
+    """Charge each canonical scan, including explicitly selected related text."""
+    def __init__(self):
+        self.rows = MAX_ROWS
+        self.text = MAX_TEXT_UNITS
+
+    def __call__(self, rows):
+        count = len(list(rows.order_by("pk").values_list("pk", flat=True)[:self.rows + 1]))
+        self.rows -= count
+        if self.rows < 0:
+            raise CMSFailure("DIAGNOSTIC_LIMIT", 409)
+        if not count:
+            return rows
+
+        def fields(model, related, prefix=""):
+            for field in model._meta.concrete_fields:
+                if isinstance(field, (CharField, TextField, JSONField)):
+                    yield prefix + field.name
+            for name, nested in related.items():
+                target = model._meta.get_field(name).related_model
+                yield from fields(target, nested, prefix + name + "__")
+
+        related = rows.query.select_related
+        if related is True:
+            raise CMSFailure("DIAGNOSTIC_LIMIT", 409)
+        expressions = {f"size_{i}": Sum(Length(Cast(name, TextField())))
+                       for i, name in enumerate(fields(rows.model, related or {}))}
+        if expressions:
+            self.text -= sum(value or 0 for value in rows.aggregate(**expressions).values())
+        if self.text < 0:
+            raise CMSFailure("DIAGNOSTIC_LIMIT", 409)
+        return rows
+
+
+def execute_source_impact(actor, target, version):
+    from .cms_sources import source_impact, require_impact_scope
+    from .cms_source_models import SourceState
+
+    # Same lock order as source detail and source-plan mutation.
+    m.lock_brain_curation(connection.alias)
+    budget = SourceScanBudget()
+    source = budget(m.SourceReference.objects.filter(pk=target)).first()
+    if source is None:
+        raise CMSFailure("NOT_FOUND", 404)
+    state = SourceState.objects.filter(source_pk=target).first()
+    if state is not None and state.deleted:
+        raise CMSFailure("NOT_FOUND", 404)
+    current = state.version if state else 0
+    if current != version:
+        raise CMSFailure("SOURCE_VERSION_CHANGED", 409)
+    impact = source_impact(source, scan=budget)
+    require_impact_scope(actor, impact)
+    return {"source_version": current, "counts": impact["counts"]}
 
 
 def corpus_rows(operation):
@@ -217,9 +278,14 @@ def run_diagnostic(actor, session_id, data, request_id):
         authorize_diagnostic(actor, data)
         consume_step_up(session_id, actor, "operations_diagnostic", 1, data)
         started = timezone.now()
+        extra = {}
         try:
             with bounded_reads():
-                status = execute_diagnostic(actor, data["operation"], data["target_id"])
+                if data["operation"] == "source_impact":
+                    extra = execute_source_impact(actor, data["target_id"], data["source_version"])
+                    status = "PASS"
+                else:
+                    status = execute_diagnostic(actor, data["operation"], data["target_id"])
         except DatabaseError:
             raise CMSFailure("DIAGNOSTIC_UNAVAILABLE", 503) from None
         event = AdminAuditEvent.objects.create(
@@ -234,4 +300,4 @@ def run_diagnostic(actor, session_id, data, request_id):
         return {"operation": data["operation"], "scope": CATALOG[data["operation"]][0],
                 "status": status, "started_at": started.isoformat(),
                 "as_of": timezone.now().isoformat(), "audit_id": event.pk,
-                "scientific_or_release_authorization": False}
+                "scientific_or_release_authorization": False, **extra}

@@ -663,6 +663,14 @@ if phase == "p14":
     users["privacy_operator"] = {"username": operator.username, "password": password,
         "tokens": [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(8)]}
     review_fixture["p14"] = {"subject_id": subject.pk, "subject_username": subject.username, "operator_id": operator.pk}
+    if database.parent.name.startswith("atlas-p14-browser-diagnostics-"):
+        from atlas.models import SourceReference, DisorderSource
+        from atlas.cms_source_models import SourceState
+        diagnostic_source = SourceReference.objects.create(title="Synthetic diagnostics source",
+            citation="W18_PRIVATE_SYNTHETIC_SOURCE", url="https://w18-qa.invalid/source")
+        DisorderSource.objects.create(disorder=private_disorder, source=diagnostic_source)
+        SourceState.objects.create(source_pk=diagnostic_source.pk, version=2)
+        review_fixture["diagnostic_source"] = {"id": diagnostic_source.pk, "version": 2}
     exporter = User.objects.create_user("qa_p14_privacy_exporter", password=password, is_staff=True)
     exporter.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy",
         codename__in=("cms_enter", "cms_user_view", "cms_privacy_export", "cms_artifact_download")))

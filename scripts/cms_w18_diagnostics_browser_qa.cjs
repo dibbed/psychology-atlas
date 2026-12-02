@@ -36,6 +36,12 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  check(data.status==="PASS"&&data.scope==="user"&&data.scientific_or_release_authorization===false,"Real scoped read-only diagnostic");
  check(typeof data.audit_id==="number","Persisted audit receipt");
  await panel.getByRole("status").filter({hasText:"Audit:"}).waitFor();
+ await panel.getByLabel("نوع تشخیص").selectOption("source_impact");
+ await panel.getByLabel("شناسهٔ دقیق منبع").fill(String(fixture.diagnostic_source.id));
+ await panel.getByLabel("نسخهٔ فعلی منبع").fill(String(fixture.diagnostic_source.version));
+ check(await panel.getByLabel("نسخهٔ فعلی منبع").isVisible(),"Version-bound source form available");
+ const links=page.getByRole("region",{name:"مسیرهای عملیاتی کنترل‌شده"});
+ check(await links.getByRole("link").count()===5,"Canonical operational navigation available");
  await page.setViewportSize({width:320,height:790});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"320px RTL diagnostic fits");await shot(page,"01-diagnostic");
  check(report.errors.length===0,"No unhandled browser errors");report.status="PASS";
  }catch(e){report.status="FAIL";report.error=String(e);console.error(String(e));process.exitCode=1}
