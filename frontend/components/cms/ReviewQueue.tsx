@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { CmsState, useCms } from "./CmsShell";
 import ListPreferences from "./ListPreferences";
+import ReviewDeadlineNotice from "./ReviewDeadlineNotice";
 import { cms, CmsError, ReviewQueuePage, ReviewSummary, reviewPolicyLabels, reviewReasonLabels, reviewStatusLabels, revisionLabels } from "@/lib/cms";
 import { faNumber } from "@/lib/fa";
 import { normalizePersianSearch } from "@/lib/text";
@@ -67,7 +68,7 @@ export default function ReviewQueue() {
         <tbody>{data.results.map((row: ReviewSummary) => <tr key={`${row.record.kind}:${row.record.id}`}>
           <th scope="row"><a className="cms-record-link" data-testid="review-detail-link" href={`/admin-console/reviews/${row.record.kind}/${row.record.id}?list=${encodeURIComponent(query?.toString() || "")}`}><strong>{domainTitle(row.record.payload)}</strong><span>{schemas.find(schema => schema.kind === row.record.kind)?.label || row.record.kind}</span>{row.record.intent === 'archive' && <span className="cms-badge">درخواست بایگانی آینده؛ اصل بدون تغییر</span>}<span className="cms-link">جزئیات بررسی ←</span></a></th>
           <td>{faNumber(row.record.version)}</td>
-          <td><span className="cms-badge">{row.record.revision_status ? revisionLabels[row.record.revision_status] || row.record.revision_status : "بدون نسخهٔ جاری"}</span></td>
+          <td><span className="cms-badge">{row.record.revision_status ? revisionLabels[row.record.revision_status] || row.record.revision_status : "بدون نسخهٔ جاری"}</span><ReviewDeadlineNotice deadline={row.editorial_deadline}/></td>
           <td>{reviewStatusLabels[row.scientific_status]}</td>
           {columns.tasks!==false&&<td>{row.tasks.length ? <ul>{row.tasks.map(task => <li key={task.id}><strong>{taskTypeLabels[task.review_type]}</strong><p>{taskStatusLabels[task.status]} · نسخهٔ وظیفه {faNumber(task.version)}</p><p>بازبین: {task.assignee ? <bdi dir="ltr">{task.assignee}</bdi> : "تخصیص‌نیافته"}</p></li>)}</ul> : <span className="muted">وظیفهٔ بررسی ثبت نشده است.</span>}</td>}
           <td><p>{row.approval.eligible ? "بازبینی علمی معتبر و به‌روز" : "فاقد بازبینی علمی معتبر و به‌روز"}</p>{row.approval.blockers.length > 0 && <ul aria-label="موانع اعتبار بازبینی پیشنهاد">{row.approval.blockers.map(blocker => <li key={blocker}>{reviewReasonLabels[blocker] || <bdi dir="ltr">{blocker}</bdi>}</li>)}</ul>}</td>

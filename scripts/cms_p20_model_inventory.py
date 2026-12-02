@@ -19,6 +19,7 @@ import django
 django.setup()
 
 from django.apps import apps
+from django.db import connection
 from django.urls import resolve
 from atlas.cms_capabilities import KNOWN_PERMISSIONS, READY_CAPABILITIES
 from atlas.cms_content import REGISTRY as CONTENT_REGISTRY, capability
@@ -69,6 +70,8 @@ SERVICE_MODEL_GROUPS = (
      "ResearchDataset ResearchPromotionBinding ResearchRecord ResearchRecordDecision"),
     ("Review workflow / history", "cms_review.py",
      "ReviewDecision ReviewPolicy ReviewPolicyRevision ReviewTask"),
+    ("Advisory editorial deadline / history", "cms_review_deadlines.py",
+     "ReviewDeadlinePolicy ReviewDeadlineRevision"),
     ("Source workflow / history", "cms_sources.py",
      "SourceHistory SourcePlan SourcePlanReceipt SourceReference SourceState SourceSuccessor"),
     ("Study runtime / scoped correction", "cms_study_actions.py / study_planning.py / study_sessions.py",
@@ -76,6 +79,39 @@ SERVICE_MODEL_GROUPS = (
     ("Study correction receipt / append-only", "cms_study_actions.py",
      "StudyOperationReceipt"),
 )
+
+
+# Explicit framework-owned and implicit join tables. Adding an installed model
+# requires a deliberate ownership assignment rather than treating it as CMS CRUD.
+INFRASTRUCTURE_GROUPS = (
+    ("Django admin audit history", "admin.py / Django LogEntry",
+     "admin.logentry"),
+    ("Authorization metadata and memberships", "cms_policy.py / Django auth",
+     "auth.permission auth.group auth.group_permissions auth.user_groups auth.user_user_permissions"),
+    ("Account identity / scoped security", "cms_policy.py / cms_sessions.py / cms_account_recovery.py",
+     "auth.user"),
+    ("Django model metadata", "Django migrations / contenttypes",
+     "contenttypes.contenttype"),
+    ("Server-owned session state", "cms_sessions.py / cms_views.py / Django sessions",
+     "sessions.session"),
+    ("JWT revocation state", "cms_sessions.py / SimpleJWT",
+     "token_blacklist.outstandingtoken token_blacklist.blacklistedtoken"),
+    ("MFA state / no raw secret editor", "cms_sessions.py / cms_views.py / django-otp",
+     "otp_static.staticdevice otp_static.statictoken otp_totp.totpdevice"),
+)
+
+
+def infrastructure_responsibilities(models):
+    result = {}
+    for responsibility, boundary, labels in INFRASTRUCTURE_GROUPS:
+        for label in labels.split():
+            if label in result:
+                raise RuntimeError(f"Duplicate infrastructure responsibility: {label}")
+            result[label] = (responsibility, boundary)
+    required = {model._meta.label_lower for model in models}
+    if set(result) != required:
+        raise RuntimeError(f"Infrastructure responsibility drift: missing={sorted(required - set(result))}; stale={sorted(set(result) - required)}")
+    return result
 
 
 def model_responsibilities(models, content_types):
@@ -105,6 +141,13 @@ def inspect():
         key=lambda model: model._meta.label_lower,
     )
     model_set = set(models)
+    infrastructure = sorted(
+        (model for model in apps.get_models(include_auto_created=True) if model not in model_set),
+        key=lambda model: model._meta.label_lower,
+    )
+    infrastructure_owners = infrastructure_responsibilities(infrastructure)
+    managed_tables = {model._meta.db_table for model in (*models, *infrastructure)
+                      if model._meta.can_migrate(connection)}
     content_types = defaultdict(list)
     governance_types = defaultdict(list)
     for kind, entry in CONTENT_REGISTRY.items():
@@ -166,7 +209,9 @@ def inspect():
         f"| Models in both mappings | {len(shared)} |",
         f"| Models in neither mapping | {len(neither)} |",
         f"| READY capability names (declarative only) | {len(READY_CAPABILITIES)} |",
-        f"| Assigned model responsibilities | {len(responsibilities)} |",
+        f"| Assigned Atlas model responsibilities | {len(responsibilities)} |",
+        f"| Assigned infrastructure / implicit join models | {len(infrastructure_owners)} |",
+        f"| Managed runtime tables (metadata) | {len(managed_tables)} |",
         "| Unassigned model responsibilities | 0 |",
         "",
         "## Current per-model mapping (not action/UI acceptance)",
@@ -182,6 +227,21 @@ def inspect():
         governance = ", ".join(sorted(governance_types[model])) or "none"
         responsibility, boundary = responsibilities[model]
         lines.append(f"| {model.__name__} | {content} | {governance} | {responsibility} | {boundary} | **Unverified** |")
+    lines.extend([
+        "",
+        "## Framework infrastructure and implicit relationship tables",
+        "",
+        "Explicit security and lifecycle boundaries, not independent CMS editors.",
+        "The Django model registry includes automatically generated membership tables;",
+        "no generic edit, secret disclosure, or direct database authorization is implied.",
+        "",
+        "| Model label | Table | Responsibility | Designated boundary | Action/UI acceptance |",
+        "| --- | --- | --- | --- | --- |",
+    ])
+    for model in infrastructure:
+        label = model._meta.label_lower
+        responsibility, boundary = infrastructure_owners[label]
+        lines.append(f"| {label} | {model._meta.db_table} | {responsibility} | {boundary} | **Unverified** |")
     lines.extend([
         "",
         "## Authenticated Content collection route matrix (synthetic checks only)",
@@ -243,6 +303,8 @@ def inspect():
         "neither": len(neither),
         "ready_caps": len(READY_CAPABILITIES),
         "assigned_responsibilities": len(responsibilities),
+        "assigned_infrastructure_responsibilities": len(infrastructure_owners),
+        "managed_runtime_tables": len(managed_tables),
         "unassigned_responsibilities": 0,
         "resolved_content_routes": len(routes),
         "view_cap_ready": sum(1 for item in routes if item[3]),

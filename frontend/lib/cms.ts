@@ -25,7 +25,9 @@ export type ReviewRecord = Omit<CmsRecord, "kind" | "payload" | "current_revisio
   kind: ReviewKind; payload: DomainPayload; domain?: string; intent?: 'edit' | 'archive'; current_revision: number | null;
   revision_status: string | null; payload_digest: string; dependency_digest: string;
 };
+export type EditorialDeadline = { policy_version: number; status: "not_applicable" | "disabled" | "unknown" | "overdue" | "due_soon" | "on_track"; submitted_at: string | null; due_at: string | null };
 export type ReviewSummary = {
+  editorial_deadline: EditorialDeadline;
   record: ReviewRecord; policy: ReviewPolicy; scientific_status: "unreviewed" | "source_checked" | "reviewed";
   approval: { eligible: boolean; blockers: string[] }; canonical_public_eligible: boolean; public_gate: string;
   evidence: ReviewEvidence[]; tasks: ReviewTask[];

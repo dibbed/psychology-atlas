@@ -82,7 +82,7 @@ def atlas_runtime_table_evidence():
     )
     from .cms_incident_models import IncidentControlReceipt
     from .cms_publication_selection_models import PublicationCandidateSelection
-    from .cms_review_models import ReviewPolicyRevision, ReviewTask
+    from .cms_review_models import ReviewDeadlineRevision, ReviewPolicyRevision, ReviewTask
     from .cms_study_operation_models import StudyOperationReceipt
     from .cms_learning_lifecycle_models import LearningArchiveReceipt, LearningPublicationBinding
 
@@ -108,6 +108,7 @@ def atlas_runtime_table_evidence():
         AccountRecoveryChallenge: (("request_key",),),
         AdminListPreference: (("user_id", "list_key"),),
         ReviewPolicyRevision: (("version",),),
+        ReviewDeadlineRevision: (("version",),),
         ReviewTask: (("subject_id", "review_type"),),
         StudyOperationReceipt: (("request_key",),),
         LearningArchiveReceipt: (("idempotency_key",), ("kind", "resource_id")),

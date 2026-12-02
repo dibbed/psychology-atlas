@@ -6,6 +6,7 @@ import { faNumber } from "@/lib/fa";
 import { CmsState, useCms } from "./CmsShell";
 import ReviewEvidenceForm from "./ReviewEvidenceForm";
 import ReviewHistory from "./ReviewHistory";
+import ReviewDeadlineNotice from "./ReviewDeadlineNotice";
 import ReviewTaskPanel from "./ReviewTaskPanel";
 import { DomainValueView, fieldLabel, useDomainSchemas } from './DomainFields';
 import { domainHeaders, domainTitle } from '@/lib/cmsDomains';
@@ -98,6 +99,7 @@ export default function ReviewDetail({ kind, id }: { kind: string; id: string })
       <div className="cms-actions"><span className="cms-badge">نسخهٔ {faNumber(record.version)}</span><span className="cms-badge">{revisionLabels[status] || status}</span><span className="cms-badge">{reviewStatusLabels[detail.scientific_status]}</span></div>
     </div>
     <p className="cms-notice">تأیید بررسی فقط اعتبار علمی همین پیشنهاد و شواهد آن را مشخص می‌کند؛ انتشار یا اعمال روی محتوای اصلی نیست.</p>
+    <section className="card stack"><h2>مهلت اداری بررسی</h2><ReviewDeadlineNotice deadline={detail.editorial_deadline}/><p className="muted">این هشدار صرفاً برای پیگیری صف است و مجوز انتشار یا تغییر اعتبار علمی نیست.</p></section>
     <section className="card stack"><h2>اعتبار بررسی پیشنهاد</h2>
       <p>واجد تأیید معتبر پیشنهاد: {detail.approval.eligible ? "بله؛ بررسی علمی تازه و معتبر است" : "خیر"}</p>
       {detail.approval.blockers.length > 0 && <ul className="cms-review-blockers">{detail.approval.blockers.map(blocker => <li key={blocker}><bdi>{reviewReasonLabels[blocker] || blocker}</bdi></li>)}</ul>}

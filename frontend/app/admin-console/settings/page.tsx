@@ -47,6 +47,11 @@ export default function SettingsCatalog(){
       <a className="button secondary" href="/admin-console/reviews/policy">دیدن تاریخچه و ویرایش کنترل‌شده با MFA</a>
       <p className="muted">ویرایش از مسیر موجود با کنترل نسخه، دلیل معتبر و MFA انجام می‌شود. بازگشت به مقدار قبلی نیز در صورت مجازبودن تنها با ثبت نسخهٔ تازه ممکن است؛ سابقه پاک نمی‌شود. این صفحه امکان اجرای خودکار بازگشت، تأیید علمی یا تغییر حقوق انتشار ندارد.</p>
     </section>}
+    <section className="card stack" aria-label="تنظیم مهلت اداری بازبینی">
+      <h2>مهلت و هشدار اداری بازبینی</h2>
+      <p>مصرف‌کنندهٔ واقعی: صف و جزئیات پیشنهادهای ارسال‌شده با وظیفهٔ باز. این مهلت صرفاً هشدار اداری است و اعتبار علمی یا حق انتشار را تغییر نمی‌دهد.</p>
+      <a className="button secondary" href="/admin-console/settings/review-deadline">دیدن وضعیت و تنظیم مهلت با MFA</a>
+    </section>
     <section className="card stack">
       <h2>تنظیمات دیگر</h2>
       <p className="muted">برای سایر حوزه‌ها هنوز تنظیم نسخه‌دار با مصرف‌کننده و اثر Preview و Rollback کامل تأیید نشده است؛ بنابراین تنظیم ساختگی در کاتالوگ نمایش داده نمی‌شود. این وضعیت به معنی آمادگی کامل P19 نیست.</p>

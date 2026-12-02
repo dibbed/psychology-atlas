@@ -251,7 +251,7 @@ class StepUpView(AdminAPIView):
                 valid_target = True
             except (ValueError, TypeError, AttributeError):
                 valid_target = False
-        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "account_recovery", "recovery_notice", "study_correct", "operations_control", "operations_diagnostic", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
+        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "review_deadline_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "account_recovery", "recovery_notice", "study_correct", "operations_control", "operations_diagnostic", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
             raise CMSFailure("INVALID_INPUT", 400)
         required = "cms_roles_edit" if action in {"user", "group", "delete_group", "create_group"} else "cms_user_revoke_sessions"
         if action == "operations_control":
@@ -266,7 +266,7 @@ class StepUpView(AdminAPIView):
                 raise CMSFailure("NOT_FOUND", 404)
             authorize_diagnostic(request.user, bound)
             required = "cms_owner"
-        if action == "review_policy":
+        if action in {"review_policy", "review_deadline_policy"}:
             if target_id != 1:
                 raise CMSFailure("NOT_FOUND", 404)
             require(request.user, "cms_owner")
@@ -311,6 +311,9 @@ class StepUpView(AdminAPIView):
         device = verify_mfa(request.user, data.get("token"), data.get("method", "totp"))
         with policy_lock():
             row = current_session(request.cms_session.pk, request.user)
+            if action == "review_deadline_policy":
+                from .cms_review_deadlines import authorize_step_up as authorize_deadline
+                authorize_deadline(request.user, bound)
             if action == "operations_control":
                 authorize_control(request.user, bound)
             if action == "operations_diagnostic":

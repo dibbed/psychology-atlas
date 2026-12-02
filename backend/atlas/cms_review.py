@@ -166,7 +166,9 @@ def approval_eligibility(state, obj, lock=False):
     return {"eligible": not blockers, "blockers": sorted(set(blockers))}
 
 
-def review_data(state, obj):
+def review_data(state, obj, deadline_policy=None, now=None):
+    from django.utils import timezone
+    from .cms_review_deadlines import current_deadline_policy, deadline_for
     from .cms_content import revision_data
     tasks = latest_tasks(state)
     policy = current_policy()
@@ -183,7 +185,9 @@ def review_data(state, obj):
     if obj is not None and hasattr(obj, "is_active"):
         public = bool(obj.is_active and (state.kind != "category" or obj.disorders.filter(is_active=True).exists()))
         gate = "is_active + active_disorder" if state.kind == "category" else "is_active"
+    deadline = deadline_for(state, tasks, deadline_policy if deadline_policy is not None else current_deadline_policy(), now if now is not None else timezone.now())
     return {"record": revision_data(state, obj), "policy": policy_data(policy), "scientific_status": status,
+        "editorial_deadline": deadline,
         "approval": approval_eligibility(state, obj), "canonical_public_eligible": public,
         "public_gate": gate, "evidence": tasks[0].evidence if tasks else [],
         "tasks": [{"id": t.pk, "review_type": t.review_type, "status": t.status, "version": t.version,
