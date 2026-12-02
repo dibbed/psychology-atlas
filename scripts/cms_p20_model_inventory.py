@@ -131,7 +131,7 @@ def inspect():
         "",
         "## Governance resource-selector matrix (synthetic checks only)",
         "",
-        "The 94 allowlisted governance types use a shared server route and a",
+        f"The {len(GOVERNANCE_REGISTRY)} allowlisted governance types use a shared server route and a",
         "domain-scoped resource_type selector. The P20 synthetic regression",
         "tests owner GET, 404 refusal without domain view permission,",
         "one-domain visibility and live permission revocation for every type.",

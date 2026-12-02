@@ -19,7 +19,7 @@ ACTIONS |= frozenset({"artifact.upload", "artifact.validate", "artifact.revoke",
     "artifact.cleanup",
     "research.intake", "research.raw", "research.decision", "research.promotion_bound", "job.enqueued", "job.claimed", "job.reconciled",
     "job.succeeded", "job.failed", "job.cancelled", "job.cancel_requested", "job.retried"})
-ACTIONS |= frozenset({"learning.evidence_revised", "audit.exported", "operations.control", "operations.diagnostic", "job.paused"})
+ACTIONS |= frozenset({"learning.evidence_revised", "audit.exported", "operations.control", "operations.diagnostic", "job.paused", "preferences.saved"})
 CONTENT_REASONS = frozenset({"DRAFT_CREATION", "CONTENT_UPDATE", "EDITORIAL_CORRECTION"})
 REVIEW_REASONS = frozenset({"EVIDENCE_INSUFFICIENT", "LOCATOR_INVALID", "CLAIM_UNSUPPORTED", "CORRECTION_REQUIRED"})
 POLICY_REASONS = frozenset({"TEAM_POLICY", "SENSITIVE_DOMAIN", "OWNER_OPERATION"})

@@ -52,6 +52,23 @@ class AccountRecoveryChallenge(models.Model):
         ]
 
 
+class AdminListPreference(models.Model):
+    """One typed saved view per supported list, owned only by the admin user."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    list_key = models.CharField(max_length=16)
+    version = models.PositiveBigIntegerField(default=1)
+    filters = models.JSONField(default=dict)
+    columns = models.JSONField(default=dict)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=("user", "list_key"), name="uq_cms_list_preference"),
+            models.CheckConstraint(condition=models.Q(list_key__in=("reviews", "sources")),
+                                   name="ck_cms_list_preference_key"),
+        ]
+
+
 class AdminSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
