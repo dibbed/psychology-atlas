@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import {cms,CmsError} from "@/lib/cms";
 import {CmsState,useCms} from "@/components/cms/CmsShell";
 import IncidentControls from "@/components/cms/IncidentControls";
+import DiagnosticControls from "@/components/cms/DiagnosticControls";
 
 type Readiness={
   scope:"owner_only_operational_release_gate_observations";
@@ -116,6 +117,7 @@ export default function OperationsHealth(){
     {gateError&&<p role="alert">{gateError}</p>}
     {busy&&!data&&<CmsState loading/>}
     <IncidentControls/>
+    <DiagnosticControls/>
     {data&&<div className="stack">
       <p className="muted">زمان ثبت سرور: <time dateTime={data.as_of}>{data.as_of}</time></p>
       <section className="card stack"><h2>دیتابیس و Migration</h2>
