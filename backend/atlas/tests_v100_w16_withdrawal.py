@@ -9,6 +9,19 @@ from .tests_v100_p01 import BASE
 from .tests_v100_p07_publication import PublicationFixture
 
 
+EDITORIAL_CASES = (
+    ("therapy", "technique", {"slug": "w16-therapy", "name_en": "W16 therapy",
+     "limitations": "Synthetic limitation"}, "techniques", ("metadata", "text")),
+    ("history", "timeline-event", {"slug": "w16-history", "title_en": "W16 history",
+     "date_precision": "year", "year_start": 1950, "event_type": "publication"},
+     "timeline", ("metadata",)),
+    ("brain", "brain-anatomical-entity", {"slug": "w16-brain", "name_en": "W16 brain",
+     "kind": "region", "laterality": "bilateral"}, "brain-anatomy", ("metadata",)),
+    ("assessment", "assessment-instrument", {"slug": "w16-assessment", "name_en": "W16 assessment"},
+     "assessments", ("metadata",)),
+)
+
+
 @override_settings(CMS_PUBLICATION_TARGET="isolated-test",
                    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class PublicationWithdrawalTests(PublicationFixture, TestCase):
@@ -62,18 +75,7 @@ class PublicationWithdrawalTests(PublicationFixture, TestCase):
         from .cms_domains import DOMAIN_SPECS
         from .cms_public_cache import graph_generation
 
-        cases = (
-            ("therapy", "technique", {"slug": "w16-therapy", "name_en": "W16 therapy",
-             "limitations": "Synthetic limitation"}, "techniques", ("metadata", "text")),
-            ("history", "timeline-event", {"slug": "w16-history", "title_en": "W16 history",
-             "date_precision": "year", "year_start": 1950, "event_type": "publication"},
-             "timeline", ("metadata",)),
-            ("brain", "brain-anatomical-entity", {"slug": "w16-brain", "name_en": "W16 brain",
-             "kind": "region", "laterality": "bilateral"}, "brain-anatomy", ("metadata",)),
-            ("assessment", "assessment-instrument", {"slug": "w16-assessment", "name_en": "W16 assessment"},
-             "assessments", ("metadata",)),
-        )
-        for domain, kind, payload, route, materials in cases:
+        for domain, kind, payload, route, materials in EDITORIAL_CASES:
             with self.subTest(domain=domain):
                 slug = payload["slug"]
                 state = self.draft(kind, payload)

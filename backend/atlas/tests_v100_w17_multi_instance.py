@@ -7,10 +7,16 @@ import sys
 import threading
 from pathlib import Path
 
+from django.conf import settings
 from django.db import connection, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
+from unittest.mock import patch
 
-from .cms_public_cache import graph_generation
+from .cms_policy import CMSFailure
+from .tests_v100_p07_publication import PublicationFixture
+from .tests_v100_w16_withdrawal import EDITORIAL_CASES
+
+from .cms_public_cache import advance_graph_generation, graph_generation
 from .models import Concept, DSMCorpus, DSMRecord
 
 WORKER = """
@@ -22,14 +28,27 @@ django.setup()
 from django.core.cache import cache
 from rest_framework.test import APIClient
 from atlas.cms_public_cache import graph_generation
+from django.conf import settings
 from django.db import connection
 client = APIClient()
-print(json.dumps({"ready": True, "db": str(connection.settings_dict["NAME"])}), flush=True)
+print(json.dumps({"ready": True, "db": str(connection.settings_dict["NAME"]),
+                  "target": settings.CMS_PUBLICATION_TARGET}), flush=True)
 for command in sys.stdin:
     if command.strip() == "stop":
         break
     before = cache.get("atlas_graph")
     graph = client.get("/api/concept-map/")
+    if command.startswith("{"):
+        req = json.loads(command)
+        slug = req["slug"]
+        search = client.get("/api/search/", {"q": slug})
+        detail = client.get("/api/" + req["route"] + "/" + slug + "/")
+        assert graph.status_code == search.status_code == 200
+        print(json.dumps({"revision": graph_generation(), "warm": isinstance(before, dict),
+                          "graph": slug in str(graph.json()["nodes"]),
+                          "search": slug in {r["slug"] for r in search.json()[req["key"]]},
+                          "detail": detail.status_code}), flush=True)
+        continue
     dsm = client.get("/api/dsm/graph/")
     search = client.get("/api/search/", {"q": "W17 synthetic"})
     detail = client.get("/api/concepts/w17-cache-fixture/")
@@ -42,17 +61,12 @@ for command in sys.stdin:
 """
 
 
-class PublicGraphMultiInstanceTests(TransactionTestCase):
-    def setUp(self):
-        self.concept = Concept.objects.create(slug="w17-cache-fixture", name_en="W17 synthetic concept",
-                                              simple_definition="Synthetic educational fixture")
-        corpus = DSMCorpus.objects.create(key="w17-synthetic", title="Synthetic only",
-                                          source_filename="fixture.json", source_sha256="0" * 64)
-        self.record = DSMRecord.objects.create(corpus=corpus, master_id="W17-CACHE",
-                                               name_en="W17 synthetic DSM", summary="Synthetic fixture")
+class PublicWorkerFixture:
+    def start_worker(self):
         conf = connection.settings_dict
         env = dict(os.environ, ALLOWED_HOSTS="testserver,localhost", DEBUG="1",
-                   DJANGO_SETTINGS_MODULE="config.settings", PYTHONDONTWRITEBYTECODE="1")
+                   DJANGO_SETTINGS_MODULE="config.settings", PYTHONDONTWRITEBYTECODE="1",
+                   CMS_PUBLICATION_TARGET=settings.CMS_PUBLICATION_TARGET)
         if connection.vendor == "sqlite":
             db_name = str(conf["NAME"])
             self.assertTrue(Path(db_name).is_file(), "Independent worker requires a disposable file test database.")
@@ -70,14 +84,15 @@ class PublicGraphMultiInstanceTests(TransactionTestCase):
         self.lines = queue.Queue()
         threading.Thread(target=lambda: [self.lines.put(line) for line in self.worker.stdout], daemon=True).start()
         ready = self.receive()
-        self.assertEqual(ready, {"ready": True, "db": str(conf["NAME"])})
+        self.assertEqual(ready, {"ready": True, "db": str(conf["NAME"]),
+                                 "target": settings.CMS_PUBLICATION_TARGET})
 
     def receive(self):
         line = self.lines.get(timeout=60)
         return json.loads(line)
 
-    def read_worker(self):
-        self.worker.stdin.write("read\n")
+    def read_worker(self, request=None):
+        self.worker.stdin.write((json.dumps(request) if request else "read") + "\n")
         self.worker.stdin.flush()
         return self.receive()
 
@@ -92,6 +107,17 @@ class PublicGraphMultiInstanceTests(TransactionTestCase):
                 self.worker.wait(timeout=10)
         self.worker.stdin.close()
         self.worker.stdout.close()
+
+
+class PublicGraphMultiInstanceTests(PublicWorkerFixture, TransactionTestCase):
+    def setUp(self):
+        self.concept = Concept.objects.create(slug="w17-cache-fixture", name_en="W17 synthetic concept",
+                                              simple_definition="Synthetic educational fixture")
+        corpus = DSMCorpus.objects.create(key="w17-synthetic", title="Synthetic only",
+                                          source_filename="fixture.json", source_sha256="0" * 64)
+        self.record = DSMRecord.objects.create(corpus=corpus, master_id="W17-CACHE",
+                                               name_en="W17 synthetic DSM", summary="Synthetic fixture")
+        self.start_worker()
 
     def assert_visibility(self, value, visible):
         self.assertEqual("concept:w17-cache-fixture" in value["graph"], visible)
@@ -137,3 +163,46 @@ class PublicGraphMultiInstanceTests(TransactionTestCase):
         restored = self.read_worker()
         self.assertNotEqual(restored["revision"], hidden["revision"])
         self.assert_visibility(restored, True)
+
+
+@override_settings(CMS_PUBLICATION_TARGET="isolated-test",
+                   PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class EditorialPublicationMultiInstanceTests(PublicationFixture, PublicWorkerFixture, TransactionTestCase):
+    def assert_domain_visibility(self, request, visible):
+        result = self.read_worker(request)
+        self.assertTrue(result["warm"], "Reader must retain its prior process-local cache.")
+        self.assertEqual(result["detail"], 200 if visible else 404)
+        self.assertEqual(result["search"], visible)
+        self.assertEqual(result["graph"], visible)
+        self.assertEqual(result["revision"], graph_generation())
+        return result
+
+    def test_committed_publication_and_withdrawal_across_editorial_domains(self):
+        advance_graph_generation()
+        self.start_worker()
+        keys = {"therapy": "techniques", "history": "timeline_events",
+                "brain": "brain_entities", "assessment": "assessments"}
+        for domain, kind, payload, route, materials in EDITORIAL_CASES:
+            with self.subTest(domain=domain):
+                request = {"slug": payload["slug"], "route": route, "key": keys[domain]}
+                self.read_worker(request)
+                state = self.draft(kind, payload.copy())
+                self.review(state)
+                for material in materials:
+                    self.rights(state, domain, material)
+                plan = self.freeze(domain, state)
+                self.ok(self.act(plan, "approve", proof=True), 201)
+                hidden = self.assert_domain_visibility(request, False)
+                receipt = self.ok(self.act(plan, "apply", proof=True), 201)
+                published = self.assert_domain_visibility(request, True)
+                self.assertNotEqual(published["revision"], hidden["revision"])
+                data = self.request_data(plan, receipt_id=receipt["id"], reason="PUBLICATION_SAFETY")
+                self.step_up(self.editor, self.owner, "publication_emergency_withdraw", plan["id"], data)
+                with patch("atlas.cms_editorial_publication._audit", side_effect=CMSFailure("TEST_ATOMIC_ROLLBACK", 503)):
+                    self.code(self.act(plan, "emergency_withdraw", data), "TEST_ATOMIC_ROLLBACK", 503)
+                rolled_back = self.assert_domain_visibility(request, True)
+                self.assertEqual(rolled_back["revision"], published["revision"])
+                self.ok(self.act(plan, "emergency_withdraw", data, proof=True), 201)
+                withdrawn = self.assert_domain_visibility(request, False)
+                self.assertNotEqual(withdrawn["revision"], published["revision"])
+                self.assert_domain_visibility(request, False)
