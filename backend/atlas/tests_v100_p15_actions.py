@@ -319,6 +319,59 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
             started_at=quiz.completed_at-timedelta(seconds=1), snapshot_title="Synthetic")
         self.assertIsNone(_canonical_completion_evidence(block, self.normal))
 
+    def test_attempt_repair_is_cursor_only_with_valid_pinned_lineage(self):
+        from .models import ClinicalCase, CaseRevision, CaseStep, CaseTransition, CaseAttempt, QuizAttempt
+        from .services import start_or_resume_case_attempt, advance_case_attempt
+        from .study_evidence import eligible_evidence
+        case = ClinicalCase.objects.create(slug="support-repair-case", title="Synthetic", structure_mode="branching")
+        revision = CaseRevision.objects.create(case=case, version=1, status="published", title="Synthetic")
+        first = CaseStep.objects.create(case=case, revision=revision, stable_key="first", node_kind="information",
+            title="Synthetic", narrative="Synthetic", sort_order=0)
+        end = CaseStep.objects.create(case=case, revision=revision, stable_key="end", node_kind="terminal",
+            title="Synthetic", narrative="Synthetic", sort_order=1)
+        CaseTransition.objects.create(revision=revision, source_step=first, target_step=end, outcome="continue")
+        revision.entry_step = first
+        revision.save(update_fields=["entry_step"])
+        case.current_revision = revision
+        case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=self.normal, clinical_case=case)
+        self.assertEqual(self.inspect("case_attempt", attempt.pk)["actions"], [])
+        attempt, event, _ = advance_case_attempt(user=self.normal, attempt=attempt, step_id=first.pk, choice_id=None, state_version=0)
+        self.assertEqual(attempt.current_step_id, end.pk)
+        CaseAttempt.objects.filter(pk=attempt.pk).update(current_step=None)
+        events = list(attempt.events.values())
+        answers = list(attempt.answers.values())
+        body = self.intent("case_attempt", attempt.pk, "repair_cursor")
+        self.authorize(body)
+        with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
+            self.assertEqual(self.apply(body).status_code, 503)
+        attempt.refresh_from_db()
+        self.assertIsNone(attempt.current_step_id)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(response.json(), self.apply(body).json())
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.current_step_id, end.pk)
+        self.assertEqual(attempt.state_version, 1)
+        self.assertEqual(attempt.revision_id, revision.pk)
+        self.assertIsNone(attempt.completed_at)
+        self.assertEqual(response.json()["before_state"]["current_step_id"], None)
+        self.assertEqual(response.json()["after_state"]["current_step_id"], end.pk)
+        self.assertEqual(list(attempt.events.values()), events)
+        self.assertEqual(list(attempt.answers.values()), answers)
+        self.assertEqual(start_or_resume_case_attempt(user=self.normal, clinical_case=case)[0].pk, attempt.pk)
+        self.assertEqual(self.inspect("case_attempt", attempt.pk)["actions"], [])
+        CaseAttempt.objects.filter(pk=attempt.pk).update(current_step=None, state_version=2)
+        self.assertEqual(self.inspect("case_attempt", attempt.pk)["actions"], [])
+        # An interrupted quiz has no resume workflow; retire its evidence without rewriting it.
+        quiz = QuizAttempt.objects.create(user=self.normal, quiz=self.historical_quiz)
+        before = list(QuizAttempt.objects.filter(pk=quiz.pk).values())
+        body = self.intent("quiz_attempt", quiz.pk, "invalidate")
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertFalse(eligible_evidence(QuizAttempt.objects.filter(pk=quiz.pk), "quiz_attempt").exists())
+        self.assertEqual(list(QuizAttempt.objects.filter(pk=quiz.pk).values()), before)
+
     def test_feedback_moderation_and_orphan_cleanup_are_targeted(self):
         from .models import RecommendationFeedback, Bookmark
         from .recommendation_views import _latest_by_key, _record_feedback

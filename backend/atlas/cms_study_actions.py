@@ -23,6 +23,7 @@ from .models import UserProgress, UserConceptProgress, UserFlashcardProgress, St
 from .models import QuizAttempt, CaseAttempt, RecommendationFeedback, Bookmark, ConceptBookmark, TherapyBookmark
 from .models import Disorder, Concept, Therapy
 from .study_evidence import eligible_evidence
+from .services import case_cursor_repair_target, repair_case_attempt_cursor
 from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
 from .study_scheduler import (_generate_study_plan_once, reschedule_study_block, skip_study_block,
@@ -36,7 +37,7 @@ MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "sett
 ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
     "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"},
     "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}, "activity": {"invalidate"},
-    "quiz_attempt": {"invalidate"}, "case_attempt": {"invalidate"}, "feedback": {"invalidate"},
+    "quiz_attempt": {"invalidate"}, "case_attempt": {"invalidate", "repair_cursor"}, "feedback": {"invalidate"},
     "disorder_bookmark": {"remove_orphan"}, "concept_bookmark": {"remove_orphan"}, "therapy_bookmark": {"remove_orphan"}}
 INVALIDATABLE = {"activity", "quiz_attempt", "case_attempt", "feedback"}
 BOOKMARK_TARGETS = {"disorder_bookmark": ("disorder", Disorder), "concept_bookmark": ("concept", Concept), "therapy_bookmark": ("therapy", Therapy)}
@@ -88,6 +89,10 @@ def snapshots(kind, rows, *, invalidating=False):
                 "concept_id", "therapy_id", "theory_id", "psychologist_id", "timeline_event_id",
                 "quiz_id", "clinical_case_id", *(field + "__slug" for field, _ in SCOPE_TARGETS.values())):
             configuration[entry["plan_id"]]["scopes"].append(entry)
+    repairs = {}
+    if kind == "case_attempt":
+        repairs = {attempt.pk: case_cursor_repair_target(attempt) for attempt in rows.filter(
+            pk__in=eligible_ids, status="in_progress").select_related("revision")}
     active_blocks = set()
     if kind == "block":
         ids = [row["id"] for row in states]
@@ -103,6 +108,8 @@ def snapshots(kind, rows, *, invalidating=False):
             state["active_session"] = state["id"] in active_blocks
         if kind in INVALIDATABLE:
             state["eligible"] = state["id"] in eligible_ids
+        if kind == "case_attempt":
+            state["repair_target"] = repairs.get(state["id"])
         raw = json.dumps(state, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
         tag = '"'+hashlib.sha256(raw.encode()).hexdigest()+'"'
         actions = []
@@ -131,8 +138,11 @@ def snapshots(kind, rows, *, invalidating=False):
         elif kind == "flashcard_srs" and (state["state"] != "new" or state["last_reviewed_at"] is not None):
             actions = ["reset_srs"]
         elif kind in INVALIDATABLE and state["eligible"]:
-            if kind not in {"quiz_attempt", "case_attempt"} or state["status"] == "completed":
+            if (kind not in {"quiz_attempt", "case_attempt"} or state["status"] == "completed"
+                    or (kind == "quiz_attempt" and state["status"] == "in_progress" and state["completed_at"] is None)):
                 actions = ["invalidate"]
+            elif kind == "case_attempt" and state["repair_target"] is not None:
+                actions = ["repair_cursor"]
         elif kind in BOOKMARK_TARGETS and not state[BOOKMARK_TARGETS[kind][0] + "__is_active"]:
             actions = ["remove_orphan"]
         operation = {"kind": kind, "etag": tag, "actions": actions}
@@ -306,6 +316,11 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
                         ("case_id", "revision_id", "state_version", "status", "score", "max_score"))
                     before_state.update(lineage)
                     after_state.update(lineage)
+            elif data["action"] == "repair_cursor":
+                fields = ("current_step_id", "revision_id", "state_version", "status", "score", "max_score")
+                before_state = _correction_state(row, fields)
+                repaired = repair_case_attempt_cursor(user=subject, attempt_id=identifier)
+                after_state = _correction_state(repaired, fields)
             elif data["action"] == "remove_orphan":
                 field, _ = BOOKMARK_TARGETS[kind]
                 before_state = _correction_state(row, (field + "_id", "created_at"))

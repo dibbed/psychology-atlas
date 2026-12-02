@@ -745,6 +745,27 @@ if phase == "p14":
         review_fixture["p15"]["orphan_bookmark_id"] = bookmark.pk
         review_fixture["p15"]["feedback_id"] = RecommendationFeedback.objects.get(user=subject).pk
 
+    if os.environ.get("CMS_QA_CURSOR_TEST") == "1":
+        from atlas.models import ClinicalCase, CaseRevision, CaseStep, CaseTransition, CaseAttempt, QuizAttempt
+        from atlas.services import start_or_resume_case_attempt, advance_case_attempt
+        repair_case = ClinicalCase.objects.create(slug="p15-cursor-case", title="Synthetic", structure_mode="branching")
+        repair_revision = CaseRevision.objects.create(case=repair_case, version=1, status="published", title="Synthetic")
+        first = CaseStep.objects.create(case=repair_case, revision=repair_revision, stable_key="first",
+            node_kind="information", title="Synthetic", narrative="Synthetic", sort_order=0)
+        end = CaseStep.objects.create(case=repair_case, revision=repair_revision, stable_key="end",
+            node_kind="terminal", title="Synthetic", narrative="Synthetic", sort_order=1)
+        CaseTransition.objects.create(revision=repair_revision, source_step=first, target_step=end, outcome="continue")
+        repair_revision.entry_step = first
+        repair_revision.save(update_fields=["entry_step"])
+        repair_case.current_revision = repair_revision
+        repair_case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=subject, clinical_case=repair_case)
+        attempt, _, _ = advance_case_attempt(user=subject, attempt=attempt, step_id=first.pk, choice_id=None, state_version=0)
+        CaseAttempt.objects.filter(pk=attempt.pk).update(current_step=None)
+        interrupted = QuizAttempt.objects.create(user=subject, quiz=quiz)
+        review_fixture["p15"].update({"repair_attempt_id": attempt.pk, "repair_expected_step": end.pk,
+            "interrupted_quiz_id": interrupted.pk})
+
     # P16 Brain/Assessment preflight uses real immutable editorial proposals.
     # These fixtures have no source/rights approval and must never be published.
     from atlas.cms_content import digest as editorial_digest

@@ -277,6 +277,68 @@ def _validate_resumable_case_attempt(attempt):
     return attempt
 
 
+def case_cursor_repair_target(attempt):
+    """Derive a cursor only from a complete, bounded pinned event prefix.
+
+    This does not re-score attempts, repair answers, invent events, or guess a
+    completion. Ambiguous history is deliberately not repairable here.
+    """
+    if (attempt.status != CaseAttempt.Status.IN_PROGRESS or attempt.completed_at is not None
+            or attempt.revision.case_id != attempt.case_id
+            or attempt.revision.entry_step_id is None or attempt.state_version > 200):
+        return None
+    events = list(attempt.events.order_by("state_version_before", "pk").values(
+        "id", "step_id", "step__revision_id", "step__case_id", "event_type",
+        "next_step_id", "outcome", "state_version_before", "state_version_after",
+        "question_id", "selected_choice_id", "scoring_dimension_id", "awarded_score", "max_score")[:201])
+    if len(events) != attempt.state_version:
+        return None
+    expected = attempt.revision.entry_step_id
+    visited, score, maximum, decisions = set(), 0, 0, []
+    for version, event in enumerate(events):
+        if (event["step_id"] != expected or expected in visited
+                or event["step__revision_id"] != attempt.revision_id or event["step__case_id"] != attempt.case_id
+                or event["state_version_before"] != version or event["state_version_after"] != version + 1
+                or event["outcome"] != CaseTransition.Outcome.CONTINUE or not event["next_step_id"]):
+            return None
+        if event["event_type"] == CaseAttemptEvent.EventType.DECISION:
+            if not event["question_id"] or not event["selected_choice_id"]:
+                return None
+            decisions.append((event["question_id"], event["selected_choice_id"],
+                event["scoring_dimension_id"], event["awarded_score"]))
+        elif (event["event_type"] != CaseAttemptEvent.EventType.ADVANCE
+                or event["question_id"] is not None or event["selected_choice_id"] is not None
+                or event["awarded_score"] != 0 or event["max_score"] != 0):
+            return None
+        visited.add(expected)
+        expected = event["next_step_id"]
+        score += event["awarded_score"]
+        maximum += event["max_score"]
+    if (expected in visited or score != attempt.score or maximum != attempt.max_score
+            or not CaseStep.objects.filter(pk=expected, case_id=attempt.case_id,
+                revision_id=attempt.revision_id, is_active=True).exists()):
+        return None
+    answers = list(attempt.answers.order_by("question_id").values_list(
+        "question_id", "selected_choice_id", "scoring_dimension_id", "awarded_score")[:201])
+    if answers != sorted(decisions, key=lambda answer: answer[0]):
+        return None
+    if attempt.current_step_id == expected:
+        return None
+    return {"current_step_id": expected, "event_ids": [event["id"] for event in events]}
+
+
+@transaction.atomic
+def repair_case_attempt_cursor(*, user, attempt_id):
+    attempt = CaseAttempt.objects.select_for_update(of=("self",)).select_related("revision").get(
+        pk=attempt_id, user=user)
+    target = case_cursor_repair_target(attempt)
+    if target is None:
+        raise ValidationError("این وضعیت از تاریخچهٔ موجود قابل ترمیم قطعی نیست.")
+    attempt.current_step_id = target["current_step_id"]
+    attempt.save(update_fields=("current_step", "updated_at"))
+    return attempt
+
+
 @transaction.atomic
 def _start_or_resume_case_attempt_once(*, user, clinical_case):
     locked_case = (
