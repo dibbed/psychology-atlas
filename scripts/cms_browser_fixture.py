@@ -143,7 +143,9 @@ for name, caps in (("owner", ["cms_owner"]), ("reader", ["cms_enter", "cms_catal
     user.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy", codename__in=caps))
     TOTPDevice.objects.create(user=user, name="default", confirmed=True)
     backup = StaticDevice.objects.create(user=user, name="backup", confirmed=True)
-    token_count = 18 if name == "owner" and database.parent.name.startswith("atlas-p14-browser-turn08-") else 8
+    extended_owner_qa = (database.parent.name.startswith("atlas-p14-browser-turn08-")
+                         or os.environ.get("CMS_QA_W16_CROSS_DOMAIN") == "1")
+    token_count = 18 if name == "owner" and extended_owner_qa else 8
     tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(token_count)]
     users[name] = {"username": user.username, "password": password, "tokens": tokens}
 
@@ -891,6 +893,32 @@ if phase == "p14":
                 "method":"recovery","token":journey.backup(journey.owner)}))
             state, plan, receipt = journey.published()
             review_fixture["withdrawal"] = {"plan_id": plan["id"], "receipt_id": receipt["id"]}
+
+    if os.environ.get("CMS_QA_W16_CROSS_DOMAIN") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_withdrawal import EDITORIAL_CASES, PublicationWithdrawalTests
+        assert settings.CMS_PUBLICATION_TARGET == "isolated-test"
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = PublicationWithdrawalTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor, "auth/login/", {
+                "username": users["owner"]["username"], "password": password}))
+            journey.ok(journey.post(journey.editor, "auth/verify/", {
+                "method": "recovery", "token": journey.backup(journey.owner)}))
+            candidates = []
+            for domain, kind, payload, route, materials in EDITORIAL_CASES:
+                draft = journey.ok(journey.post(journey.editor, f"content/{kind}/", {"payload": payload.copy()}), 201)
+                state = ContentState.objects.get(pk=draft["id"])
+                journey.review(state)
+                for material in materials:
+                    journey.rights(state, domain, material)
+                plan = journey.freeze(domain, state)
+                candidates.append({"domain": domain, "plan_id": plan["id"],
+                    "manifest_digest": plan["manifest_digest"], "slug": payload["slug"],
+                    "route": route})
+            review_fixture["cross_domain_publication"] = candidates
 
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord
