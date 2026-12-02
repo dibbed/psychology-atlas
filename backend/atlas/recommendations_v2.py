@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.conf import settings
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery
 
+from .study_evidence import eligible_evidence
 from . import models
 from .cms_public_rights import public_items
 from .learning import available_flashcards, due_flashcard_progress, new_flashcards
@@ -315,8 +316,7 @@ def build_candidates(user, now, *, today=None):
             f"/cases/{case.slug}", "ادامه تمرین",
         ))
 
-    quizzes, hit = _capped(models.QuizAttempt.objects.filter(
-        user=user, status=models.QuizAttempt.Status.COMPLETED, completed_at__gte=cutoff,
+    quizzes, hit = _capped(eligible_evidence(models.QuizAttempt.objects.filter(user=user), "quiz_attempt").filter( status=models.QuizAttempt.Status.COMPLETED, completed_at__gte=cutoff,
         quiz__in=public_items(models.Quiz.objects.filter(is_active=True)),
     ).filter(
         Q(quiz__disorder__isnull=True) | Q(quiz__disorder__is_active=True),

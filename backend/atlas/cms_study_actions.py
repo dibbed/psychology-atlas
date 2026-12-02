@@ -20,6 +20,8 @@ from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
 from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
 from .models import UserProgress, UserConceptProgress, UserFlashcardProgress, StudyActivity
+from .models import QuizAttempt, CaseAttempt, RecommendationFeedback, Bookmark, ConceptBookmark, TherapyBookmark
+from .models import Disorder, Concept, Therapy
 from .study_evidence import eligible_evidence
 from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
@@ -28,10 +30,16 @@ from .study_scheduler import (_generate_study_plan_once, reschedule_study_block,
 from .study_sessions import StudySessionError, abandon_session
 
 MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings,
-    "disorder_progress": UserProgress, "concept_progress": UserConceptProgress, "flashcard_srs": UserFlashcardProgress, "activity": StudyActivity}
+    "disorder_progress": UserProgress, "concept_progress": UserConceptProgress, "flashcard_srs": UserFlashcardProgress, "activity": StudyActivity,
+    "quiz_attempt": QuizAttempt, "case_attempt": CaseAttempt, "feedback": RecommendationFeedback,
+    "disorder_bookmark": Bookmark, "concept_bookmark": ConceptBookmark, "therapy_bookmark": TherapyBookmark}
 ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
     "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"},
-    "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}, "activity": {"invalidate"}}
+    "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}, "activity": {"invalidate"},
+    "quiz_attempt": {"invalidate"}, "case_attempt": {"invalidate"}, "feedback": {"invalidate"},
+    "disorder_bookmark": {"remove_orphan"}, "concept_bookmark": {"remove_orphan"}, "therapy_bookmark": {"remove_orphan"}}
+INVALIDATABLE = {"activity", "quiz_attempt", "case_attempt", "feedback"}
+BOOKMARK_TARGETS = {"disorder_bookmark": ("disorder", Disorder), "concept_bookmark": ("concept", Concept), "therapy_bookmark": ("therapy", Therapy)}
 CONFIG_FIELDS = {"settings_update": {"study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on"},
     "availability": {"availability"}, "scopes": {"scopes"}, "reduce_progress": {"progress_percent"}}
 SETTINGS_FIELDS = ("study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on")
@@ -39,6 +47,11 @@ PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "gen
 PROGRESS_FIELDS = ("status", "progress_percent", "completed_at")
 SRS_FIELDS = ("state", "due_at", "interval_days", "ease_factor", "repetitions", "lapses", "last_rating", "last_reviewed_at")
 FIELDS = {
+    "quiz_attempt": ("id", "user_id", "quiz_id", "status", "score", "correct_count", "total_questions", "completed_at", "updated_at"),
+    "case_attempt": ("id", "user_id", "case_id", "revision_id", "current_step_id", "state_version", "status", "score", "max_score", "completed_at", "updated_at"),
+    "feedback": ("id", "user_id", "recommendation_key", "recommendation_type", "target_type", "target_id", "value", "created_at", "suppressed_until"),
+    **{kind: ("id", "user_id", field + "_id", field + "__is_active", "created_at")
+       for kind, (field, _) in BOOKMARK_TARGETS.items()},
     "activity": ("id", "user_id", "activity_type", "occurred_at", "disorder_id", "concept_id", "quiz_id", "clinical_case_id", "flashcard_id", "therapy_id"),
     "disorder_progress": ("id", "user_id", "disorder_id", *PROGRESS_FIELDS, "last_viewed_at", "updated_at"),
     "concept_progress": ("id", "user_id", "concept_id", *PROGRESS_FIELDS, "last_viewed_at", "last_reviewed_at", "updated_at"),
@@ -59,7 +72,7 @@ def snapshots(kind, rows, *, invalidating=False):
     result = {}
     states = list(rows.values(*fields))
     configuration = {}
-    eligible_ids = set(eligible_evidence(rows, kind).values_list("pk", flat=True)) if kind == "activity" and not invalidating else set()
+    eligible_ids = set(eligible_evidence(rows, kind).values_list("pk", flat=True)) if kind in INVALIDATABLE and not invalidating else set()
     if kind == "plan":
         ids = [row["id"] for row in states]
         settings = {row["user_id"]: row for row in UserStudySettings.objects.filter(
@@ -88,7 +101,7 @@ def snapshots(kind, rows, *, invalidating=False):
             state["configuration"] = configuration[state["id"]]
         elif kind == "block":
             state["active_session"] = state["id"] in active_blocks
-        if kind == "activity":
+        if kind in INVALIDATABLE:
             state["eligible"] = state["id"] in eligible_ids
         raw = json.dumps(state, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
         tag = '"'+hashlib.sha256(raw.encode()).hexdigest()+'"'
@@ -117,10 +130,13 @@ def snapshots(kind, rows, *, invalidating=False):
             actions = ["reduce_progress"]
         elif kind == "flashcard_srs" and (state["state"] != "new" or state["last_reviewed_at"] is not None):
             actions = ["reset_srs"]
-        elif kind == "activity" and state["eligible"]:
-            actions = ["invalidate"]
+        elif kind in INVALIDATABLE and state["eligible"]:
+            if kind not in {"quiz_attempt", "case_attempt"} or state["status"] == "completed":
+                actions = ["invalidate"]
+        elif kind in BOOKMARK_TARGETS and not state[BOOKMARK_TARGETS[kind][0] + "__is_active"]:
+            actions = ["remove_orphan"]
         operation = {"kind": kind, "etag": tag, "actions": actions}
-        if kind == "activity":
+        if kind in INVALIDATABLE:
             operation["eligible"] = state["eligible"]
         if kind in {"disorder_progress", "concept_progress"}:
             operation["configuration"] = {"progress_percent": state["progress_percent"]}
@@ -144,7 +160,9 @@ def snapshots(kind, rows, *, invalidating=False):
 
 def add_operations(actor, scope, selected, results):
     kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session", "study_settings": "settings", "disorder_progress": "disorder_progress",
-        "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activities": "activity"}.get(scope)
+        "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activities": "activity", "quiz_attempts": "quiz_attempt", "case_attempts": "case_attempt",
+        "recommendation_feedback": "feedback", "disorder_bookmarks": "disorder_bookmark", "concept_bookmarks": "concept_bookmark",
+        "therapy_bookmarks": "therapy_bookmark"}.get(scope)
     if kind and REQUIRED <= effective_permissions(actor):
         operations = snapshots(kind, selected)
         for row in results:
@@ -179,7 +197,19 @@ def operation_request(data):
 
 def _locked_target(subject, kind, identifier):
     rows = MODELS[kind].objects
-    if kind in {"settings", "disorder_progress", "concept_progress", "flashcard_srs", "activity"}:
+    if kind in BOOKMARK_TARGETS:
+        field, target_model = BOOKMARK_TARGETS[kind]
+        locator = rows.filter(pk=identifier, user=subject).values_list(field + "_id", flat=True).first()
+        if locator is None or not target_model.objects.select_for_update().filter(pk=locator).exists():
+            raise CMSFailure("NOT_FOUND", 404)
+        row = rows.select_for_update().filter(pk=identifier, user=subject, **{field + "_id": locator}).first()
+        if row is None:
+            raise CMSFailure("NOT_FOUND", 404)
+        return row
+    if kind == "feedback":
+        # Same owner lock as the learner feedback writer.
+        User.objects.select_for_update().only("id").get(pk=subject.pk)
+    if kind in {"settings", "disorder_progress", "concept_progress", "flashcard_srs"} | INVALIDATABLE:
         row = rows.select_for_update().filter(pk=identifier, user=subject).first()
         if row is None:
             raise CMSFailure("NOT_FOUND", 404)
@@ -271,6 +301,16 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         try:
             if data["action"] == "invalidate":
                 before_state, after_state = {"eligible": True}, {"eligible": False}
+                if kind in {"quiz_attempt", "case_attempt"}:
+                    lineage = _correction_state(row, ("quiz_id", "status", "score") if kind == "quiz_attempt" else
+                        ("case_id", "revision_id", "state_version", "status", "score", "max_score"))
+                    before_state.update(lineage)
+                    after_state.update(lineage)
+            elif data["action"] == "remove_orphan":
+                field, _ = BOOKMARK_TARGETS[kind]
+                before_state = _correction_state(row, (field + "_id", "created_at"))
+                after_state = {"removed": True}
+                row.delete()
             elif data["action"] == "reduce_progress":
                 before_state, after_state = _correct_progress(row, data["configuration"]["progress_percent"])
             elif data["action"] == "reset_srs":
@@ -300,7 +340,8 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
                 (skip_study_block if data["action"] == "skip" else unlock_study_block)(subject, identifier)
         except (StudyPlanningError, StudySessionError) as exc:
             raise CMSFailure(exc.code.upper(), exc.status_code)
-        after = snapshots(kind, rows, invalidating=data["action"] == "invalidate")[row.pk]["etag"]
+        after = ('"' + hashlib.sha256(json.dumps([kind, identifier, subject_id, after_state], sort_keys=True).encode()).hexdigest() + '"'
+                 if data["action"] == "remove_orphan" else snapshots(kind, rows, invalidating=data["action"] == "invalidate")[row.pk]["etag"])
         receipt = StudyOperationReceipt.objects.create(actor=actor, actor_ref=attribution(actor.pk), kind=kind,
             resource_id=identifier, subject_id=subject_id, action=data["action"], request_key=data["request_key"], request_digest=digest,
             before_etag=expected, after_etag=after, before_state=before_state, after_state=after_state)

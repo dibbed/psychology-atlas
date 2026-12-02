@@ -29,5 +29,6 @@ class StudyOperationReceipt(AppendOnlyModel):
             | models.Q(kind="session", action="abandon")
             | models.Q(kind__in=("disorder_progress", "concept_progress"), action="reduce_progress")
             | models.Q(kind="flashcard_srs", action="reset_srs")
-            | models.Q(kind="activity", action="invalidate", subject_id__isnull=False)), name="ck_study_support_action"),
+            | models.Q(kind__in=("activity", "quiz_attempt", "case_attempt", "feedback"), action="invalidate", subject_id__isnull=False)
+            | models.Q(kind__in=("disorder_bookmark", "concept_bookmark", "therapy_bookmark"), action="remove_orphan")), name="ck_study_support_action"),
             models.UniqueConstraint(fields=("kind", "resource_id", "subject_id"), condition=models.Q(action="invalidate"), name="uq_study_evidence_invalidation")]

@@ -721,6 +721,30 @@ if phase == "p14":
     review_fixture["p15"] = {"plan_id": plan.pk, "block_id": block.pk, "session_id": session.pk,
         "session_block_id": session_block.pk}
 
+    if os.environ.get("CMS_QA_LINEAGE_TEST") == "1":
+        from atlas.models import ClinicalCase, CaseRevision, CaseStep, Bookmark, RecommendationFeedback
+        from atlas.services import start_or_resume_case_attempt, advance_case_attempt
+        from atlas.recommendations_v2 import build_candidates
+        from atlas.recommendation_views import _record_feedback
+        lineage_case = ClinicalCase.objects.create(slug="p15-lineage-case", title="Synthetic", structure_mode="branching")
+        lineage_revision = CaseRevision.objects.create(case=lineage_case, version=1, status="published", title="Synthetic")
+        end = CaseStep.objects.create(case=lineage_case, revision=lineage_revision, stable_key="end",
+            node_kind="terminal", title="Synthetic", narrative="Synthetic", sort_order=0)
+        lineage_revision.entry_step = end
+        lineage_revision.save(update_fields=["entry_step"])
+        lineage_case.current_revision = lineage_revision
+        lineage_case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=subject, clinical_case=lineage_case)
+        attempt, _, _ = advance_case_attempt(user=subject, attempt=attempt, step_id=end.pk, choice_id=None, state_version=0)
+        orphan = Disorder.objects.create(category=private_disorder.category, slug="p15-orphan-bookmark", name_en="Synthetic inactive", is_active=False)
+        bookmark = Bookmark.objects.create(user=subject, disorder=orphan)
+        now = timezone.now()
+        candidate = build_candidates(subject, now)[0][0]
+        assert _record_feedback(subject, candidate["key"], "dismissed", uuid.uuid4(), now).status_code == 200
+        review_fixture["p15"]["lineage_case_attempt_id"] = attempt.pk
+        review_fixture["p15"]["orphan_bookmark_id"] = bookmark.pk
+        review_fixture["p15"]["feedback_id"] = RecommendationFeedback.objects.get(user=subject).pk
+
     # P16 Brain/Assessment preflight uses real immutable editorial proposals.
     # These fixtures have no source/rights approval and must never be published.
     from atlas.cms_content import digest as editorial_digest

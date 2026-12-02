@@ -229,9 +229,9 @@ def current_streak(user):
         .values_list("occurred_at__date", flat=True)
         .distinct()
     )
-    for value in user.quiz_attempts.filter(completed_at__isnull=False).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.quiz_attempts.filter(completed_at__isnull=False), "quiz_attempt").values_list("completed_at", flat=True):
         dates.add(timezone.localtime(value).date())
-    for value in user.case_attempts.filter(completed_at__isnull=False).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.case_attempts.filter(completed_at__isnull=False), "case_attempt").values_list("completed_at", flat=True):
         dates.add(timezone.localtime(value).date())
     for value in user.learning_progress.filter(last_viewed_at__isnull=False).values_list("last_viewed_at", flat=True):
         dates.add(timezone.localtime(value).date())
@@ -262,12 +262,12 @@ def activity_heatmap(user, *, days=42):
         counts[day] = counts.get(day, 0) + 1
         activity_kinds_by_day.setdefault(day, set()).add(kind)
 
-    for value in user.quiz_attempts.filter(completed_at__date__gte=start).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.quiz_attempts.filter(completed_at__date__gte=start), "quiz_attempt").values_list("completed_at", flat=True):
         day = timezone.localtime(value).date()
         if StudyActivity.Kind.QUIZ_COMPLETED not in activity_kinds_by_day.get(day, set()):
             counts[day] = counts.get(day, 0) + 1
 
-    for value in user.case_attempts.filter(completed_at__date__gte=start).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.case_attempts.filter(completed_at__date__gte=start), "case_attempt").values_list("completed_at", flat=True):
         day = timezone.localtime(value).date()
         if StudyActivity.Kind.CASE_COMPLETED not in activity_kinds_by_day.get(day, set()):
             counts[day] = counts.get(day, 0) + 1

@@ -4,6 +4,7 @@ from collections import defaultdict
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Count
 from django.utils import timezone
+from .study_evidence import eligible_evidence
 from rest_framework.exceptions import ValidationError
 
 from .learning import record_activity
@@ -120,7 +121,7 @@ def submit_quiz(*, user, quiz, answers):
         StudyActivity.Kind.QUIZ_COMPLETED,
         quiz=quiz,
         disorder=quiz.disorder,
-        metadata={"score": attempt.score, "correct_count": correct, "total_questions": len(question_ids)},
+        metadata={"attempt_id": attempt.pk, "score": attempt.score, "correct_count": correct, "total_questions": len(question_ids)},
     )
     return attempt, feedback
 
@@ -215,6 +216,7 @@ def submit_case(*, user, clinical_case, answers):
         clinical_case=clinical_case,
         disorder=disorder,
         metadata={
+            "attempt_id": attempt.pk,
             "score": attempt.score,
             "max_score": attempt.max_score,
             "case_revision": revision.version,
@@ -793,7 +795,7 @@ def _reconstruct_completed_attempt_path(attempt, events):
 def build_personal_case_analytics_overview(*, user):
     """Return bounded-query, personal-only Case analytics derived from immutable attempt history."""
     attempt_rows = list(
-        CaseAttempt.objects.filter(user=user)
+        eligible_evidence(CaseAttempt.objects.filter(user=user), "case_attempt")
         .values(
             "id",
             "case_id",
@@ -818,6 +820,7 @@ def build_personal_case_analytics_overview(*, user):
         for row in (
             CaseAttemptEvent.objects.filter(
                 attempt__user=user,
+                attempt_id__in=eligible_evidence(CaseAttempt.objects.filter(user=user), "case_attempt").values("pk"),
                 event_type=CaseAttemptEvent.EventType.DECISION,
             )
             .values("attempt__case_id")
@@ -881,7 +884,7 @@ def build_personal_case_analytics_overview(*, user):
 def build_personal_case_analytics_detail(*, user, clinical_case):
     """Return personal analytics for one Case without consulting mutable future graph state."""
     attempt_rows = list(
-        CaseAttempt.objects.filter(user=user, case=clinical_case)
+        eligible_evidence(CaseAttempt.objects.filter(user=user, case=clinical_case), "case_attempt")
         .values(
             "id",
             "revision__version",
@@ -901,7 +904,7 @@ def build_personal_case_analytics_detail(*, user, clinical_case):
         return None
 
     event_rows = list(
-        CaseAttemptEvent.objects.filter(attempt__user=user, attempt__case=clinical_case)
+        CaseAttemptEvent.objects.filter(attempt__user=user, attempt__case=clinical_case, attempt_id__in=[row["id"] for row in attempt_rows])
         .values(
             "attempt_id",
             "attempt__revision__version",

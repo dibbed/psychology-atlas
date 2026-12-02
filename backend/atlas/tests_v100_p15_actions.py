@@ -34,7 +34,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.reference = str(uuid.uuid4())
 
     def inspect(self, kind, identifier):
-        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions", "settings": "study_settings", "disorder_progress": "disorder_progress", "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activity": "activities"}[kind]
+        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions", "settings": "study_settings", "disorder_progress": "disorder_progress", "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activity": "activities", "quiz_attempt": "quiz_attempts", "case_attempt": "case_attempts", "feedback": "recommendation_feedback", "disorder_bookmark": "disorder_bookmarks", "concept_bookmark": "concept_bookmarks", "therapy_bookmark": "therapy_bookmarks"}[kind]
         body = {"purpose": "SUPPORT_REQUEST", "case_ref": self.reference, "scope": scope, "page": 1}
         self.step_up(self.client, self.operator, "privacy_read", self.normal.pk, body)
         response = self.post(self.client, f"users/{self.normal.pk}/privacy/read/", body)
@@ -278,6 +278,83 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(self.apply(body).status_code, 200)
         self.assertNotEqual(record_activity(self.normal, StudyActivity.Kind.DISORDER_VIEW,
             disorder=self.disorder).pk, viewed.pk)
+
+    def test_attempt_lineage_correction_preserves_answer_and_pinned_event_replay(self):
+        from .models import QuizAttempt, ClinicalCase, CaseRevision, CaseStep, CaseAttempt, StudyActivity
+        from .services import start_or_resume_case_attempt, advance_case_attempt, build_personal_case_analytics_overview
+        from .study_evidence import eligible_evidence
+        from .study_scheduler import _canonical_completion_evidence
+        quiz = QuizAttempt.objects.get(user=self.normal, quiz=self.historical_quiz)
+        answers = list(quiz.answers.values())
+        case = ClinicalCase.objects.create(slug="support-case", title="Synthetic case", structure_mode="branching")
+        revision = CaseRevision.objects.create(case=case, version=1, status="published", title="Synthetic")
+        terminal = CaseStep.objects.create(case=case, revision=revision, stable_key="end", node_kind="terminal", title="Synthetic", narrative="Synthetic", sort_order=0)
+        revision.entry_step = terminal
+        revision.save(update_fields=["entry_step"])
+        case.current_revision = revision
+        case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=self.normal, clinical_case=case)
+        attempt, event, _ = advance_case_attempt(user=self.normal, attempt=attempt, step_id=terminal.pk, choice_id=None, state_version=0)
+        events = list(attempt.events.values())
+        before = self.history()
+        for kind, row in (("quiz_attempt", quiz), ("case_attempt", attempt)):
+            body = self.intent(kind, row.pk, "invalidate")
+            self.authorize(body)
+            response = self.apply(body)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+            self.assertEqual(self.apply(body).json(), response.json())
+            self.assertFalse(eligible_evidence(type(row).objects.filter(pk=row.pk), kind).exists())
+            self.assertEqual(self.inspect(kind, row.pk)["etag"], response.json()["etag"])
+            self.assertEqual(self.inspect(kind, row.pk)["actions"], [])
+        self.assertEqual(list(quiz.answers.values()), answers)
+        self.assertEqual(list(attempt.events.values()), events)
+        self.assertEqual(self.history(), before)
+        self.assertFalse(eligible_evidence(StudyActivity.objects.filter(user=self.normal, clinical_case=case), "activity").exists())
+        self.assertEqual(build_personal_case_analytics_overview(user=self.normal)["attempts"]["completed"], 0)
+        replay, same, replayed = advance_case_attempt(user=self.normal, attempt=attempt, step_id=terminal.pk, choice_id=None, state_version=0)
+        self.assertTrue(replayed)
+        self.assertEqual((replay.revision_id, same.pk), (revision.pk, event.pk))
+        block = StudyBlock.objects.create(plan=self.plan, block_kind=StudyBlock.Kind.QUIZ_PRACTICE, status="in_progress",
+            scheduled_date=timezone.localdate(), estimated_minutes=10, quiz=self.historical_quiz,
+            started_at=quiz.completed_at-timedelta(seconds=1), snapshot_title="Synthetic")
+        self.assertIsNone(_canonical_completion_evidence(block, self.normal))
+
+    def test_feedback_moderation_and_orphan_cleanup_are_targeted(self):
+        from .models import RecommendationFeedback, Bookmark
+        from .recommendation_views import _latest_by_key, _record_feedback
+        from .recommendations_v2 import build_candidates
+        from .cms_study_operation_models import StudyOperationReceipt
+        now = timezone.now()
+        candidate = build_candidates(self.normal, now)[0][0]
+        self.assertEqual(_record_feedback(self.normal, candidate["key"], "dismissed", uuid.uuid4(), now).status_code, 200)
+        row = RecommendationFeedback.objects.get(user=self.normal)
+        body = self.intent("feedback", row.pk, "invalidate")
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertNotIn(candidate["key"], _latest_by_key(self.normal, [candidate["key"]]))
+        self.assertTrue(RecommendationFeedback.objects.filter(pk=row.pk, value="dismissed").exists())
+        self.assertEqual(_record_feedback(self.normal, candidate["key"], "dismissed", uuid.uuid4(), now).status_code, 200)
+        self.assertEqual(RecommendationFeedback.objects.filter(user=self.normal).count(), 2)
+        bookmark = Bookmark.objects.create(user=self.normal, disorder=self.disorder)
+        self.assertEqual(self.inspect("disorder_bookmark", bookmark.pk)["actions"], [])
+        self.disorder.is_active = False
+        self.disorder.save(update_fields=["is_active"])
+        body = self.intent("disorder_bookmark", bookmark.pk, "remove_orphan")
+        self.authorize(body)
+        self.disorder.is_active = True
+        self.disorder.save(update_fields=["is_active"])
+        self.assertEqual(self.apply(body).status_code, 412)
+        self.disorder.is_active = False
+        self.disorder.save(update_fields=["is_active"])
+        body = self.intent("disorder_bookmark", bookmark.pk, "remove_orphan")
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.assertFalse(Bookmark.objects.filter(pk=bookmark.pk).exists())
+        receipt = StudyOperationReceipt.objects.get(pk=response.json()["receipt_id"])
+        self.assertEqual(receipt.before_state["disorder_id"], self.disorder.pk)
+        self.assertEqual(receipt.after_state, {"removed": True})
 
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")

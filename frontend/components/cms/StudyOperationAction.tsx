@@ -9,10 +9,10 @@ type Settings={study_timezone:string;default_daily_minutes:number;default_sessio
 type Availability={weekday:number;available_minutes:number};
 type Scope={target_type:string;target_slug:string;priority:number;include_practice:boolean;sort_order:number};
 type Configuration=Settings|{availability:Availability[];scopes:Scope[]}|{progress_percent:number};
-export type StudyOperation={kind:"plan"|"block"|"session"|"settings"|"disorder_progress"|"concept_progress"|"flashcard_srs"|"activity";eligible?:boolean;etag:string;actions:string[];configuration?:Configuration};
+export type StudyOperation={kind:"plan"|"block"|"session"|"settings"|"disorder_progress"|"concept_progress"|"flashcard_srs"|"activity"|"quiz_attempt"|"case_attempt"|"feedback"|"disorder_bookmark"|"concept_bookmark"|"therapy_bookmark";eligible?:boolean;etag:string;actions:string[];configuration?:Configuration};
 type Intent={kind:StudyOperation["kind"];target_id:number;action:string;etag:string;purpose:"SUPPORT_REQUEST";
   case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string;configuration?:Settings|{availability:Availability[]}|{scopes:Scope[]}|{progress_percent:number}};
-const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست",reduce_progress:"کاهش پیشرفت ثبت‌شده",reset_srs:"بازنشانی مرور فاصله‌دار",invalidate:"بی‌اعتبارسازی جبرانی فعالیت"};
+const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست",reduce_progress:"کاهش پیشرفت ثبت‌شده",reset_srs:"بازنشانی مرور فاصله‌دار",invalidate:"بی‌اعتبارسازی جبرانی رکورد",remove_orphan:"حذف نشانک محتوای غیرفعال"};
 
 export default function StudyOperationAction({userId,targetId,operation,caseRef,onDirty}:{userId:number;targetId:number;
   operation:StudyOperation;caseRef:string;onDirty:(id:string,value:boolean)=>void}){
@@ -87,7 +87,8 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
         </fieldset>}
         {oversized&&<p role="alert">اندازهٔ درخواست از سقف امن پشتیبانی بیشتر است.</p>}
         {action==="reduce_progress"&&<label>درصد اصلاح‌شده (کمتر از {previousPercent.toLocaleString("fa-IR")})<input type="number" min={0} max={Math.max(0,previousPercent-1)} required value={percent} disabled={!!intent} onChange={event=>setPercent(Number(event.target.value))}/><span>تلاش‌ها و زمان‌های مشاهده حفظ می‌شوند؛ این عملیات پیشرفت جدید ثبت نمی‌کند.</span></label>}
-        {action==="invalidate"&&<p>فقط اعتبار این فعالیت در محاسبات و تکمیل‌های بعدی برداشته می‌شود؛ رکورد و شواهد مستقل تاریخی و تکمیل‌های قبلی دست‌نخورده می‌مانند.</p>}
+        {action==="invalidate"&&<p>اعتبار این رکورد در محاسبات مربوط برداشته می‌شود؛ پاسخ‌ها، رویدادها، بازخورد اصلی و شواهد مستقل تاریخی تغییر نمی‌کنند.</p>}
+        {action==="remove_orphan"&&<p>فقط نشانک هدف با محتوای صریحاً غیرفعال حذف می‌شود. شناسه و زمان ایجاد آن در رسید ثبت می‌شوند.</p>}
         {action==="reset_srs"&&<p>فقط زمان‌بندی و وضعیت مرور همین کارت به حالت آغاز بازمی‌گردد؛ سابقهٔ فعالیت و تلاش‌های آموزشی حذف نمی‌شود.</p>}
         {action==="repair_stuck"&&<p>فقط بلوک ناتمام بدون نشست فعال یا مدرک واقعی یادگیری به حالت در انتظار بازمی‌گردد؛ زمان شروع قبلی در رسید حفظ می‌شود.</p>}
         {action==="reschedule"&&<label>روز جدید بلوک<input type="date" required value={date} disabled={!!intent} onChange={event=>setDate(event.target.value)}/></label>}

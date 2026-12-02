@@ -1246,8 +1246,7 @@ def _canonical_completion_evidence(block, user):
 
     if block.block_kind == models.StudyBlock.Kind.QUIZ_PRACTICE:
         attempt = (
-            models.QuizAttempt.objects.filter(
-                user=user,
+            eligible_evidence(models.QuizAttempt.objects.filter(user=user), "quiz_attempt").filter(
                 quiz_id=block.quiz_id,
                 status=models.QuizAttempt.Status.COMPLETED,
                 completed_at__gte=since,
@@ -1263,8 +1262,7 @@ def _canonical_completion_evidence(block, user):
 
     if block.block_kind == models.StudyBlock.Kind.CASE_PRACTICE:
         attempt = (
-            models.CaseAttempt.objects.filter(
-                user=user,
+            eligible_evidence(models.CaseAttempt.objects.filter(user=user), "case_attempt").filter(
                 case_id=block.clinical_case_id,
                 status=models.CaseAttempt.Status.COMPLETED,
                 completed_at__gte=since,

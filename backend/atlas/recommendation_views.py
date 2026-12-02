@@ -17,6 +17,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from .models import RecommendationFeedback
+from .study_evidence import eligible_evidence
 from .recommendations_v2 import build_candidates
 
 
@@ -40,9 +41,9 @@ def _feedback_payload(row, now):
 
 
 def _latest_by_key(user, keys):
-    rows = RecommendationFeedback.objects.filter(
+    rows = eligible_evidence(RecommendationFeedback.objects.filter(
         user=user, recommendation_key__in=keys
-    ).annotate(
+    ), "feedback").annotate(
         latest_rank=Window(
             expression=RowNumber(),
             partition_by=[F("recommendation_key")],
@@ -147,9 +148,9 @@ def _record_feedback(user, key, value, event_id, now):
         if candidate is None:
             return _error("recommendation_not_found", "Recommendation not found.", 404)
 
-        latest = RecommendationFeedback.objects.filter(
+        latest = eligible_evidence(RecommendationFeedback.objects.filter(
             user=user, recommendation_key=key
-        ).order_by("-created_at", "-id").first()
+        ), "feedback").order_by("-created_at", "-id").first()
         if latest and latest.value == value and (
             value != "dismissed" or latest.suppressed_until > now
         ):

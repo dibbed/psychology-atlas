@@ -646,12 +646,12 @@ def note_detail(request, slug):
 def dashboard(request):
     bookmarks_qs = Bookmark.objects.filter(user=request.user, disorder__is_active=True).select_related("disorder", "disorder__category").order_by("-created_at")
     progress_qs = UserProgress.objects.filter(user=request.user, disorder__is_active=True).select_related("disorder", "disorder__category").order_by("-last_viewed_at")
-    quiz_attempts = request.user.quiz_attempts.filter(
+    quiz_attempts = eligible_evidence(request.user.quiz_attempts.all(), "quiz_attempt").filter(
         Q(quiz__disorder__isnull=True) | Q(quiz__disorder__is_active=True),
         Q(quiz__is_active=True) | Q(quiz__archived_at__isnull=False),
         status="completed",
     ).select_related("quiz", "quiz__disorder").order_by("-completed_at")
-    case_attempts = request.user.case_attempts.filter(
+    case_attempts = eligible_evidence(request.user.case_attempts.all(), "case_attempt").filter(
         Q(revision__primary_disorder__isnull=True) | Q(revision__primary_disorder__is_active=True),
         status="completed",
         case__is_active=True,
