@@ -40,6 +40,15 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  await panel.getByLabel("شناسهٔ دقیق منبع").fill(String(fixture.diagnostic_source.id));
  await panel.getByLabel("نسخهٔ فعلی منبع").fill(String(fixture.diagnostic_source.version));
  check(await panel.getByLabel("نسخهٔ فعلی منبع").isVisible(),"Version-bound source form available");
+ await panel.getByLabel("روش تأیید تشخیص").selectOption("recovery");
+ await panel.getByLabel("کد تأیید تشخیص").fill(fixture.users.owner.tokens[2]);
+ assert(await submit.isEnabled(),"Source diagnostic form must be valid");
+ const [sourceResponse]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.replace(/\/$/,"").endsWith("/operations/diagnostics")&&r.request().method()==="POST"&&!(r.status()>=300&&r.status()<400)),submit.click()]);
+ assert.equal(sourceResponse.status(),200);
+ const sourceData=await sourceResponse.json();
+ check(sourceData.scope==="source"&&sourceData.source_version===fixture.diagnostic_source.version&&sourceData.counts.canonical===1,"Version-bound source impact executed through actual browser");
+ check(typeof sourceData.audit_id==="number"&&sourceData.scientific_or_release_authorization===false&&!JSON.stringify(sourceData).includes("W18_PRIVATE_SYNTHETIC_SOURCE"),"Source impact receipt and redacted aggregate only");
+ await panel.getByRole("status").filter({hasText:"Audit:"}).waitFor();
  const links=page.getByRole("region",{name:"مسیرهای عملیاتی کنترل‌شده"});
  check(await links.getByRole("link").count()===5,"Canonical operational navigation available");
  for(const href of await links.getByRole("link").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("href")))){
