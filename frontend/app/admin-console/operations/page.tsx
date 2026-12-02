@@ -55,7 +55,9 @@ type Health={
     running_expired_lease_count:number;running_missing_lease_count:number;
     signals:string[];requires_operator_review:boolean;
     worker_outage_proven:false;automatic_repair_available:false;notice:string};
-  artifacts:{total:number;unpurged_bytes:number;unpurged_count:number};
+  artifacts:{total:number;unpurged_bytes:number;unpurged_count:number;maximum_single_artifact_bytes:number;storage_quota_bytes:number|null;quota_state:string};
+  runtime:{build_sha:string|null;build_sha_source:string;build_proven:false;graph_generation:string|null;graph_generation_source:string;last_audit_outcome:string|null;last_audit_at:string|null};
+  editorial_receipts:{scope:string;receipts:number;withdrawal_decisions:number;receipt_binding_mismatches:number;withdrawal_binding_mismatches:number;total_observed_mismatches:number;full_publication_integrity_proven:false};
   backup:{state:string;reason:string};
   source_plan_receipts:{
     scope:"source_plan_receipt_history_and_bounded_result_sample";
@@ -121,6 +123,12 @@ export default function OperationsHealth(){
         <p>آخرین Migration اعمال‌شده: <code dir="ltr" style={{display:"block",overflowWrap:"anywhere"}}>{data.database.atlas_latest_applied??"ثبت نشده"}</code></p>
         <p className="muted">این گزارش فقط سابقهٔ Apply است و به‌تنهایی drift schema یا آمادگی production را اثبات نمی‌کند.</p>
       </section>
+      <section className="card stack"><h2>فرادادهٔ نسخه و Cache</h2>
+        <p>SHA اعلام‌شدهٔ Build: <bdi dir="ltr" style={{overflowWrap:"anywhere"}}>{data.runtime.build_sha??"نامشخص"}</bdi></p>
+        <p>Generation مشترک Graph: <bdi dir="ltr">{data.runtime.graph_generation??"نامشخص"}</bdi></p>
+        <p>آخرین نتیجهٔ Audit: <bdi>{data.runtime.last_audit_outcome??"ثبت نشده"}</bdi> · {data.runtime.last_audit_at??"—"}</p>
+        <p className="muted">SHA پیکربندی‌شده، اثبات صحت Build یا استقرار نیست. Generation از دیتابیس خوانده می‌شود و به‌تنهایی سلامت تمام Cacheها را ثابت نمی‌کند.</p>
+      </section>
       {readiness&&<section className="card stack" aria-label="گیت‌های آمادگی انتشار P21">
         <h2>گیت‌های انتشار v1.0، فقط گزارش</h2>
         <p role="status"><strong>انتشار هنوز مجاز نیست.</strong> این گزارش فقط شواهد محلی ثبت‌شده را نشان می‌دهد و امکان Release یا Deploy ندارد.</p>
@@ -175,6 +183,7 @@ export default function OperationsHealth(){
         <p>Artifactها: {data.artifacts.total.toLocaleString("fa-IR")}</p>
         <p>Artifact پاک‌نشده: {data.artifacts.unpurged_count.toLocaleString("fa-IR")} |
           مجموع بایت: {data.artifacts.unpurged_bytes.toLocaleString("fa-IR")}</p>
+        <p>سقف هر Artifact: {data.artifacts.maximum_single_artifact_bytes.toLocaleString("fa-IR")} بایت؛ سهمیهٔ کل ذخیره‌سازی: {data.artifacts.storage_quota_bytes??"تنظیم نشده"}</p>
       </section>
       <section className="card stack" aria-label="بازبینی ساختاری رسیدهای انتشار">
         <h2>رسیدهای انتشار CaseRevision، فقط بررسی ساختاری</h2>
@@ -189,6 +198,11 @@ export default function OperationsHealth(){
           <li>ناسازگاری اثرانگشت رسید و برنامه: {data.publication_receipts.case_receipt_digest_mismatches.toLocaleString("fa-IR")}</li>
         </ul>
         <p className="muted">صفر بودن مغایرت به معنی تأیید علمی/حقوقی یا سلامت کامل انتشار و وضعیت عمومی نیست. بررسی خودکار بدون تغییر داده انجام می‌شود؛ Repair از این صفحه وجود ندارد.</p>
+      </section>
+      <section className="card stack" aria-label="رسیدهای انتشار عمومی نسخه‌مند"><h2>رسیدهای انتشار عمومی نسخه‌مند</h2>
+        <p>رسیدها: {data.editorial_receipts.receipts.toLocaleString("fa-IR")}؛ تصمیم‌های توقف: {data.editorial_receipts.withdrawal_decisions.toLocaleString("fa-IR")}</p>
+        <p>مغایرت اتصال رسید: {data.editorial_receipts.receipt_binding_mismatches.toLocaleString("fa-IR")}؛ مغایرت اتصال توقف: {data.editorial_receipts.withdrawal_binding_mismatches.toLocaleString("fa-IR")}</p>
+        <p className="muted">فقط شمارش ساختاری، نه تأیید علمی یا حقوقی و نه اثبات اثر عمومی.</p>
       </section>
       <section className="card stack" aria-label="بررسی ساختاری رسیدهای طرح منبع">
         <h2>رسید و تاریخچهٔ Source Plan، فقط بررسی ساختاری</h2>

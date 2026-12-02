@@ -244,7 +244,7 @@ CAPABILITIES = frozenset({
 DELEGATIONS = frozenset("cms_delegate_" + c[4:] for c in CAPABILITIES - {"cms_owner", "cms_roles_grant_owner"})
 KNOWN_PERMISSIONS = CAPABILITIES | DELEGATIONS
 READY_CAPABILITIES = frozenset({"cms_enter", "cms_catalog", "cms_dashboard", "cms_owner", "cms_roles_view", "cms_roles_edit", "cms_roles_grant_owner", "cms_user_revoke_sessions",
-    "cms_core_view", "cms_core_create", "cms_core_edit", "cms_audit_view", "cms_core_submit",
+    "cms_core_view", "cms_core_create", "cms_core_edit", "cms_audit_view", "cms_audit_export", "cms_core_submit",
     "cms_review_decide_core_source", "cms_review_decide_core_scientific", "cms_settings_edit"})
 
 # P05 domain permissions authorize governance proposals; canonical editors keep their own readiness.

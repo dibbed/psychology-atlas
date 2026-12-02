@@ -163,6 +163,8 @@ CSRF_FAILURE_VIEW = "atlas.cms_csrf.failure"
 # Private, authenticated delivery only; no MEDIA/static route points at this root.
 CMS_ARTIFACT_ROOT = Path(os.getenv("CMS_ARTIFACT_ROOT", str(BASE_DIR.parent / ".private-artifacts")))
 CMS_PUBLICATION_TARGET = os.getenv("CMS_PUBLICATION_TARGET", "").strip()
+# Build systems may supply an exact commit SHA. Never infer it at runtime or expose environment values.
+ATLAS_BUILD_SHA = os.getenv("ATLAS_BUILD_SHA", "").strip()
 # Disabled until an independently approved verified-channel adapter is connected.
 CMS_ACCOUNT_RECOVERY_PROVIDER = os.getenv("CMS_ACCOUNT_RECOVERY_PROVIDER", "").strip()
 FILE_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024

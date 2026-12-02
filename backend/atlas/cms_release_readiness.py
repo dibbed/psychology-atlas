@@ -72,14 +72,20 @@ def atlas_runtime_table_evidence():
     claims migrations were applied but critical CMS relations are absent.
     """
     from .cms_content_models import ContentState
-    from .cms_job_models import AdminJob
+    from .cms_job_models import AdminArtifact, AdminJob, ResearchPromotionBinding
     from .cms_models import AdminAuditEvent
+    from .cms_case_publication_models import CasePublicationPlan, CasePublicationReceipt
+    from .cms_source_models import SourcePlan, SourcePlanReceipt, SourceHistory, SourceSuccessor
+    from .cms_publication_plan_models import PublicationFrozenManifest, PublicationApproval, PublicationReceipt
+    from .cms_public_cache_models import PublicGraphGeneration
     from .cms_publication_selection_models import PublicationCandidateSelection
     from .cms_worker_pulse import CmsWorkerPulse
 
-    models = (ContentState, AdminJob, AdminAuditEvent,
+    models = (ContentState, AdminArtifact, AdminJob, AdminAuditEvent,
               PublicationCandidateSelection, PublicationPreparationDossier,
-              CmsWorkerPulse)
+              CmsWorkerPulse, CasePublicationPlan, CasePublicationReceipt, SourcePlan,
+              SourcePlanReceipt, SourceHistory, SourceSuccessor, PublicationFrozenManifest,
+              PublicationApproval, PublicationReceipt, ResearchPromotionBinding, PublicGraphGeneration)
     expected = {model._meta.db_table for model in models}
     existing = set(connection.introspection.table_names())
     # A matching migration recorder and table name can hide a damaged restore
@@ -92,6 +98,10 @@ def atlas_runtime_table_evidence():
         AdminJob: (("actor_ref", "request_key"),),
         PublicationCandidateSelection: (("request_key",),),
         PublicationPreparationDossier: (("request_key",),),
+        PublicationFrozenManifest: (("request_key",),),
+        PublicationApproval: (("request_key",),),
+        PublicationReceipt: (("request_key",), ("plan_id",)),
+        ResearchPromotionBinding: (("request_key",),),
     }
     column_count = missing_columns = missing_uniques = 0
     required_foreign_keys = missing_foreign_keys = 0
@@ -236,13 +246,14 @@ class ReleaseReadinessView(OperationsHealthView):
 
         drift = {
             "case_receipt_mismatches": observed["publication_receipts"]["total_observed_mismatches"],
+            "editorial_receipt_mismatches": observed["editorial_receipts"]["total_observed_mismatches"],
             "source_receipt_mismatches": observed["source_plan_receipts"]["total_observed_mismatches"],
             "source_receipt_sample_complete": observed["source_plan_receipts"]["sample_complete"],
         }
         blockers = list(_PENDING_EXTERNAL_GATES)
         if not history_matches:
             blockers.append("atlas_migration_history_not_current")
-        if drift["case_receipt_mismatches"] or drift["source_receipt_mismatches"]:
+        if any(drift[key] for key in ("case_receipt_mismatches", "source_receipt_mismatches", "editorial_receipt_mismatches")):
             blockers.append("observed_receipt_inconsistencies")
         if not drift["source_receipt_sample_complete"]:
             blockers.append("source_receipt_audit_sample_incomplete")

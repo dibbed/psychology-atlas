@@ -1,6 +1,9 @@
 """P18 owner-only conservative health reader. No shell, secrets or backup writes."""
 from collections import defaultdict
 from datetime import timedelta
+import re
+
+from django.conf import settings
 
 from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
@@ -10,6 +13,10 @@ from rest_framework.response import Response
 
 from .cms_case_publication_models import CasePublicationPlan, CasePublicationReceipt
 from .cms_job_models import AdminArtifact, AdminJob
+from .cms_models import AdminAuditEvent
+from .cms_public_cache import graph_generation
+from .cms_publication_plan_models import PublicationApproval, PublicationReceipt
+from .cms_artifacts import MAX_BYTES
 from .cms_source_models import SourceHistory, SourcePlan, SourcePlanReceipt, SourceSuccessor
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_views import AdminAPIView
@@ -148,7 +155,44 @@ class OperationsHealthView(AdminAPIView):
                 "repair_available": False,
                 "notice": "STRUCTURAL_AND_BOUNDED_RESULT_IDS_ONLY_NOT_FULL_OR_LIVE_SOURCE_RIGHTS_PROOF",
             }
+            # Approval/receipt contradictions, without exposing manifest data or IDs.
+            approvals = PublicationApproval.objects.all()
+            generic_receipts = PublicationReceipt.objects.all()
+            bad_receipts = generic_receipts.filter(
+                ~Q(approval__plan_id=F("plan_id")) | ~Q(approval__manifest_digest=F("plan__manifest_digest"))
+                | ~Q(approval__outcome="approved")
+            ).count()
+            bad_withdrawals = approvals.filter(supersedes_receipt__isnull=False).filter(
+                ~Q(plan_id=F("supersedes_receipt__plan_id"))
+                | ~Q(target=F("supersedes_receipt__approval__target"))
+                | ~Q(manifest_digest=F("supersedes_receipt__plan__manifest_digest"))
+            ).count()
+            latest_audit = AdminAuditEvent.objects.order_by("-pk").values("outcome", "created_at").first()
+            sha = getattr(settings, "ATLAS_BUILD_SHA", "")
+            build_sha = sha.lower() if isinstance(sha, str) and re.fullmatch(r"[a-fA-F0-9]{40}", sha) else None
+            generation = graph_generation()
+            if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{32}", generation):
+                generation = None
             return Response({
+                "runtime": {
+                    "build_sha": build_sha,
+                    "build_sha_source": "configured_build_metadata" if build_sha else "unavailable",
+                    "build_proven": False,
+                    "graph_generation": generation,
+                    "graph_generation_source": "database" if generation else "unavailable",
+                    "last_audit_outcome": (latest_audit["outcome"] if latest_audit and
+                        latest_audit["outcome"] in {"success", "denied", "failed"} else None),
+                    "last_audit_at": latest_audit["created_at"] if latest_audit else None,
+                },
+                "editorial_receipts": {
+                    "scope": "generic_publication_structural_counts_only",
+                    "receipts": generic_receipts.count(),
+                    "withdrawal_decisions": approvals.filter(supersedes_receipt__isnull=False).count(),
+                    "receipt_binding_mismatches": bad_receipts,
+                    "withdrawal_binding_mismatches": bad_withdrawals,
+                    "total_observed_mismatches": bad_receipts + bad_withdrawals,
+                    "full_publication_integrity_proven": False,
+                },
                 "scope": "owner_operational_metadata",
                 "as_of": now.isoformat(),
                 "database": {
@@ -196,6 +240,9 @@ class OperationsHealthView(AdminAPIView):
                     "total": AdminArtifact.objects.count(),
                     "unpurged_bytes": bytes_total,
                     "unpurged_count": artifacts.count(),
+                    "maximum_single_artifact_bytes": MAX_BYTES,
+                    "storage_quota_bytes": None,
+                    "quota_state": "NOT_CONFIGURED",
                 },
                 "publication_receipts": receipt_status,
                 "source_plan_receipts": source_plan_receipts,

@@ -1,3 +1,7 @@
+import csv
+import re
+
+from django.http import HttpResponse
 from rest_framework.response import Response
 from django.utils import timezone
 
@@ -129,6 +133,74 @@ class AuditView(AdminAPIView):
         meta, rows = page(request, AdminAuditEvent.objects.order_by("-id"))
         return Response({**meta, "results": [audit_data(row) for row in rows]})
 
+
+
+class AuditExportView(AdminAPIView):
+    """Export an exact bounded set of already-visible audit metadata.
+
+    No dynamic field selectors or unbounded dumps. Persist a digest of the
+    selection, not the contents of the report.
+    """
+    capability = "cms_audit_export"
+    http_method_names = ["get", "options"]
+    columns = ("id", "created_at", "actor_ref", "actor_type", "action", "outcome",
+               "target_kind", "target_key", "target_id", "base_revision", "new_revision",
+               "changed_fields", "reason", "request_id", "policy_version", "error_code")
+
+    def get(self, request):
+        from .cms_audit import ACTIONS, REASONS, SAFE_FIELDS, TARGET_KINDS
+        from .cms_content import digest
+        from .cms_sessions import current_session
+
+        if set(request.query_params) != {"ids"} or len(request.query_params.getlist("ids")) != 1:
+            raise CMSFailure("INVALID_QUERY", 400)
+        raw = request.query_params["ids"]
+        if len(raw) > 2000:
+            raise CMSFailure("INVALID_QUERY", 400)
+        parts = raw.split(",")
+        if (not 1 <= len(parts) <= 100
+                or any(not re.fullmatch(r"[1-9][0-9]{0,18}", part) for part in parts)):
+            raise CMSFailure("INVALID_QUERY", 400)
+        ids = [int(part) for part in parts]
+        if len(set(ids)) != len(ids) or any(pk >= 2**63 for pk in ids):
+            raise CMSFailure("INVALID_QUERY", 400)
+
+        def token(value, allowed):
+            return value if isinstance(value, str) and value in allowed else ""
+
+        def pattern(value, regex):
+            return value if isinstance(value, str) and re.fullmatch(regex, value) else ""
+
+        with policy_lock() as policy:
+            current_session(request.cms_session.pk, request.user)
+            require(request.user, "cms_audit_view")
+            require(request.user, self.capability)
+            rows = AdminAuditEvent.objects.in_bulk(ids)
+            if set(rows) != set(ids):
+                raise CMSFailure("NOT_FOUND", 404)
+            response = HttpResponse(content_type="text/csv; charset=utf-8")
+            response["Content-Disposition"] = 'attachment; filename="cms-audit-snapshot.csv"'
+            response["X-Content-Type-Options"] = "nosniff"
+            writer = csv.writer(response, lineterminator="\r\n")
+            writer.writerow(self.columns)
+            for identifier in ids:
+                event = rows[identifier]
+                fields = event.diff if isinstance(event.diff, list) else []
+                writer.writerow((
+                    event.pk, event.created_at.isoformat(),
+                    pattern(event.actor_ref, r"[a-f0-9]{64}"),
+                    token(event.actor_type, {"user", "system", "anonymous"}),
+                    token(event.action, ACTIONS), token(event.outcome, {"success", "denied", "failed"}),
+                    token(event.target_kind, TARGET_KINDS), pattern(event.target_key, r"[a-f0-9][a-f0-9-]{0,63}"),
+                    event.target_id, event.base_revision, event.new_revision,
+                    "|".join(sorted({field for field in fields if isinstance(field, str) and field in SAFE_FIELDS})),
+                    token(event.reason, REASONS), str(event.request_id), event.policy_version,
+                    pattern(event.error_code, r"[A-Z][A-Z0-9_]{0,47}"),
+                ))
+            AdminAuditEvent.objects.create(actor=request.user, action="audit.exported", outcome="success",
+                target_kind="audit-export", target_key=digest(ids), reason="OWNER_OPERATION",
+                request_id=self.request_id, policy_version=policy.version)
+            return response
 
 
 class ContentSchemaView(AdminAPIView):

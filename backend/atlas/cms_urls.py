@@ -104,6 +104,7 @@ urlpatterns = [
     path("content/<str:kind>/<str:target_id>/archive/", content.ContentArchiveView.as_view()),
     path("content/<str:kind>/<str:target_id>/raw-preview/", domains.ContentRawView.as_view()),
     path("audit/", content.AuditView.as_view()),
+    path("audit/export.csv/", content.AuditExportView.as_view()),
     path("audit/<int:event_id>/", content.AuditView.as_view()),
     path("auth/csrf/", v.CSRFView.as_view()),
     path("auth/account-recovery/redeem/", recovery.AccountRecoveryRedeemView.as_view()),

@@ -28,6 +28,30 @@ class OwnerHealthTests(SecurityFixture, TestCase):
             self.assertNotIn(sensitive,data_repr)
         self.assertFalse(data["worker"]["alive_confirmed"])
 
+    def test_runtime_metadata_is_measured_or_explicitly_unknown(self):
+        from .cms_public_cache import advance_graph_generation
+        from .cms_artifacts import MAX_BYTES
+        from .cms_models import AdminAuditEvent
+
+        generation = advance_graph_generation()
+        event = AdminAuditEvent.objects.create(actor=self.owner, action="revision.created", outcome="failed")
+        with override_settings(ATLAS_BUILD_SHA="a"*40):
+            result = self.owner_client.get(BASE+"operations/health/")
+            self.assertEqual(result.status_code, 200, result.content[:300])
+            data = result.json()
+        self.assertEqual(data["runtime"]["graph_generation"], generation)
+        self.assertEqual(data["runtime"]["graph_generation_source"], "database")
+        self.assertEqual(data["runtime"]["build_sha"], "a"*40)
+        self.assertFalse(data["runtime"]["build_proven"])
+        self.assertEqual(data["runtime"]["last_audit_outcome"], event.outcome)
+        self.assertEqual(data["artifacts"]["maximum_single_artifact_bytes"], MAX_BYTES)
+        self.assertIsNone(data["artifacts"]["storage_quota_bytes"])
+        self.assertEqual(data["editorial_receipts"]["total_observed_mismatches"], 0)
+        with override_settings(ATLAS_BUILD_SHA="synthetic-secret-not-a-sha"):
+            result = self.owner_client.get(BASE+"operations/health/")
+            self.assertIsNone(result.json()["runtime"]["build_sha"])
+            self.assertNotIn("synthetic-secret", result.content.decode())
+
     def test_worker_poll_observation_is_not_process_liveness_attestation(self):
         from datetime import timedelta
         from unittest.mock import patch
