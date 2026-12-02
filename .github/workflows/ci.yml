@@ -35,6 +35,7 @@ jobs:
         run: |
           echo "SQLITE_PATH=$RUNNER_TEMP/atlas-backend-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sqlite3" >> "$GITHUB_ENV"
           echo "SQLITE_TEST_PATH=$RUNNER_TEMP/atlas-backend-tests-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sqlite3" >> "$GITHUB_ENV"
+          echo "CMS_ARTIFACT_ROOT=$RUNNER_TEMP/atlas-backend-private-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -98,7 +99,7 @@ jobs:
   brain-postgresql:
     name: Brain PostgreSQL publication and concurrency
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:17
@@ -130,6 +131,7 @@ jobs:
         run: |
           echo "SQLITE_PATH=$RUNNER_TEMP/atlas-pg-fallback-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sqlite3" >> "$GITHUB_ENV"
           echo "SQLITE_TEST_PATH=$RUNNER_TEMP/atlas-pg-tests-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sqlite3" >> "$GITHUB_ENV"
+          echo "CMS_ARTIFACT_ROOT=$RUNNER_TEMP/atlas-pg-private-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - name: Set up Python 3.12
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -154,33 +156,11 @@ jobs:
           python manage.py verify_brain_publication
           python ../scripts/profile_atlas_integration.py ./data/atlas-integration-profile-postgres.json --query-plans
 
-      - name: Brain regression and concurrent controlled publication tests
-        run: python manage.py test atlas.tests_v092c_brain_publication atlas.tests_v092_brain_api atlas.tests_v092_brain_staging atlas.tests_v092_brain_relations atlas.tests_v091_brain --noinput --verbosity 2 --durations 10 --timing
-
-      - name: Assessment regression, migration and concurrent controlled publication tests
-        run: python manage.py test atlas.tests_v094_assessments atlas.tests_v094_assessment_migrations --noinput --verbosity 2 --durations 10 --timing
-
-      - name: Global Search and Knowledge Graph integration tests
+      - name: Full PostgreSQL backend regression including publication and concurrency
         env:
           PYTHONUNBUFFERED: "1"
           PGOPTIONS: "-c statement_timeout=60000 -c lock_timeout=15000"
-        run: python manage.py test atlas.tests_v095_integration atlas.tests.V063KnowledgeApiTests --noinput --verbosity 2 --durations 10 --timing
-
-      - name: Publication selections and live dependency concurrency
-        run: python manage.py test atlas.tests_v100_p16_learning_fingerprints atlas.tests_v100_p16_domain_preflight atlas.tests_v100_p16_selections atlas.tests_v100_p16_selection_concurrency --noinput --verbosity 2 --timing
-
-      - name: Admin security, revision, audit, migration and concurrency tests
-        run: python manage.py test atlas.tests_v100_p01 atlas.tests_v100_p02 atlas.tests_v100_p03 atlas.tests_v100_p04 atlas.tests_v100_p05_sources atlas.tests_v100_p05_governance atlas.tests_v100_p05_integration atlas.tests_v100_p05_public atlas.tests_v100_p06_jobs atlas.tests_v100_p06_artifacts atlas.tests_v100_p06_research atlas.tests_v100_p06_integration atlas.tests_v100_p07_domains atlas.tests_v100_p07_content atlas.tests_v100_p07_integration atlas.tests_v100_p08_therapy atlas.tests_v100_p12_case_preview atlas.tests_v100_p16_case_publication atlas.tests_v100_p16_publication_preflight atlas.tests.V075CaseConcurrencyTests --noinput --verbosity 2 --timing
-
-
-      - name: Learning editor metadata and history preservation
-        run: python manage.py test atlas.tests_v100_p13_learning atlas.tests_v100_p13_flashcards atlas.tests_v100_p13_practice atlas.tests_v100_p13_archive atlas.tests_v100_p13_learning_io --noinput --verbosity 2 --timing
-
-      - name: Account roles and purpose-bound privacy
-        run: python manage.py test atlas.tests_v100_p14_users atlas.tests_v100_p14_privacy atlas.tests_v100_p14_privacy_export --noinput --verbosity 2 --timing
-
-      - name: Controlled study operations and learner lifecycle
-        run: python manage.py test atlas.tests_v100_p15_actions atlas.tests_v100_p15_study_ops atlas.tests.V081StudyPlanningFoundationTests atlas.tests.V082StudyBlockSchedulerTests atlas.tests_v084_sessions --noinput --verbosity 2 --timing
+        run: python manage.py test atlas --noinput --verbosity 2 --durations 10 --timing
 
   frontend-build:
     name: Frontend typecheck and build
