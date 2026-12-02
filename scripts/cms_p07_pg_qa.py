@@ -12,6 +12,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 PYTHON = BACKEND / ".venv" / "Scripts" / "python.exe"
+# An immutable git archive has no venv. Reuse the invoking venv, not a copied
+# or linked environment, while running all source files from the archive.
+if not PYTHON.is_file() and sys.prefix != sys.base_prefix:
+    PYTHON = Path(sys.executable)
 BIN = Path(os.environ.get("CMS_QA_POSTGRES_BIN", r"C:\Program Files\PostgreSQL\17\bin"))
 if os.name != "nt" or not PYTHON.is_file():
     raise SystemExit("This optional local PG harness is for the project's Windows venv only")
@@ -78,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="atlas-p07-pg-") as directory:
         started = True
         run([BIN / "createdb.exe", "-h", "127.0.0.1", "-p", str(port), "-U", "p07_disposable", "atlas_p07_disposable"], timeout=30)
         print("P07_PG_STEP:tests", flush=True)
-        args = [PYTHON, "manage.py", "test", *TESTS, "--noinput", "--verbosity=1"]
+        args = [PYTHON, "manage.py", "test", *TESTS, "--noinput", "--verbosity=2" if FULL_SUITE else "--verbosity=1"]
         if RESTORE_REHEARSAL:
             from cms_p21_synthetic_pg_restore_qa import run_rehearsal
             test_result = run_rehearsal(owned, env, run, BIN, port)
