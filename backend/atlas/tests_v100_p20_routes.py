@@ -48,6 +48,10 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
         expected = {kind for kind in REGISTRY if domain_for(kind) == "therapy"}
         self.assertTrue(expected)
         self.assertEqual(kinds, expected)
+        self.assertEqual(set(client.get(BASE + "me/").json()["ready_content_kinds"]), expected)
+        for route in ("reviews/", "reviews/policy/"):
+            response = client.get(BASE + route)
+            self.assertEqual(response.status_code, 200, response.content[:400])
         for kind in sorted(REGISTRY):
             with self.subTest(kind=kind):
                 result = client.get(BASE + f"content/{kind}/")
@@ -59,6 +63,10 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
             codename="cms_therapy_view",
         ).first().user_set.remove(actor)
         self.assertEqual(client.get(BASE + "content/schema/").json()["kinds"], [])
+        self.assertEqual(client.get(BASE + "me/").json()["ready_content_kinds"], [])
+        for route in ("reviews/", "reviews/policy/"):
+            response = client.get(BASE + route)
+            self.assertEqual(response.status_code, 403, response.content[:400])
         denied = client.get(BASE + "content/therapy/")
         self.assertEqual(denied.status_code, 403, denied.content[:400])
         self.assertEqual(denied.json()["code"], "PERMISSION_DENIED")

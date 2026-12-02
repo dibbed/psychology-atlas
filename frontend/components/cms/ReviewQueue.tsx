@@ -16,14 +16,14 @@ const taskStatusLabels: Record<ReviewSummary["tasks"][number]["status"], string>
 };
 
 export default function ReviewQueue() {
-  const { can, leave } = useCms();
+  const { me, leave } = useCms();
   const {schemas, error: schemaError, retry: retrySchemas} = useDomainSchemas();
   const [query, setQuery] = useState<URLSearchParams>();
   const [data, setData] = useState<ReviewQueuePage>();
   const [error, setError] = useState<unknown>();
   const [retry, setRetry] = useState(0);
   const [columns, setColumns] = useState<Record<string,boolean>>({tasks:true,public_eligibility:true});
-  const allowed = can("cms_core_view") || can("cms_dsm_view");
+  const allowed = me.ready_content_kinds.length > 0;
 
   useEffect(() => { setQuery(new URLSearchParams(location.search)); }, []);
   useEffect(() => {

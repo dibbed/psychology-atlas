@@ -30,9 +30,26 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  const pending=page.waitForEvent("download");await link.click();const download=await pending;
  const csv=fs.readFileSync(await download.path(),"utf8");check(csv.includes("actor_ref")&&csv.includes("request_id")&&download.suggestedFilename()==="cms-audit-snapshot.csv","Audited CSV downloaded");
  check(ids.length>0&&ids.length<=100&&csv.trim().split(/\r?\n/).length===ids.length+1,"Bounded snapshot row count");
+ const readinessResponse=page.waitForResponse(r=>r.url().includes("/operations/release-readiness")&&r.request().method()==="GET"&&!(r.status()>=300&&r.status()<400));
  await page.goto(origin+"/admin-console/operations");await page.getByRole("heading",{name:"فرادادهٔ نسخه و Cache"}).waitFor();
+ const readiness=await readinessResponse;check(readiness.status()===200,"Owner receives actual schema readiness (HTTP "+readiness.status()+")");
+ const db=(await readiness.json()).database;
+ check(db.runtime_tables_present&&db.runtime_required_nullability_present&&db.required_runtime_table_count>=188,"Managed schema verified by backend");
+ const tableLabel=page.getByText("جدول‌های مدیریت‌شدهٔ مورد انتظار:",{exact:false});await tableLabel.waitFor();
+ check((await tableLabel.textContent()).includes(db.required_runtime_table_count.toLocaleString("fa-IR")),"Managed table count rendered from API");
+ check(await page.getByText("محدودیت NOT NULL مورد انتظار:",{exact:false}).isVisible(),"Required nullability visible");
  check(await page.getByText("Generation مشترک Graph:",{exact:false}).isVisible(),"Live runtime metadata visible");
  await page.setViewportSize({width:320,height:790});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"320px RTL operations fits");await shot(page,"01-operations");
+ const scoped=await login(fixture.users.scoped);
+ await scoped.getByRole("link",{name:"بررسی پیشنهادها",exact:true}).click();
+ await scoped.getByTestId("review-queue").waitFor();
+ const kinds=await scoped.locator('select[name="kind"] option').evaluateAll(rows=>rows.map(r=>r.value).filter(Boolean));
+ check(kinds.length>0&&kinds.every(kind=>kind.startsWith("brain-")),"Brain-only reviewer sees its authorized kinds");
+ await scoped.getByRole("link",{name:"سیاست بررسی",exact:true}).click();
+ await scoped.getByRole("heading",{name:"سیاست ذخیره‌شدهٔ سرور"}).waitFor();
+ const policyResponse=await scoped.request.get(api+"/api/admin/reviews/policy/");
+ check(policyResponse.ok(),"Scoped reviewer can read policy API");
+ check(await scoped.getByTestId("review-policy-form").count()===0,"Read-only policy does not expose MFA mutation form");
  check(report.errors.length===0,"No unhandled browser errors");report.status="PASS";
  }catch(e){report.status="FAIL";report.error=String(e);console.error(String(e));process.exitCode=1}
  finally{if(browser)await browser.close();for(const child of children.reverse()){if(child.exitCode===null)child.kill()}fs.writeFileSync(path.join(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,checks:report.checks.length,report:path.join(out,"report.json")}));}

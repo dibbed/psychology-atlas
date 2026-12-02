@@ -15,7 +15,7 @@ type PolicyImpact = { current_version: number; current_mode: Policy["mode"]; nex
 
 export default function ReviewPolicy() {
   const { me, can, setDirty, leave } = useCms();
-  const allowed = can("cms_core_view");
+  const allowed = me.ready_content_kinds.length > 0;
   const editable = allowed && can("cms_owner") && can("cms_settings_edit");
   const [base, setBase] = useState<Snapshot>();
   const [mode, setMode] = useState<Policy["mode"]>("solo_owner");
@@ -155,7 +155,7 @@ export default function ReviewPolicy() {
     <a className="cms-link" href="/admin-console/reviews">بازگشت به صف بازبینی</a>
     <div className="cms-title">
       <h1>سیاست بازبینی محتوای مرجع</h1>
-      <p className="muted">این سیاست فقط بررسی پیشنهادهای محتوای مرجع (core) را کنترل می‌کند.</p>
+      <p className="muted">این سیاست مشترک، بررسی پیشنهادهای ثبت‌شده در حوزه‌های محتوای مرجع را کنترل می‌کند؛ تأیید انتشار مستقل است.</p>
     </div>
     <p className="cms-notice">مجوز تنظیمات در این بخش فقط برای تغییر سیاست بازبینی محتوای مرجع فعال است. تغییر به مالک دارای هر دو مجوز مالک و ویرایش تنظیمات، همراه با تأیید دومرحله‌ای متصل به همین تغییر، محدود است.</p>
     <p className="cms-notice">تصمیم‌های قبلی تغییر یا حذف نمی‌شوند. با تغییر سیاست، تصمیم‌های وابسته به سیاست قبلی با علت «{reviewReasonLabels.POLICY_CHANGED}» دیگر معتبر نیستند. واجد شرایط بودن برای تأیید، به معنای انتشار نیست؛ تغییر سیاست محتوای عمومی را منتشر نمی‌کند.</p>
@@ -170,7 +170,7 @@ export default function ReviewPolicy() {
       <section className="card stack" aria-labelledby="review-policy-current-title">
         <h2 id="review-policy-current-title">سیاست ذخیره‌شدهٔ سرور</h2>
         <dl className="cms-audit-detail">
-          <div><dt>محدوده</dt><dd>محتوای مرجع (core)</dd></div>
+          <div><dt>محدوده</dt><dd>همهٔ حوزه‌های ثبت‌شده در چرخهٔ بررسی محتوای مرجع</dd></div>
           <div><dt>سیاست فعلی</dt><dd>{reviewPolicyLabels[base.data.mode]}</dd></div>
           <div><dt>نسخهٔ سیاست</dt><dd>{faNumber(base.data.version)}</dd></div>
         </dl>

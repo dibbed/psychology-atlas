@@ -39,7 +39,7 @@ export default function SettingsCatalog(){
     {loading&&!snapshot&&<CmsState loading/>}
     {snapshot&&<section className="card stack" aria-label="تنظیم نسخه‌دار سیاست بازبینی">
       <h2>سیاست بازبینی پیشنهادهای محتوای مرجع</h2>
-      <p>حوزهٔ مصرف‌کننده: <strong>Core Review</strong>، مسیر واقعی <code dir="ltr">ReviewPolicy.mode</code></p>
+      <p>حوزهٔ مصرف‌کننده: <strong>چرخهٔ مشترک بررسی محتوای مرجع</strong>، مسیر واقعی <code dir="ltr">ReviewPolicy.mode</code></p>
       <p>مقدار ثبت‌شده: <strong>{modeName[snapshot.mode]}</strong></p>
       <p>نسخهٔ فعلی: <strong>{snapshot.version.toLocaleString("fa-IR")}</strong>؛
         تغییرهای ثبت‌شده: {snapshot.history.count.toLocaleString("fa-IR")}</p>
