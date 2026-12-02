@@ -7,6 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .study_evidence import eligible_evidence
+
 from .cms_policy import policy_lock
 
 from .models import (
@@ -50,7 +52,7 @@ def record_activity(user, activity_type, **links):
 
     if activity_type in {StudyActivity.Kind.DISORDER_VIEW, StudyActivity.Kind.CONCEPT_VIEW}:
         since = timezone.now() - timedelta(minutes=5)
-        qs = StudyActivity.objects.filter(user=user, activity_type=activity_type, occurred_at__gte=since)
+        qs = eligible_evidence(StudyActivity.objects.filter(user=user, activity_type=activity_type, occurred_at__gte=since), "activity")
         for key in ("disorder", "concept"):
             if key in payload:
                 qs = qs.filter(**{key: payload[key]})
@@ -223,7 +225,7 @@ def get_review_queue(user, *, limit=20, concept_slug=None, disorder_slug=None):
 def current_streak(user):
     today = timezone.localdate()
     dates = set(
-        StudyActivity.objects.filter(user=user, occurred_at__date__lte=today)
+        eligible_evidence(StudyActivity.objects.filter(user=user, occurred_at__date__lte=today), "activity")
         .values_list("occurred_at__date", flat=True)
         .distinct()
     )
@@ -253,10 +255,10 @@ def activity_heatmap(user, *, days=42):
     counts = {}
     activity_kinds_by_day = {}
 
-    for day, kind in StudyActivity.objects.filter(
+    for day, kind in eligible_evidence(StudyActivity.objects.filter(
         user=user,
         occurred_at__date__gte=start,
-    ).values_list("occurred_at__date", "activity_type"):
+    ), "activity").values_list("occurred_at__date", "activity_type"):
         counts[day] = counts.get(day, 0) + 1
         activity_kinds_by_day.setdefault(day, set()).add(kind)
 

@@ -235,6 +235,50 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
             if name not in ("UserProgress", "UserConceptProgress", "UserFlashcardProgress"):
                 self.assertEqual(self.history()[name], old)
 
+    def test_activity_invalidation_is_compensatory_and_subject_bound(self):
+        from .models import StudyActivity
+        from .learning import activity_heatmap, record_activity
+        from .cms_study_operation_models import StudyOperationReceipt
+        stamp = timezone.now() - timedelta(days=5)
+        row = StudyActivity.objects.create(user=self.normal, activity_type=StudyActivity.Kind.FLASHCARD_REVIEW,
+            flashcard=self.historical_card, occurred_at=stamp)
+        foreign = StudyActivity.objects.create(user=self.scoped, activity_type=StudyActivity.Kind.FLASHCARD_REVIEW,
+            flashcard=self.historical_card, occurred_at=stamp)
+        before = self.history()
+        day = timezone.localtime(stamp).date().isoformat()
+        def count(user):
+            return next(item["count"] for item in activity_heatmap(user) if item["date"] == day)
+        self.assertEqual(count(self.normal), 1)
+        body = self.intent("activity", row.pk, "invalidate")
+        self.authorize(body)
+        self.assertEqual(self.apply(body, route=f"users/{self.scoped.pk}/study/operate/").status_code, 404)
+        with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
+            self.assertEqual(self.apply(body).status_code, 503)
+        self.assertEqual(count(self.normal), 1)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.assertEqual(count(self.normal), 0)
+        self.assertEqual(count(self.scoped), 1)
+        self.assertEqual(self.history(), before)
+        snapshot = self.inspect("activity", row.pk)
+        self.assertEqual(snapshot["actions"], [])
+        self.assertEqual(snapshot["etag"], response.json()["etag"])
+        self.assertEqual(StudyOperationReceipt.objects.filter(action="invalidate").count(), 1)
+        stale = {**body, "request_key": str(uuid.uuid4())}
+        self.authorize(stale)
+        self.assertEqual(self.apply(stale).status_code, 412)
+        fresh = {**stale, "etag": snapshot["etag"]}
+        self.authorize(fresh)
+        self.assertEqual(self.apply(fresh).status_code, 409)
+        # A fresh real view cannot be deduplicated against an invalidated event.
+        viewed = record_activity(self.normal, StudyActivity.Kind.DISORDER_VIEW, disorder=self.disorder)
+        body = self.intent("activity", viewed.pk, "invalidate")
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertNotEqual(record_activity(self.normal, StudyActivity.Kind.DISORDER_VIEW,
+            disorder=self.disorder).pk, viewed.pk)
+
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")
         self.authorize(body)

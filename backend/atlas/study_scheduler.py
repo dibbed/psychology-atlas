@@ -16,6 +16,7 @@ from django.utils.dateparse import parse_date
 from . import models
 from .cms_public_rights import public_items
 from .learning import available_flashcards
+from .study_evidence import eligible_evidence
 from .study_planning import (
     SCOPE_TARGETS,
     StudyPlanningError,
@@ -1309,11 +1310,11 @@ def _canonical_completion_evidence(block, user):
             for value in metadata.get("disorder_ids", [])
             if isinstance(value, int) and not isinstance(value, bool)
         ]
-        activity = models.StudyActivity.objects.filter(
+        activity = eligible_evidence(models.StudyActivity.objects.filter(
             user=user,
             activity_type=models.StudyActivity.Kind.FLASHCARD_REVIEW,
             occurred_at__gte=since,
-        )
+        ), "activity")
         if concept_ids or disorder_ids:
             activity = activity.filter(
                 Q(flashcard__concept_id__in=concept_ids)

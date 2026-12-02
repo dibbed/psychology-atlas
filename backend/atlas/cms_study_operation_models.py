@@ -10,6 +10,7 @@ class StudyOperationReceipt(AppendOnlyModel):
     actor_ref = models.CharField(max_length=64)
     kind = models.CharField(max_length=24)
     resource_id = models.PositiveBigIntegerField()
+    subject_id = models.PositiveBigIntegerField(null=True, blank=True)
     action = models.CharField(max_length=16)
     request_key = models.UUIDField(unique=True)
     request_digest = models.CharField(max_length=64)
@@ -27,4 +28,6 @@ class StudyOperationReceipt(AppendOnlyModel):
             | models.Q(kind="block", action__in=("reschedule", "skip", "unlock", "repair_stuck"))
             | models.Q(kind="session", action="abandon")
             | models.Q(kind__in=("disorder_progress", "concept_progress"), action="reduce_progress")
-            | models.Q(kind="flashcard_srs", action="reset_srs")), name="ck_study_support_action")]
+            | models.Q(kind="flashcard_srs", action="reset_srs")
+            | models.Q(kind="activity", action="invalidate", subject_id__isnull=False)), name="ck_study_support_action"),
+            models.UniqueConstraint(fields=("kind", "resource_id", "subject_id"), condition=models.Q(action="invalidate"), name="uq_study_evidence_invalidation")]

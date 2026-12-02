@@ -19,7 +19,8 @@ from .cms_sessions import consume_step_up, current_session
 from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
 from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
-from .models import UserProgress, UserConceptProgress, UserFlashcardProgress
+from .models import UserProgress, UserConceptProgress, UserFlashcardProgress, StudyActivity
+from .study_evidence import eligible_evidence
 from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
 from .study_scheduler import (_generate_study_plan_once, reschedule_study_block, skip_study_block,
@@ -27,10 +28,10 @@ from .study_scheduler import (_generate_study_plan_once, reschedule_study_block,
 from .study_sessions import StudySessionError, abandon_session
 
 MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings,
-    "disorder_progress": UserProgress, "concept_progress": UserConceptProgress, "flashcard_srs": UserFlashcardProgress}
+    "disorder_progress": UserProgress, "concept_progress": UserConceptProgress, "flashcard_srs": UserFlashcardProgress, "activity": StudyActivity}
 ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
     "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"},
-    "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}}
+    "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}, "activity": {"invalidate"}}
 CONFIG_FIELDS = {"settings_update": {"study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on"},
     "availability": {"availability"}, "scopes": {"scopes"}, "reduce_progress": {"progress_percent"}}
 SETTINGS_FIELDS = ("study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on")
@@ -38,6 +39,7 @@ PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "gen
 PROGRESS_FIELDS = ("status", "progress_percent", "completed_at")
 SRS_FIELDS = ("state", "due_at", "interval_days", "ease_factor", "repetitions", "lapses", "last_rating", "last_reviewed_at")
 FIELDS = {
+    "activity": ("id", "user_id", "activity_type", "occurred_at", "disorder_id", "concept_id", "quiz_id", "clinical_case_id", "flashcard_id", "therapy_id"),
     "disorder_progress": ("id", "user_id", "disorder_id", *PROGRESS_FIELDS, "last_viewed_at", "updated_at"),
     "concept_progress": ("id", "user_id", "concept_id", *PROGRESS_FIELDS, "last_viewed_at", "last_reviewed_at", "updated_at"),
     "flashcard_srs": ("id", "user_id", "flashcard_id", *SRS_FIELDS, "updated_at"),
@@ -52,11 +54,12 @@ FIELDS = {
 REQUIRED = {"cms_user_view", "cms_study_view", "cms_study_correct"}
 
 
-def snapshots(kind, rows):
+def snapshots(kind, rows, *, invalidating=False):
     fields = FIELDS[kind] + (tuple("plan__"+field for field in PLAN_FIELDS) if kind in {"block", "session"} else ())
     result = {}
     states = list(rows.values(*fields))
     configuration = {}
+    eligible_ids = set(eligible_evidence(rows, kind).values_list("pk", flat=True)) if kind == "activity" and not invalidating else set()
     if kind == "plan":
         ids = [row["id"] for row in states]
         settings = {row["user_id"]: row for row in UserStudySettings.objects.filter(
@@ -85,6 +88,8 @@ def snapshots(kind, rows):
             state["configuration"] = configuration[state["id"]]
         elif kind == "block":
             state["active_session"] = state["id"] in active_blocks
+        if kind == "activity":
+            state["eligible"] = state["id"] in eligible_ids
         raw = json.dumps(state, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
         tag = '"'+hashlib.sha256(raw.encode()).hexdigest()+'"'
         actions = []
@@ -112,7 +117,11 @@ def snapshots(kind, rows):
             actions = ["reduce_progress"]
         elif kind == "flashcard_srs" and (state["state"] != "new" or state["last_reviewed_at"] is not None):
             actions = ["reset_srs"]
+        elif kind == "activity" and state["eligible"]:
+            actions = ["invalidate"]
         operation = {"kind": kind, "etag": tag, "actions": actions}
+        if kind == "activity":
+            operation["eligible"] = state["eligible"]
         if kind in {"disorder_progress", "concept_progress"}:
             operation["configuration"] = {"progress_percent": state["progress_percent"]}
         if kind == "settings":
@@ -135,7 +144,7 @@ def snapshots(kind, rows):
 
 def add_operations(actor, scope, selected, results):
     kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session", "study_settings": "settings", "disorder_progress": "disorder_progress",
-        "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs"}.get(scope)
+        "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activities": "activity"}.get(scope)
     if kind and REQUIRED <= effective_permissions(actor):
         operations = snapshots(kind, selected)
         for row in results:
@@ -170,7 +179,7 @@ def operation_request(data):
 
 def _locked_target(subject, kind, identifier):
     rows = MODELS[kind].objects
-    if kind in {"settings", "disorder_progress", "concept_progress", "flashcard_srs"}:
+    if kind in {"settings", "disorder_progress", "concept_progress", "flashcard_srs", "activity"}:
         row = rows.select_for_update().filter(pk=identifier, user=subject).first()
         if row is None:
             raise CMSFailure("NOT_FOUND", 404)
@@ -260,7 +269,9 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
         before_state, after_state = {}, {}
         try:
-            if data["action"] == "reduce_progress":
+            if data["action"] == "invalidate":
+                before_state, after_state = {"eligible": True}, {"eligible": False}
+            elif data["action"] == "reduce_progress":
                 before_state, after_state = _correct_progress(row, data["configuration"]["progress_percent"])
             elif data["action"] == "reset_srs":
                 before_state, after_state = _reset_srs(row)
@@ -289,9 +300,9 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
                 (skip_study_block if data["action"] == "skip" else unlock_study_block)(subject, identifier)
         except (StudyPlanningError, StudySessionError) as exc:
             raise CMSFailure(exc.code.upper(), exc.status_code)
-        after = snapshots(kind, rows)[row.pk]["etag"]
+        after = snapshots(kind, rows, invalidating=data["action"] == "invalidate")[row.pk]["etag"]
         receipt = StudyOperationReceipt.objects.create(actor=actor, actor_ref=attribution(actor.pk), kind=kind,
-            resource_id=identifier, action=data["action"], request_key=data["request_key"], request_digest=digest,
+            resource_id=identifier, subject_id=subject_id, action=data["action"], request_key=data["request_key"], request_digest=digest,
             before_etag=expected, after_etag=after, before_state=before_state, after_state=after_state)
         AdminAuditEvent.objects.create(actor=actor, action="study.operated", outcome="success", target_kind="user",
             target_id=subject_id, target_key=str(receipt.request_key), reason="STUDY_SUPPORT",

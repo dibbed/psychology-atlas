@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
 from .cms_jwt import VersionedRefreshToken as RefreshToken
 
+from .study_evidence import eligible_evidence
 from . import models as atlas_models
 from .assessment_views import AssessmentSerializer, loaded_instruments, public_sets
 from .brain_publication import NESTED_LIMIT, NONBLANK_PATTERN, public_anatomy, public_sources
@@ -702,7 +703,7 @@ def dashboard(request):
     for value in concept_progress_qs.values_list("last_viewed_at", flat=True):
         if value:
             activity_dates.add(value.date())
-    for value in StudyActivity.objects.filter(user=request.user).values_list("occurred_at", flat=True):
+    for value in eligible_evidence(StudyActivity.objects.filter(user=request.user), "activity").values_list("occurred_at", flat=True):
         if value:
             activity_dates.add(value.date())
 
