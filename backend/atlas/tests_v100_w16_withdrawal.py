@@ -58,6 +58,68 @@ class PublicationWithdrawalTests(PublicationFixture, TestCase):
         status = self.ok(self.editor.get(BASE + f"publication/plans/{plan['id']}/release/"))
         self.assertEqual(status["approval"]["supersedes_receipt_id"], receipt["id"])
 
+    def test_receipt_bound_withdrawal_across_editorial_domains(self):
+        from .cms_domains import DOMAIN_SPECS
+        from .cms_public_cache import graph_generation
+
+        cases = (
+            ("therapy", "technique", {"slug": "w16-therapy", "name_en": "W16 therapy",
+             "limitations": "Synthetic limitation"}, "techniques", ("metadata", "text")),
+            ("history", "timeline-event", {"slug": "w16-history", "title_en": "W16 history",
+             "date_precision": "year", "year_start": 1950, "event_type": "publication"},
+             "timeline", ("metadata",)),
+            ("brain", "brain-anatomical-entity", {"slug": "w16-brain", "name_en": "W16 brain",
+             "kind": "region", "laterality": "bilateral"}, "brain-anatomy", ("metadata",)),
+            ("assessment", "assessment-instrument", {"slug": "w16-assessment", "name_en": "W16 assessment"},
+             "assessments", ("metadata",)),
+        )
+        for domain, kind, payload, route, materials in cases:
+            with self.subTest(domain=domain):
+                slug = payload["slug"]
+                state = self.draft(kind, payload)
+                self.review(state)
+                for material in materials:
+                    self.rights(state, domain, material)
+                plan = self.freeze(domain, state)
+                path = f"/api/{route}/{slug}/"
+                self.assertEqual(self.client.get(path).status_code, 404)
+                search = self.ok(self.client.get("/api/search/", {"q": slug}))
+                self.assertEqual(search.pop("query"), slug)
+                self.assertNotIn(slug, str(search))
+                self.ok(self.act(plan, "approve", proof=True), 201)
+                receipt = self.ok(self.act(plan, "apply", proof=True), 201)
+                self.assertContains(self.client.get(path), slug)
+                search = self.ok(self.client.get("/api/search/", {"q": slug}))
+                self.assertEqual(search.pop("query"), slug)
+                key = {"therapy": "techniques", "history": "timeline_events",
+                       "brain": "brain_entities", "assessment": "assessments"}[domain]
+                self.assertIn(slug, {row["slug"] for row in search[key]})
+                self.assertContains(self.client.get("/api/concept-map/"), slug)
+                model = DOMAIN_SPECS[kind]["model"]
+                state.refresh_from_db()
+                before = model.objects.filter(pk=state.canonical_pk).values().get()
+                revisions = list(state.revisions.order_by("pk").values())
+                token = graph_generation()
+                data = self.request_data(plan, receipt_id=receipt["id"], reason="PUBLICATION_SAFETY")
+                self.code(self.act(plan, "emergency_withdraw", data), "STEP_UP_REQUIRED")
+                self.step_up(self.editor, self.owner, "publication_emergency_withdraw", plan["id"], data)
+                with patch("atlas.cms_editorial_publication._audit", side_effect=CMSFailure("TEST_ATOMIC_ROLLBACK", 503)):
+                    self.code(self.act(plan, "emergency_withdraw", data), "TEST_ATOMIC_ROLLBACK", 503)
+                self.assertEqual(graph_generation(), token)
+                self.assertContains(self.client.get(path), slug)
+                result = self.ok(self.act(plan, "emergency_withdraw", data, proof=True), 201)
+                self.assertEqual(result["supersedes_receipt_id"], receipt["id"])
+                self.assertTrue(self.ok(self.act(plan, "emergency_withdraw", data))["recovered"])
+                self.assertNotEqual(graph_generation(), token)
+                self.assertEqual(self.client.get(path).status_code, 404)
+                search = self.ok(self.client.get("/api/search/", {"q": slug}))
+                self.assertEqual(search.pop("query"), slug)
+                self.assertNotIn(slug, str(search))
+                self.assertNotContains(self.client.get("/api/concept-map/"), slug)
+                self.assertEqual(model.objects.filter(pk=state.canonical_pk).values().get(), before)
+                self.assertEqual(list(state.revisions.order_by("pk").values()), revisions)
+                self.assertTrue(PublicationReceipt.objects.filter(pk=receipt["id"]).exists())
+
     def test_withdrawal_does_not_require_current_scientific_approval_and_never_reapplies(self):
         state, plan, receipt = self.published()
         from .cms_review_models import ReviewPolicy
