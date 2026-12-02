@@ -38,7 +38,7 @@ export type ReviewDecision = {
   revision_hash: string; dependency_digest: string; policy_version: number; policy_mode: ReviewPolicy["mode"];
   self_review: boolean; supersedes: number | null; created_at: string;
 };
-export type ReviewPolicyHistory = { version: number; previous_mode: ReviewPolicy["mode"]; mode: ReviewPolicy["mode"]; reason: string; created_at: string };
+export type ReviewPolicyHistory = { version: number; previous_mode: ReviewPolicy["mode"]; mode: ReviewPolicy["mode"]; reason: string; created_at: string; restores_version?: number | null };
 export type ReviewPolicyDetail = ReviewPolicy & { reason_codes: string[]; history: CmsPage<ReviewPolicyHistory> };
 export const reviewKindLabels: Record<ReviewKind, string> = { category: "دسته‌بندی", disorder: "اختلال" };
 export const reviewFieldLabels: Record<string, string> = {

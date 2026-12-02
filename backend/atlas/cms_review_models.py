@@ -16,6 +16,7 @@ class ReviewPolicy(models.Model):
 
 class ReviewPolicyRevision(AppendOnlyModel):
     version = models.PositiveBigIntegerField(unique=True)
+    restores_version = models.PositiveBigIntegerField(null=True, blank=True)
     previous_mode = models.CharField(max_length=16)
     mode = models.CharField(max_length=16)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)

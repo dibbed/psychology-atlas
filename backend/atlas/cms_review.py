@@ -1,6 +1,6 @@
 """P04 review workflow. Decisions authorize an exact proposal, never a public write."""
 from django.contrib.auth.models import User
-from django.db.models import F
+from django.db.models import F, OuterRef, Subquery
 from rest_framework.exceptions import ValidationError
 
 from .brain_publication import source_is_resolved
@@ -373,6 +373,44 @@ def reopen_review(actor_id, session_id, kind, target_id, expected, request_id):
         return state
 
 
+def validate_policy_change(policy, expected, data):
+    if policy.version != expected:
+        raise CMSFailure("STALE_REVISION", 412)
+    if (type(data.get("mode")) is not str or data["mode"] not in {"solo_owner", "two_person"}
+            or type(data.get("reason")) is not str or data["reason"] not in POLICY_REASONS):
+        raise CMSFailure("INVALID_POLICY", 400)
+    if "restores_version" in data:
+        version = data["restores_version"]
+        if type(version) is not int or not 0 <= version < policy.version:
+            raise CMSFailure("INVALID_POLICY", 400)
+        historical = (ReviewPolicyRevision.objects.filter(version=version).values_list("mode", flat=True).first()
+                      if version else ReviewPolicyRevision.objects.filter(version=1).values_list("previous_mode", flat=True).first())
+        if historical != data["mode"]:
+            raise CMSFailure("INVALID_POLICY", 400)
+    if data["mode"] == policy.mode:
+        raise CMSFailure("POLICY_UNCHANGED", 409)
+
+
+def preview_review_policy(actor_id, session_id, expected, data):
+    with policy_lock():
+        actor = User.objects.get(pk=actor_id)
+        current_session(session_id, actor)
+        require(actor, "cms_owner")
+        require(actor, "cms_settings_edit")
+        policy = ReviewPolicy.objects.select_for_update().get(pk=1)
+        validate_policy_change(policy, expected, data)
+        # Match latest_tasks(): only the latest submitted subject per state.
+        latest = ReviewTask.objects.filter(subject__state_id=OuterRef("subject__state_id")).order_by(
+            "-subject__sequence").values("subject_id")[:1]
+        rows = ReviewTask.objects.filter(subject_id=Subquery(latest),
+            subject__state__current_revision__status__in=("submitted", "in_review", "approved"),
+            policy_version=policy.version, policy_mode=policy.mode)
+        return {"current_version": policy.version, "current_mode": policy.mode, "next_mode": data["mode"],
+                "restores_version": data.get("restores_version"), "affected_tasks": rows.count(),
+                "affected_records": rows.values("subject__state_id").distinct().count(),
+                "public_write": False, "prior_approval_validity_proven": False}
+
+
 def change_review_policy(actor_id, session_id, expected, data, request_id):
     with policy_lock():
         actor = User.objects.get(pk=actor_id)
@@ -380,16 +418,10 @@ def change_review_policy(actor_id, session_id, expected, data, request_id):
         require(actor, "cms_owner")
         require(actor, "cms_settings_edit")
         policy = ReviewPolicy.objects.select_for_update().get(pk=1)
-        if policy.version != expected:
-            raise CMSFailure("STALE_REVISION", 412)
-        if (type(data.get("mode")) is not str or data["mode"] not in {"solo_owner", "two_person"}
-                or type(data.get("reason")) is not str or data["reason"] not in POLICY_REASONS):
-            raise CMSFailure("INVALID_POLICY", 400)
-        if data["mode"] == policy.mode:
-            raise CMSFailure("POLICY_UNCHANGED", 409)
+        validate_policy_change(policy, expected, data)
         consume_step_up(session_id, actor, "review_policy", 1, data)
         ReviewPolicyRevision.objects.create(version=policy.version + 1, previous_mode=policy.mode,
-            mode=data["mode"], actor=actor, reason=data["reason"])
+            mode=data["mode"], actor=actor, reason=data["reason"], restores_version=data.get("restores_version"))
         AdminAuditEvent.objects.create(actor=actor, action="review.policy", outcome="success", target_kind="",
             target_key="1", base_revision=policy.version, new_revision=policy.version + 1,
             diff=["mode"], reason=data["reason"], policy_version=policy.version, request_id=request_id)

@@ -145,6 +145,8 @@ async function main() {
   await page.locator("#review-policy-reason").selectOption("TEAM_POLICY");
   await page.locator("#review-policy-method").selectOption("recovery");
   await page.locator("#review-policy-token").fill(fixture.users.owner.tokens[1]);
+  await page.getByTestId("review-policy-preview").click();
+  await page.getByRole("region", {name: "پیش‌نمایش اثر سیاست"}).waitFor();
   await page.getByTestId("review-policy-save").click();
   await waitForState("/reviews/policy/", data => data.mode === "two_person" && data.version === 1);
   await page.getByText("سیاست ذخیره شد و وضعیت تازهٔ سرور دریافت شد. انتشار عمومی انجام نشده است.", { exact: true }).waitFor();

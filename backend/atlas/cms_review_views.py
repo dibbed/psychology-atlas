@@ -7,7 +7,7 @@ from .cms_domains import required_reference_capabilities
 from .cms_content_models import ContentRevision, ContentState
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
 from .cms_review import (assign_review, change_review_policy, current_policy, decide_review, latest_tasks,
-    policy_data, reopen_review, review_capability, review_data, reviewer_conflict, submit_review)
+    policy_data, preview_review_policy, reopen_review, review_capability, review_data, reviewer_conflict, submit_review)
 from .cms_review_models import ReviewDecision, ReviewPolicyRevision, ReviewTask
 from .cms_views import AdminAPIView, expected_version, page, payload, versioned
 from .models import SourceReference
@@ -156,9 +156,20 @@ class ReviewPolicyView(AdminAPIView):
             policy = current_policy()
             return versioned({**policy_data(policy), "reason_codes": sorted(POLICY_REASONS),
                 "history": {**meta, "results": [{"version": item.version, "previous_mode": item.previous_mode,
-                    "mode": item.mode, "reason": item.reason, "created_at": item.created_at} for item in history]}}, policy.version)
+                    "mode": item.mode, "reason": item.reason, "restores_version": item.restores_version, "created_at": item.created_at} for item in history]}}, policy.version)
 
     def post(self, request):
-        data = payload(request, {"mode", "reason"})
+        data = payload(request, {"mode", "reason", "restores_version"})
         policy = change_review_policy(request.user.pk, request.cms_session.pk, expected_version(request), data, self.request_id)
         return versioned(policy_data(policy), policy.version)
+
+
+class ReviewPolicyPreviewView(AdminAPIView):
+    capability = "cms_owner"
+
+    def post(self, request):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        data = payload(request, {"mode", "reason", "restores_version"})
+        expected = expected_version(request)
+        return versioned(preview_review_policy(request.user.pk, request.cms_session.pk, expected, data), expected)

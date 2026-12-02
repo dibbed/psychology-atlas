@@ -58,6 +58,7 @@ urlpatterns = [
     path("sources/<int:source_id>/history/", sources.SourceHistoryView.as_view()),
     path("reviews/", review.ReviewQueueView.as_view()),
     path("reviews/policy/", review.ReviewPolicyView.as_view()),
+    path("reviews/policy/preview/", review.ReviewPolicyPreviewView.as_view()),
     path("reviews/sources/", review.ReviewSourcesView.as_view()),
     path("reviews/<str:kind>/<str:target_id>/", review.ReviewDetailView.as_view()),
     path("reviews/<str:kind>/<str:target_id>/history/", review.ReviewHistoryView.as_view()),
