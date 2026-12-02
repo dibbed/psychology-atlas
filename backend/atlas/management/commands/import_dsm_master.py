@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from django.core.cache import cache
+from atlas.signals import invalidate_graph_caches
 from django.core.management.base import BaseCommand, CommandError
 
 from atlas.dsm_import import import_master_json
@@ -40,7 +40,7 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
 
         if not options["dry_run"]:
-            cache.delete("atlas_graph")
+            invalidate_graph_caches()
 
         prefix = "DRY RUN · " if options["dry_run"] else ""
         self.stdout.write(

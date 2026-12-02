@@ -127,6 +127,8 @@ def _clear_public_scope_cache():
 
 
 def invalidate_graph_caches(*_args, **_kwargs):
+    from .cms_public_cache import advance_graph_generation
+    advance_graph_generation(_kwargs.get("using") or "default")
     _clear_graph_cache()
     if _kwargs.get("sender") in (atlas_models.GovernanceRecord, atlas_models.SourceState,
                                 atlas_models.LearningArchiveReceipt, atlas_models.PublicationApproval,

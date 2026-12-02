@@ -2,7 +2,7 @@ from django.core.cache import cache
 from django.db.models import Count, Prefetch, Q
 from django.db import connection
 from django.utils import timezone
-from uuid import uuid4
+from .cms_public_cache import graph_generation
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers
 from rest_framework.decorators import api_view
@@ -294,9 +294,9 @@ def dsm_graph(request):
     if not corpus:
         return Response({"detail": "DSM MASTER هنوز وارد نشده است."}, status=404)
 
-    revision = cache.get_or_set("atlas_graph_revision", lambda: uuid4().hex, timeout=None)
+    revision = None if connection.in_atomic_block else graph_generation(connection.alias)
     cache_key = f"dsm_graph_v3:{corpus.id}:{int(corpus.updated_at.timestamp())}:{revision}:{timezone.localdate()}"
-    payload = cache.get(cache_key) if not connection.in_atomic_block and public_cache_safe() else None
+    payload = cache.get(cache_key) if revision is not None and public_cache_safe() else None
     if payload is None:
         records = list(
             public_dsm_records(corpus).filter(is_active=True)
@@ -383,7 +383,7 @@ def dsm_graph(request):
             ],
             "edges": edges,
         }
-        if not connection.in_atomic_block and cache.get("atlas_graph_revision") == revision:
+        if not connection.in_atomic_block and revision is not None and graph_generation(connection.alias) == revision:
             cache.set(cache_key, payload, timeout=300)
 
     return Response(payload)

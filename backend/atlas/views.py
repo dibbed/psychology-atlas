@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from uuid import uuid4
+from .cms_public_cache import graph_generation
 
 from django.contrib.auth.models import User
 from django.db import connection, transaction
@@ -2489,13 +2489,13 @@ def _get_atlas_graph():
     today = timezone.localdate()
     payload = None
     if not connection.in_atomic_block:
-        revision = cache.get_or_set("atlas_graph_revision", lambda: uuid4().hex, timeout=None)
+        revision = graph_generation(connection.alias)
         cached = cache.get("atlas_graph")
-        if isinstance(cached, dict) and cached.get("revision") == revision and cached.get("date") == today and public_cache_safe():
+        if revision is not None and isinstance(cached, dict) and cached.get("revision") == revision and cached.get("date") == today and public_cache_safe():
             payload = cached["payload"]
     if payload is None:
         payload = _build_atlas_graph()
-        if not connection.in_atomic_block and cache.get("atlas_graph_revision") == revision:
+        if not connection.in_atomic_block and revision is not None and graph_generation(connection.alias) == revision:
             # Tagging also covers invalidation between the revision check and set.
             cache.set("atlas_graph", {"revision": revision, "date": today, "payload": payload}, timeout=300)
     nodes, edges, edge_kinds = payload

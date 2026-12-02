@@ -4253,3 +4253,4 @@ from .cms_publication_preparation_models import PublicationPreparationDossier  #
 from .cms_publication_plan_models import (PublicationApproval, PublicationFrozenManifest,  # noqa: E402,F401
     PublicationManifestAttestation, PublicationReceipt)
 from .cms_worker_pulse import CmsWorkerPulse  # noqa: E402,F401
+from .cms_public_cache_models import PublicGraphGeneration  # noqa: E402,F401

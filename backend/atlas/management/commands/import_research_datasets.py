@@ -196,7 +196,8 @@ class Command(BaseCommand):
                     if ctx.is_complete:
                         self._promote_supported_relationships(ctx, report)
                 report.update(promote_research_staging())
-                cache.delete("atlas_graph")
+                from atlas.signals import invalidate_graph_caches
+                invalidate_graph_caches()
 
             if dry_run:
                 transaction.set_rollback(True)
