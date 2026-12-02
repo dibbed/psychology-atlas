@@ -301,7 +301,7 @@ READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
     for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy", "history") for operation in ("freeze", "verify"))
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
     for domain in ("core", "dsm", "therapy", "history", "brain", "assessment", "learning") for operation in ("approve", "apply", "withdraw"))
-READY_CAPABILITIES |= frozenset({"cms_emergency_withdraw"})
+READY_CAPABILITIES |= frozenset({"cms_emergency_withdraw", "cms_emergency_lock_import"})
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,

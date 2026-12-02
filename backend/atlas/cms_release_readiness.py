@@ -78,6 +78,7 @@ def atlas_runtime_table_evidence():
     from .cms_source_models import SourcePlan, SourcePlanReceipt, SourceHistory, SourceSuccessor
     from .cms_publication_plan_models import PublicationFrozenManifest, PublicationApproval, PublicationReceipt
     from .cms_public_cache_models import PublicGraphGeneration
+    from .cms_incident_models import IncidentControlReceipt
     from .cms_publication_selection_models import PublicationCandidateSelection
     from .cms_worker_pulse import CmsWorkerPulse
 
@@ -85,7 +86,7 @@ def atlas_runtime_table_evidence():
               PublicationCandidateSelection, PublicationPreparationDossier,
               CmsWorkerPulse, CasePublicationPlan, CasePublicationReceipt, SourcePlan,
               SourcePlanReceipt, SourceHistory, SourceSuccessor, PublicationFrozenManifest,
-              PublicationApproval, PublicationReceipt, ResearchPromotionBinding, PublicGraphGeneration)
+              PublicationApproval, PublicationReceipt, ResearchPromotionBinding, PublicGraphGeneration, IncidentControlReceipt)
     expected = {model._meta.db_table for model in models}
     existing = set(connection.introspection.table_names())
     # A matching migration recorder and table name can hide a damaged restore
@@ -102,6 +103,7 @@ def atlas_runtime_table_evidence():
         PublicationApproval: (("request_key",),),
         PublicationReceipt: (("request_key",), ("plan_id",)),
         ResearchPromotionBinding: (("request_key",),),
+        IncidentControlReceipt: (("request_key",), ("version",)),
     }
     column_count = missing_columns = missing_uniques = 0
     required_foreign_keys = missing_foreign_keys = 0

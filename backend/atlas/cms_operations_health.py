@@ -17,6 +17,7 @@ from .cms_models import AdminAuditEvent
 from .cms_public_cache import graph_generation
 from .cms_publication_plan_models import PublicationApproval, PublicationReceipt
 from .cms_artifacts import MAX_BYTES
+from .cms_incident import IMPORT_KINDS, snapshot as incident_snapshot
 from .cms_source_models import SourceHistory, SourcePlan, SourcePlanReceipt, SourceSuccessor
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_views import AdminAPIView
@@ -81,8 +82,12 @@ class OperationsHealthView(AdminAPIView):
             jobs = dict(AdminJob.objects.values_list("status").annotate(total=Count("pk")))
             heartbeat = AdminJob.objects.aggregate(latest=Max("heartbeat_at"))["latest"]
             oldest = AdminJob.objects.filter(status="queued").aggregate(oldest=Min("created_at"))["oldest"]
-            ready_jobs = AdminJob.objects.filter(status="queued", available_at__lte=now)
-            scheduled_jobs = AdminJob.objects.filter(status="queued", available_at__gt=now)
+            control = incident_snapshot()
+            queued_jobs = AdminJob.objects.filter(status="queued")
+            paused_jobs = queued_jobs.filter(kind__in=IMPORT_KINDS) if control["import_paused"] else queued_jobs.none()
+            eligible_jobs = queued_jobs.exclude(kind__in=IMPORT_KINDS) if control["import_paused"] else queued_jobs
+            ready_jobs = eligible_jobs.filter(available_at__lte=now)
+            scheduled_jobs = eligible_jobs.filter(available_at__gt=now)
             oldest_ready = ready_jobs.aggregate(oldest=Min("available_at"))["oldest"]
             next_scheduled = scheduled_jobs.aggregate(next=Min("available_at"))["next"]
             # Both parts of a valid lease are essential. A token-less
@@ -174,6 +179,7 @@ class OperationsHealthView(AdminAPIView):
             if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{32}", generation):
                 generation = None
             return Response({
+                "incident_control": control,
                 "runtime": {
                     "build_sha": build_sha,
                     "build_sha_source": "configured_build_metadata" if build_sha else "unavailable",
@@ -207,6 +213,7 @@ class OperationsHealthView(AdminAPIView):
                     "oldest_queued_at": oldest.isoformat() if oldest else None,
                     # Ready backlog and future scheduled retries are distinct.
                     # Times reflect persisted job metadata, not worker liveness.
+                    "queued_paused_count": paused_jobs.count(),
                     "queued_ready_count": ready_jobs.count(),
                     "queued_scheduled_count": scheduled_jobs.count(),
                     "oldest_ready_at": oldest_ready.isoformat() if oldest_ready else None,

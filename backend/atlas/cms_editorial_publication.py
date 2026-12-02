@@ -475,6 +475,8 @@ def apply_publication(actor_id, session_id, plan_id, data, request_id):
             return _receipt_data(old, True), False
         if PublicationReceipt.objects.filter(plan=plan).exists():
             raise CMSFailure("PUBLICATION_ALREADY_APPLIED", 409)
+        from .cms_incident import require_publication_open
+        require_publication_open()
         approval = plan.approvals.filter(target=data["target"]).select_related("actor").order_by("-id").first()
         policy = current_policy()
         _authority(approval, plan, policy)

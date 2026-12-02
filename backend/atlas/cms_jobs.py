@@ -186,6 +186,9 @@ def enqueue_job(actor_id, session_id, artifact_id, request_key, request_id, *, k
             if old.payload_digest != fingerprint:
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             return old
+        from .cms_incident import import_paused
+        if import_paused(kind):
+            raise CMSFailure("IMPORT_PAUSED", 409)
         job = AdminJob.objects.create(kind=kind, actor=actor, actor_ref=actor_ref, session_id=session_id,
             policy_version=policy.version, artifact=artifact, request_key=key, payload_digest=fingerprint,
             available_at=timezone.now())
@@ -213,7 +216,7 @@ def _authority(job, policy):
 
 
 def checkpoint_job(job_id, lease_token, effect):
-    cancelled = False
+    cancelled = paused = False
     with policy_lock() as policy:
         job = AdminJob.objects.select_for_update().get(pk=job_id)
         now = timezone.now()
@@ -223,6 +226,14 @@ def checkpoint_job(job_id, lease_token, effect):
             job.status, job.lease_token, job.lease_expires_at = "cancelled", None, None
             cancelled = True
             audit(job, "job.cancelled")
+        elif job.checkpoint.get("complete") is not True and _import_paused(job.kind):
+            # Intentional pause at a durable boundary: no effect or retry-budget loss.
+            job.status, job.lease_token, job.lease_expires_at = "queued", None, None
+            job.attempt = max(0, job.attempt - 1)
+            job.available_at = now
+            job.error_code = "IMPORT_PAUSED"
+            paused = True
+            audit(job, "job.paused", code="IMPORT_PAUSED")
         else:
             _authority(job, policy)
             effect(job)
@@ -238,7 +249,14 @@ def checkpoint_job(job_id, lease_token, effect):
         job.save()
     if cancelled:
         raise CMSFailure("JOB_CANCELLED", 409)
+    if paused:
+        raise CMSFailure("IMPORT_PAUSED", 409)
     return job
+
+
+def _import_paused(kind):
+    from .cms_incident import import_paused
+    return import_paused(kind)
 
 
 def claim_job():
@@ -251,6 +269,10 @@ def claim_job():
             Q(status="queued", available_at__lte=now)
             | Q(status="running", lease_token__isnull=False, lease_expires_at__lte=now)
         )
+        from .cms_incident import IMPORT_KINDS, snapshot
+        paused = snapshot()["import_paused"]
+        if paused:
+            eligible &= ~Q(status="queued", kind__in=IMPORT_KINDS)
         job = AdminJob.objects.select_for_update().filter(eligible).order_by("available_at", "created_at", "id").first()
         if job is None:
             return None
@@ -296,6 +318,14 @@ def claim_job():
             job.version += 1
             job.save()
             audit(job, "job.cancelled")
+            return job
+        if paused and job.kind in IMPORT_KINDS and job.checkpoint.get("complete") is not True:
+            # Expired lease is fenced without re-executing the incomplete effect.
+            job.status, job.lease_token, job.lease_expires_at = "queued", None, None
+            job.error_code, job.available_at = "IMPORT_PAUSED", now
+            job.version += 1
+            job.save()
+            audit(job, "job.paused", code="IMPORT_PAUSED")
             return job
         if job.attempt >= MAX_ATTEMPTS:
             job.status, job.error_code = "failed", "MAX_ATTEMPTS"
@@ -384,7 +414,7 @@ def run_once():
         checkpoint_job(job.pk, job.lease_token, complete)
     except CMSFailure as error:
         code = str(error.detail["code"])
-        if code not in {"LEASE_LOST", "JOB_CANCELLED"}:
+        if code not in {"LEASE_LOST", "JOB_CANCELLED", "IMPORT_PAUSED"}:
             _failed(job.pk, job.lease_token, code)
     except OperationalError as error:
         transient = transient_database(error)
@@ -412,6 +442,8 @@ def mutate_job(actor_id, session_id, job_id, expected, action, request_id):
         elif action == "retry":
             if job.actor_id != actor.pk or job.status != "failed" or job.attempt >= MAX_ATTEMPTS or job.error_code not in MANUAL_RETRY:
                 raise CMSFailure("INVALID_TRANSITION", 409)
+            if _import_paused(job.kind):
+                raise CMSFailure("IMPORT_PAUSED", 409)
             job.session_id, job.policy_version = session_id, policy.version
             _authority(job, policy)
             job.status, job.error_code = "queued", ""

@@ -384,6 +384,8 @@ def apply_plan(actor_id, session_id, plan_id, expected_digest, key, request_id):
             return existing, False
         if plan.status != "approved":
             raise CMSFailure("APPROVAL_REQUIRED", 409)
+        from .cms_incident import require_publication_open
+        require_publication_open()
         case, revision = _verify_plan(plan)
         consume_step_up(session_id, actor, "case_publish", revision.pk,
                         {"manifest_digest":plan.manifest_digest})

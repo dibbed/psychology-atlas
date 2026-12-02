@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {cms,CmsError} from "@/lib/cms";
 import {CmsState,useCms} from "@/components/cms/CmsShell";
+import IncidentControls from "@/components/cms/IncidentControls";
 
 type Readiness={
   scope:"owner_only_operational_release_gate_observations";
@@ -42,7 +43,7 @@ type Health={
   database:{connection:string;vendor:string;atlas_applied_migrations:number;
     atlas_latest_applied:string|null;migration_state:string};
   jobs:{total:number;by_status:Record<string,number>;oldest_queued_at:string|null;stale_lease_count:number;
-    queued_ready_count:number;queued_scheduled_count:number;
+    queued_ready_count:number;queued_scheduled_count:number;queued_paused_count:number;
     oldest_ready_at:string|null;next_scheduled_at:string|null;
     ready_queue_age_seconds:number|null;
     running_expired_lease_count:number;running_missing_lease_count:number;
@@ -114,6 +115,7 @@ export default function OperationsHealth(){
     {error&&<p role="alert">{error}</p>}
     {gateError&&<p role="alert">{gateError}</p>}
     {busy&&!data&&<CmsState loading/>}
+    <IncidentControls/>
     {data&&<div className="stack">
       <p className="muted">زمان ثبت سرور: <time dateTime={data.as_of}>{data.as_of}</time></p>
       <section className="card stack"><h2>دیتابیس و Migration</h2>
@@ -151,6 +153,7 @@ export default function OperationsHealth(){
         <p>کل: {data.jobs.total.toLocaleString("fa-IR")}</p>
         <ul>{Object.entries(data.jobs.by_status).map(([status,count])=>
           <li key={status}><code>{status}</code> : {count.toLocaleString("fa-IR")}</li>)}</ul>
+        <p>صف عمداً متوقف‌شده: <strong>{data.jobs.queued_paused_count.toLocaleString("fa-IR")}</strong></p>
         <p>در صف آمادهٔ اجرا: <strong>{data.jobs.queued_ready_count.toLocaleString("fa-IR")}</strong>؛
           زمان‌بندی‌شده برای آینده: <strong>{data.jobs.queued_scheduled_count.toLocaleString("fa-IR")}</strong></p>
         <p>قدیمی‌ترین زمان آمادهٔ اجرا: {data.jobs.oldest_ready_at??"موردی وجود ندارد"}؛
