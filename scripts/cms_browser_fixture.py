@@ -860,6 +860,21 @@ if phase == "p14":
             review_fixture["research_promotion"] = {"record_id":record.pk,"draft_id":draft["id"],
                 "revision_id":draft["current_revision"],"other_id":other.pk}
 
+    if os.environ.get("CMS_QA_WITHDRAWAL") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_withdrawal import PublicationWithdrawalTests
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = PublicationWithdrawalTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor,"auth/login/",{
+                "username":users["owner"]["username"],"password":password}))
+            journey.ok(journey.post(journey.editor,"auth/verify/",{
+                "method":"recovery","token":journey.backup(journey.owner)}))
+            state, plan, receipt = journey.published()
+            review_fixture["withdrawal"] = {"plan_id": plan["id"], "receipt_id": receipt["id"]}
+
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord
     from atlas.cms_models import AdminAuditEvent
