@@ -61,9 +61,10 @@ def record_activity(user, activity_type, **links):
     return StudyActivity.objects.create(user=user, activity_type=activity_type, **payload)
 
 
+@transaction.atomic
 def mark_concept_viewed(user, concept: Concept):
     now = timezone.now()
-    progress, _ = UserConceptProgress.objects.get_or_create(user=user, concept=concept)
+    progress, _ = UserConceptProgress.objects.select_for_update().get_or_create(user=user, concept=concept)
     progress.progress_percent = max(progress.progress_percent, 20)
     progress.last_viewed_at = now
     progress.save(update_fields=("progress_percent", "last_viewed_at", "updated_at"))
@@ -75,7 +76,7 @@ def _update_concept_from_review(user, flashcard: Flashcard, rating: str):
     if not flashcard.concept_id:
         return
     now = timezone.now()
-    progress, _ = UserConceptProgress.objects.get_or_create(user=user, concept=flashcard.concept)
+    progress, _ = UserConceptProgress.objects.select_for_update().get_or_create(user=user, concept=flashcard.concept)
     minimum = {
         UserFlashcardProgress.Rating.AGAIN: 30,
         UserFlashcardProgress.Rating.HARD: 45,

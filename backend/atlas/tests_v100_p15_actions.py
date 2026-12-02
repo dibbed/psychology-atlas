@@ -34,7 +34,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.reference = str(uuid.uuid4())
 
     def inspect(self, kind, identifier):
-        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions", "settings": "study_settings"}[kind]
+        scope = {"plan": "study_plans", "block": "study_blocks", "session": "study_sessions", "settings": "study_settings", "disorder_progress": "disorder_progress", "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs", "activity": "activities"}[kind]
         body = {"purpose": "SUPPORT_REQUEST", "case_ref": self.reference, "scope": scope, "page": 1}
         self.step_up(self.client, self.operator, "privacy_read", self.normal.pk, body)
         response = self.post(self.client, f"users/{self.normal.pk}/privacy/read/", body)
@@ -199,6 +199,41 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(block.status, "in_progress")
         self.assertEqual(StudyOperationReceipt.objects.count(), 0)
         self.assertEqual(self.history(), self.before)
+
+    def test_targeted_learning_corrections_preserve_original_evidence(self):
+        from .models import UserProgress, UserConceptProgress, UserFlashcardProgress
+        from .cms_study_operation_models import StudyOperationReceipt
+        for kind, model in (("disorder_progress", UserProgress), ("concept_progress", UserConceptProgress)):
+            row = model.objects.filter(user=self.normal, progress_percent__gt=0).first()
+            original = row.progress_percent
+            body = self.intent(kind, row.pk, "reduce_progress", configuration={"progress_percent": 0})
+            self.authorize(body)
+            with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
+                self.assertEqual(self.apply(body).status_code, 503)
+            row.refresh_from_db()
+            self.assertEqual(row.progress_percent, original)
+            response = self.apply(body)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+            self.assertEqual(self.apply(body).json(), response.json())
+            row.refresh_from_db()
+            self.assertEqual(row.progress_percent, 0)
+            receipt = StudyOperationReceipt.objects.get(pk=response.json()["receipt_id"])
+            self.assertEqual(receipt.before_state["progress_percent"], original)
+            self.assertEqual(receipt.after_state["progress_percent"], 0)
+            self.assertNotIn("reduce_progress", self.inspect(kind, row.pk)["actions"])
+        row = UserFlashcardProgress.objects.filter(user=self.normal).first()
+        body = self.intent("flashcard_srs", row.pk, "reset_srs")
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        row.refresh_from_db()
+        self.assertEqual((row.state, row.repetitions, row.interval_days), ("new", 0, 0))
+        self.assertIsNone(row.last_reviewed_at)
+        self.assertNotIn("reset_srs", self.inspect("flashcard_srs", row.pk)["actions"])
+        for name, old in self.before.items():
+            if name not in ("UserProgress", "UserConceptProgress", "UserFlashcardProgress"):
+                self.assertEqual(self.history()[name], old)
 
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")

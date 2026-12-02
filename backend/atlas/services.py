@@ -106,7 +106,7 @@ def submit_quiz(*, user, quiz, answers):
     attempt.save(update_fields=("correct_count", "score", "status", "completed_at", "updated_at"))
 
     if quiz.disorder_id:
-        progress, _ = UserProgress.objects.get_or_create(user=user, disorder=quiz.disorder)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=user, disorder=quiz.disorder)
         earned_progress = 25 + round(attempt.score * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)
         progress.last_viewed_at = timezone.now()
@@ -199,7 +199,7 @@ def submit_case(*, user, clinical_case, answers):
 
     disorder = revision.primary_disorder
     if disorder_id := getattr(disorder, "id", None):
-        progress, _ = UserProgress.objects.get_or_create(user=user, disorder_id=disorder_id)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=user, disorder_id=disorder_id)
         performance = round(score * 100 / max_score) if max_score else 0
         earned_progress = 25 + round(performance * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)
@@ -228,7 +228,7 @@ def _apply_stateful_case_completion_side_effects(attempt):
     disorder = attempt.revision.primary_disorder
     dimension_feedback = build_case_attempt_dimension_feedback(attempt)
     if disorder_id := getattr(disorder, "id", None):
-        progress, _ = UserProgress.objects.get_or_create(user=attempt.user, disorder_id=disorder_id)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=attempt.user, disorder_id=disorder_id)
         performance = round(attempt.score * 100 / attempt.max_score) if attempt.max_score else 0
         earned_progress = 25 + round(performance * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)

@@ -8,17 +8,19 @@ import {usePrivateCms} from "./CmsJobsShared";
 type Settings={study_timezone:string;default_daily_minutes:number;default_session_minutes:number;week_starts_on:number};
 type Availability={weekday:number;available_minutes:number};
 type Scope={target_type:string;target_slug:string;priority:number;include_practice:boolean;sort_order:number};
-type Configuration=Settings|{availability:Availability[];scopes:Scope[]};
-export type StudyOperation={kind:"plan"|"block"|"session"|"settings";etag:string;actions:string[];configuration?:Configuration};
+type Configuration=Settings|{availability:Availability[];scopes:Scope[]}|{progress_percent:number};
+export type StudyOperation={kind:"plan"|"block"|"session"|"settings"|"disorder_progress"|"concept_progress"|"flashcard_srs";etag:string;actions:string[];configuration?:Configuration};
 type Intent={kind:StudyOperation["kind"];target_id:number;action:string;etag:string;purpose:"SUPPORT_REQUEST";
-  case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string;configuration?:Settings|{availability:Availability[]}|{scopes:Scope[]}};
-const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست"};
+  case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string;configuration?:Settings|{availability:Availability[]}|{scopes:Scope[]}|{progress_percent:number}};
+const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست",reduce_progress:"کاهش پیشرفت ثبت‌شده",reset_srs:"بازنشانی مرور فاصله‌دار"};
 
 export default function StudyOperationAction({userId,targetId,operation,caseRef,onDirty}:{userId:number;targetId:number;
   operation:StudyOperation;caseRef:string;onDirty:(id:string,value:boolean)=>void}){
   const {can,request,current}=usePrivateCms();
   const [action,setAction]=useState(operation.actions[0]??""),[date,setDate]=useState("");
   const initial=operation.configuration;
+  const previousPercent=initial&&"progress_percent" in initial?initial.progress_percent:0;
+  const [percent,setPercent]=useState(0);
   const [settings,setSettings]=useState<Settings|undefined>(initial&&"study_timezone" in initial?initial:undefined);
   const [availability,setAvailability]=useState<Availability[]>(initial&&"availability" in initial?initial.availability:[]);
   const [scopes,setScopes]=useState<Scope[]>(initial&&"scopes" in initial?initial.scopes:[]);
@@ -28,9 +30,9 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
   const allowed=can("cms_user_view")&&can("cms_study_view")&&can("cms_study_correct");
   const replay=!!intent&&error instanceof CmsError&&error.code==="UNKNOWN_OUTCOME";
   const blocked=mutationBlocked(error)&&!replay;
-  const configuration=action==="settings_update"?settings:action==="availability"?{availability}:action==="scopes"?{scopes}:undefined;
+  const configuration=action==="settings_update"?settings:action==="availability"?{availability}:action==="scopes"?{scopes}:action==="reduce_progress"?{progress_percent:percent}:undefined;
   const oversized=configuration!==undefined&&new TextEncoder().encode(JSON.stringify(configuration)).length>6500;
-  const configValid=action==="settings_update"?!!settings:action==="availability"?availability.length===7:true;
+  const configValid=action==="settings_update"?!!settings:action==="availability"?availability.length===7:action==="reduce_progress"?Number.isInteger(percent)&&percent>=0&&percent<previousPercent:true;
   const targetKinds:Record<string,string>={disorder:"اختلال",concept:"مفهوم",therapy:"درمان",theory:"نظریه",psychologist:"روان‌شناس",timeline_event:"رویداد تاریخی",quiz:"آزمون",clinical_case:"پرونده"};
   function updateScope(index:number,change:Partial<Scope>){setScopes(rows=>rows.map((row,i)=>i===index?{...row,...change}:row));}
   useEffect(()=>{onDirty(id,busy||!!token||!!intent&&!receipt);return()=>onDirty(id,false);},[id,busy,token,intent,receipt,onDirty]);
@@ -82,6 +84,8 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
           <button type="button" className="button secondary" disabled={scopes.length>=200} onClick={()=>setScopes(rows=>[...rows,{target_type:"disorder",target_slug:"",priority:3,include_practice:true,sort_order:rows.length}])}>افزودن موضوع</button>
         </fieldset>}
         {oversized&&<p role="alert">اندازهٔ درخواست از سقف امن پشتیبانی بیشتر است.</p>}
+        {action==="reduce_progress"&&<label>درصد اصلاح‌شده (کمتر از {previousPercent.toLocaleString("fa-IR")})<input type="number" min={0} max={Math.max(0,previousPercent-1)} required value={percent} disabled={!!intent} onChange={event=>setPercent(Number(event.target.value))}/><span>تلاش‌ها و زمان‌های مشاهده حفظ می‌شوند؛ این عملیات پیشرفت جدید ثبت نمی‌کند.</span></label>}
+        {action==="reset_srs"&&<p>فقط زمان‌بندی و وضعیت مرور همین کارت به حالت آغاز بازمی‌گردد؛ سابقهٔ فعالیت و تلاش‌های آموزشی حذف نمی‌شود.</p>}
         {action==="repair_stuck"&&<p>فقط بلوک ناتمام بدون نشست فعال یا مدرک واقعی یادگیری به حالت در انتظار بازمی‌گردد؛ زمان شروع قبلی در رسید حفظ می‌شود.</p>}
         {action==="reschedule"&&<label>روز جدید بلوک<input type="date" required value={date} disabled={!!intent} onChange={event=>setDate(event.target.value)}/></label>}
         <label><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)}/>درخواست پشتیبانی و اثر همین عمل را بررسی کرده‌ام.</label>

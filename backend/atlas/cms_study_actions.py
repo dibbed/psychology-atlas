@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Q
 from django.utils.crypto import salted_hmac
+from django.utils import timezone
 from rest_framework.response import Response
 
 from .cms_audit import attribution
@@ -18,20 +19,28 @@ from .cms_sessions import consume_step_up, current_session
 from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
 from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
+from .models import UserProgress, UserConceptProgress, UserFlashcardProgress
 from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
 from .study_scheduler import (_generate_study_plan_once, reschedule_study_block, skip_study_block,
     unlock_study_block, repair_stuck_study_block)
 from .study_sessions import StudySessionError, abandon_session
 
-MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings}
+MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings,
+    "disorder_progress": UserProgress, "concept_progress": UserConceptProgress, "flashcard_srs": UserFlashcardProgress}
 ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
-    "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"}}
+    "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"},
+    "disorder_progress": {"reduce_progress"}, "concept_progress": {"reduce_progress"}, "flashcard_srs": {"reset_srs"}}
 CONFIG_FIELDS = {"settings_update": {"study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on"},
-    "availability": {"availability"}, "scopes": {"scopes"}}
+    "availability": {"availability"}, "scopes": {"scopes"}, "reduce_progress": {"progress_percent"}}
 SETTINGS_FIELDS = ("study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on")
 PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "generation_fingerprint", "updated_at")
+PROGRESS_FIELDS = ("status", "progress_percent", "completed_at")
+SRS_FIELDS = ("state", "due_at", "interval_days", "ease_factor", "repetitions", "lapses", "last_rating", "last_reviewed_at")
 FIELDS = {
+    "disorder_progress": ("id", "user_id", "disorder_id", *PROGRESS_FIELDS, "last_viewed_at", "updated_at"),
+    "concept_progress": ("id", "user_id", "concept_id", *PROGRESS_FIELDS, "last_viewed_at", "last_reviewed_at", "updated_at"),
+    "flashcard_srs": ("id", "user_id", "flashcard_id", *SRS_FIELDS, "updated_at"),
     "plan": ("id", "user_id", *PLAN_FIELDS),
     "settings": ("id", "user_id", *SETTINGS_FIELDS, "updated_at"),
     "block": ("id", "plan_id", "plan__user_id", "scope_id", "status", "origin", "block_kind", "scheduled_date", "sequence",
@@ -99,7 +108,13 @@ def snapshots(kind, rows):
             actions = ["repair_stuck"]
         elif kind == "session" and state["status"] == "in_progress":
             actions = ["abandon"]
+        elif kind in {"disorder_progress", "concept_progress"} and state["progress_percent"] > 0:
+            actions = ["reduce_progress"]
+        elif kind == "flashcard_srs" and (state["state"] != "new" or state["last_reviewed_at"] is not None):
+            actions = ["reset_srs"]
         operation = {"kind": kind, "etag": tag, "actions": actions}
+        if kind in {"disorder_progress", "concept_progress"}:
+            operation["configuration"] = {"progress_percent": state["progress_percent"]}
         if kind == "settings":
             operation["configuration"] = {key: state[key] for key in SETTINGS_FIELDS}
         elif kind == "plan" and "scopes" in actions:
@@ -119,7 +134,8 @@ def snapshots(kind, rows):
 
 
 def add_operations(actor, scope, selected, results):
-    kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session", "study_settings": "settings"}.get(scope)
+    kind = {"study_plans": "plan", "study_blocks": "block", "study_sessions": "session", "study_settings": "settings", "disorder_progress": "disorder_progress",
+        "concept_progress": "concept_progress", "flashcard_srs": "flashcard_srs"}.get(scope)
     if kind and REQUIRED <= effective_permissions(actor):
         operations = snapshots(kind, selected)
         for row in results:
@@ -154,7 +170,7 @@ def operation_request(data):
 
 def _locked_target(subject, kind, identifier):
     rows = MODELS[kind].objects
-    if kind == "settings":
+    if kind in {"settings", "disorder_progress", "concept_progress", "flashcard_srs"}:
         row = rows.select_for_update().filter(pk=identifier, user=subject).first()
         if row is None:
             raise CMSFailure("NOT_FOUND", 404)
@@ -173,9 +189,38 @@ def _locked_target(subject, kind, identifier):
     return row
 
 
+def _correction_state(row, fields):
+    return json.loads(json.dumps({field: getattr(row, field) for field in fields}, cls=DjangoJSONEncoder))
+
+
+def _correct_progress(row, percent):
+    if type(percent) is not int or not 0 <= percent < row.progress_percent:
+        raise CMSFailure("INVALID_INPUT", 400)
+    before = _correction_state(row, PROGRESS_FIELDS)
+    row.progress_percent = percent
+    if percent < 85:
+        row.status = "in_progress"
+        row.completed_at = None
+    row.save(update_fields=(*PROGRESS_FIELDS, "updated_at"))
+    return before, _correction_state(row, PROGRESS_FIELDS)
+
+
+def _reset_srs(row):
+    before = _correction_state(row, SRS_FIELDS)
+    row.state = "new"
+    row.due_at = timezone.now()
+    row.interval_days = row.repetitions = row.lapses = 0
+    row.ease_factor = 2.5
+    row.last_rating = ""
+    row.last_reviewed_at = None
+    row.save(update_fields=(*SRS_FIELDS, "updated_at"))
+    return before, _correction_state(row, SRS_FIELDS)
+
+
 def _result(receipt):
     return {"receipt_id": receipt.pk, "kind": receipt.kind, "resource_id": receipt.resource_id,
-        "action": receipt.action, "etag": receipt.after_etag, "learning_evidence_created": False}
+        "action": receipt.action, "etag": receipt.after_etag, "learning_evidence_created": False,
+        **({"before_state": receipt.before_state, "after_state": receipt.after_state} if receipt.before_state else {})}
 
 
 def operate(actor_id, session_id, subject_id, data, expected, request_id):
@@ -215,7 +260,11 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
         before_state, after_state = {}, {}
         try:
-            if kind == "settings":
+            if data["action"] == "reduce_progress":
+                before_state, after_state = _correct_progress(row, data["configuration"]["progress_percent"])
+            elif data["action"] == "reset_srs":
+                before_state, after_state = _reset_srs(row)
+            elif kind == "settings":
                 update_study_settings(subject, data["configuration"])
             elif kind == "plan":
                 if data["action"] == "availability":

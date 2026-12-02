@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from uuid import uuid4
 
 from django.contrib.auth.models import User
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
@@ -579,9 +579,10 @@ def bookmark_delete(request, slug):
 
 @api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
+@transaction.atomic
 def progress_view(request, slug):
     disorder = get_object_or_404(public_resources(Disorder), slug=slug, is_active=True)
-    progress, _ = UserProgress.objects.get_or_create(user=request.user, disorder=disorder)
+    progress, _ = UserProgress.objects.select_for_update().get_or_create(user=request.user, disorder=disorder)
     progress.progress_percent = max(progress.progress_percent, 25)
     progress.last_viewed_at = timezone.now()
     progress.save(update_fields=("progress_percent", "last_viewed_at", "updated_at"))
@@ -1684,7 +1685,7 @@ def daily_challenge(request):
                 metadata={"correct": choice.is_correct},
             )
             if challenge.concept_id:
-                progress, _ = UserConceptProgress.objects.get_or_create(user=request.user, concept=challenge.concept)
+                progress, _ = UserConceptProgress.objects.select_for_update().get_or_create(user=request.user, concept=challenge.concept)
                 progress.progress_percent = max(progress.progress_percent, 70 if choice.is_correct else 30)
                 progress.last_reviewed_at = timezone.now()
                 if progress.progress_percent >= 85:

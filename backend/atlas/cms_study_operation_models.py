@@ -8,7 +8,7 @@ from .cms_content_models import AppendOnlyModel
 class StudyOperationReceipt(AppendOnlyModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     actor_ref = models.CharField(max_length=64)
-    kind = models.CharField(max_length=8)
+    kind = models.CharField(max_length=24)
     resource_id = models.PositiveBigIntegerField()
     action = models.CharField(max_length=16)
     request_key = models.UUIDField(unique=True)
@@ -25,4 +25,6 @@ class StudyOperationReceipt(AppendOnlyModel):
             models.Q(kind="plan", action__in=("pause", "resume", "generate", "archive", "availability", "scopes"))
             | models.Q(kind="settings", action="settings_update")
             | models.Q(kind="block", action__in=("reschedule", "skip", "unlock", "repair_stuck"))
-            | models.Q(kind="session", action="abandon")), name="ck_study_support_action")]
+            | models.Q(kind="session", action="abandon")
+            | models.Q(kind__in=("disorder_progress", "concept_progress"), action="reduce_progress")
+            | models.Q(kind="flashcard_srs", action="reset_srs")), name="ck_study_support_action")]
