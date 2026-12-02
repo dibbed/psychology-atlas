@@ -12,7 +12,7 @@ type Configuration=Settings|{availability:Availability[];scopes:Scope[]};
 export type StudyOperation={kind:"plan"|"block"|"session"|"settings";etag:string;actions:string[];configuration?:Configuration};
 type Intent={kind:StudyOperation["kind"];target_id:number;action:string;etag:string;purpose:"SUPPORT_REQUEST";
   case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string;configuration?:Settings|{availability:Availability[]}|{scopes:Scope[]}};
-const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",abandon:"رهاکردن نشست"};
+const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست"};
 
 export default function StudyOperationAction({userId,targetId,operation,caseRef,onDirty}:{userId:number;targetId:number;
   operation:StudyOperation;caseRef:string;onDirty:(id:string,value:boolean)=>void}){
@@ -82,6 +82,7 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
           <button type="button" className="button secondary" disabled={scopes.length>=200} onClick={()=>setScopes(rows=>[...rows,{target_type:"disorder",target_slug:"",priority:3,include_practice:true,sort_order:rows.length}])}>افزودن موضوع</button>
         </fieldset>}
         {oversized&&<p role="alert">اندازهٔ درخواست از سقف امن پشتیبانی بیشتر است.</p>}
+        {action==="repair_stuck"&&<p>فقط بلوک ناتمام بدون نشست فعال یا مدرک واقعی یادگیری به حالت در انتظار بازمی‌گردد؛ زمان شروع قبلی در رسید حفظ می‌شود.</p>}
         {action==="reschedule"&&<label>روز جدید بلوک<input type="date" required value={date} disabled={!!intent} onChange={event=>setDate(event.target.value)}/></label>}
         <label><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)}/>درخواست پشتیبانی و اثر همین عمل را بررسی کرده‌ام.</label>
         {!replay&&<><label>روش تأیید اقدام مطالعه<select value={method} onChange={event=>setMethod(event.target.value)}><option value="totp">TOTP</option><option value="recovery">کد بازیابی یک‌بارمصرف</option></select></label>

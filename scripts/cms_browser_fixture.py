@@ -714,7 +714,12 @@ if phase == "p14":
     session_block = StudyBlock.objects.create(plan=plan, scope=scope, block_kind=StudyBlock.Kind.DISORDER_REVIEW,
         scheduled_date=timezone.localdate(), estimated_minutes=10, disorder=private_disorder, snapshot_title="P15 synthetic session block")
     session, _ = start_session(subject, session_block.pk, uuid.uuid4())
-    review_fixture["p15"] = {"plan_id": plan.pk, "block_id": block.pk, "session_id": session.pk}
+    if os.environ.get("CMS_QA_REPAIR_TEST") == "1":
+        session_block.status = StudyBlock.Status.IN_PROGRESS
+        session_block.started_at = session.started_at
+        session_block.save(update_fields=("status", "started_at", "updated_at"))
+    review_fixture["p15"] = {"plan_id": plan.pk, "block_id": block.pk, "session_id": session.pk,
+        "session_block_id": session_block.pk}
 
     # P16 Brain/Assessment preflight uses real immutable editorial proposals.
     # These fixtures have no source/rights approval and must never be published.

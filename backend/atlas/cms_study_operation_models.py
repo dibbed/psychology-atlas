@@ -15,6 +15,8 @@ class StudyOperationReceipt(AppendOnlyModel):
     request_digest = models.CharField(max_length=64)
     before_etag = models.CharField(max_length=66)
     after_etag = models.CharField(max_length=66)
+    before_state = models.JSONField(default=dict, blank=True)
+    after_state = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta(AppendOnlyModel.Meta):
@@ -22,5 +24,5 @@ class StudyOperationReceipt(AppendOnlyModel):
         constraints = [models.CheckConstraint(condition=(
             models.Q(kind="plan", action__in=("pause", "resume", "generate", "archive", "availability", "scopes"))
             | models.Q(kind="settings", action="settings_update")
-            | models.Q(kind="block", action__in=("reschedule", "skip", "unlock"))
+            | models.Q(kind="block", action__in=("reschedule", "skip", "unlock", "repair_stuck"))
             | models.Q(kind="session", action="abandon")), name="ck_study_support_action")]

@@ -155,6 +155,51 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(StudyOperationReceipt.objects.count(), 3)
         self.assertEqual(self.history(), self.before)
 
+    def test_stuck_block_repair_only_after_session_abandon_and_preserves_start_receipt(self):
+        from .cms_study_operation_models import StudyOperationReceipt
+        stamp = timezone.now() - timedelta(hours=2)
+        self.block.status = "in_progress"
+        self.block.started_at = stamp
+        self.block.save(update_fields=("status", "started_at", "updated_at"))
+        session, _ = start_session(self.normal, self.block.pk, uuid.uuid4())
+        self.assertNotIn("repair_stuck", self.inspect("block", self.block.pk)["actions"])
+        body = self.intent("session", session.pk, "abandon")
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 200)
+        body = self.intent("block", self.block.pk, "repair_stuck")
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.block.refresh_from_db()
+        session.refresh_from_db()
+        self.assertEqual(self.block.status, "pending")
+        self.assertIsNone(self.block.started_at)
+        self.assertTrue(self.block.locked_by_user)
+        self.assertEqual(session.status, "abandoned")
+        receipt = StudyOperationReceipt.objects.get(pk=response.json()["receipt_id"])
+        self.assertEqual(receipt.before_state, {"status": "in_progress", "started_at": stamp.isoformat()})
+        self.assertEqual(receipt.after_state, {"status": "pending", "started_at": None})
+        self.assertEqual(self.history(), self.before)
+
+    def test_stuck_block_repair_rejects_real_quiz_evidence(self):
+        from .models import QuizAttempt
+        from .cms_study_operation_models import StudyOperationReceipt
+        self.historical_quiz.is_active = True
+        self.historical_quiz.save(update_fields=("is_active",))
+        attempt = QuizAttempt.objects.get(user=self.normal, quiz=self.historical_quiz)
+        block = StudyBlock.objects.create(plan=self.plan, block_kind=StudyBlock.Kind.QUIZ_PRACTICE,
+            status="in_progress", started_at=attempt.completed_at-timedelta(seconds=1),
+            scheduled_date=timezone.localdate(), estimated_minutes=10,
+            quiz=self.historical_quiz, snapshot_title="Synthetic evidence")
+        body = self.intent("block", block.pk, "repair_stuck")
+        self.authorize(body)
+        self.assertEqual(self.apply(body).status_code, 409)
+        block.refresh_from_db()
+        self.assertEqual(block.status, "in_progress")
+        self.assertEqual(StudyOperationReceipt.objects.count(), 0)
+        self.assertEqual(self.history(), self.before)
+
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")
         self.authorize(body)

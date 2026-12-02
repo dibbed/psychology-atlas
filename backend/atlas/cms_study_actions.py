@@ -6,6 +6,7 @@ import uuid
 
 from django.contrib.auth.models import User
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Q
 from django.utils.crypto import salted_hmac
 from rest_framework.response import Response
 
@@ -19,12 +20,13 @@ from .cms_views import AdminAPIView
 from .models import StudyPlan, StudyBlock, StudySession, StudyPlanAvailability, StudyPlanScope, UserStudySettings
 from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
-from .study_scheduler import _generate_study_plan_once, reschedule_study_block, skip_study_block, unlock_study_block
+from .study_scheduler import (_generate_study_plan_once, reschedule_study_block, skip_study_block,
+    unlock_study_block, repair_stuck_study_block)
 from .study_sessions import StudySessionError, abandon_session
 
 MODELS = {"plan": StudyPlan, "block": StudyBlock, "session": StudySession, "settings": UserStudySettings}
 ACTIONS = {"plan": {"pause", "resume", "archive", "generate", "availability", "scopes"},
-    "block": {"reschedule", "skip", "unlock"}, "session": {"abandon"}, "settings": {"settings_update"}}
+    "block": {"reschedule", "skip", "unlock", "repair_stuck"}, "session": {"abandon"}, "settings": {"settings_update"}}
 CONFIG_FIELDS = {"settings_update": {"study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on"},
     "availability": {"availability"}, "scopes": {"scopes"}}
 SETTINGS_FIELDS = ("study_timezone", "default_daily_minutes", "default_session_minutes", "week_starts_on")
@@ -32,8 +34,8 @@ PLAN_FIELDS = ("status", "start_date", "target_date", "generation_version", "gen
 FIELDS = {
     "plan": ("id", "user_id", *PLAN_FIELDS),
     "settings": ("id", "user_id", *SETTINGS_FIELDS, "updated_at"),
-    "block": ("id", "plan_id", "scope_id", "status", "origin", "block_kind", "scheduled_date", "sequence",
-        "locked_by_user", "updated_at", "disorder_id", "concept_id", "therapy_id", "theory_id",
+    "block": ("id", "plan_id", "plan__user_id", "scope_id", "status", "origin", "block_kind", "scheduled_date", "sequence",
+        "locked_by_user", "updated_at", "started_at", "completed_at", "skipped_at", "metadata", "disorder_id", "concept_id", "therapy_id", "theory_id",
         "psychologist_id", "timeline_event_id", "quiz_id", "clinical_case_id"),
     "session": ("id", "user_id", "plan_id", "primary_block_id", "status", "started_at", "completed_at",
         "abandoned_at", "actual_seconds", "planned_minutes", "updated_at"),
@@ -61,9 +63,19 @@ def snapshots(kind, rows):
                 "concept_id", "therapy_id", "theory_id", "psychologist_id", "timeline_event_id",
                 "quiz_id", "clinical_case_id", *(field + "__slug" for field, _ in SCOPE_TARGETS.values())):
             configuration[entry["plan_id"]]["scopes"].append(entry)
+    active_blocks = set()
+    if kind == "block":
+        ids = [row["id"] for row in states]
+        owners = {row["id"]: row["plan__user_id"] for row in states}
+        active = StudySession.objects.filter(status="in_progress", user_id__in=set(owners.values())).filter(
+            Q(primary_block_id__in=ids) | Q(block_id_at_start__in=ids))
+        for user_id, primary, original in active.values_list("user_id", "primary_block_id", "block_id_at_start"):
+            active_blocks.update(identifier for identifier in (primary, original) if owners.get(identifier) == user_id)
     for state in states:
         if kind == "plan":
             state["configuration"] = configuration[state["id"]]
+        elif kind == "block":
+            state["active_session"] = state["id"] in active_blocks
         raw = json.dumps(state, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
         tag = '"'+hashlib.sha256(raw.encode()).hexdigest()+'"'
         actions = []
@@ -81,6 +93,10 @@ def snapshots(kind, rows):
             actions = ["reschedule", "skip"]
             if state["origin"] == "generated" and state["locked_by_user"]:
                 actions.append("unlock")
+        elif (kind == "block" and state["status"] == "in_progress"
+                and state["plan__status"] in {"active", "paused"} and not state["active_session"]
+                and isinstance(state["metadata"], dict) and not state["metadata"].get("completion_evidence")):
+            actions = ["repair_stuck"]
         elif kind == "session" and state["status"] == "in_progress":
             actions = ["abandon"]
         operation = {"kind": kind, "etag": tag, "actions": actions}
@@ -197,6 +213,7 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         if data["action"] not in snapshot["actions"]:
             raise CMSFailure("STUDY_NOT_ACTIONABLE", 409)
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
+        before_state, after_state = {}, {}
         try:
             if kind == "settings":
                 update_study_settings(subject, data["configuration"])
@@ -213,6 +230,10 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
                     transition_study_plan(subject, identifier, "activate" if data["action"] == "resume" else data["action"])
             elif kind == "session":
                 abandon_session(subject, identifier)
+            elif data["action"] == "repair_stuck":
+                before_state = {"status": row.status, "started_at": row.started_at.isoformat()}
+                repaired = repair_stuck_study_block(subject, identifier)
+                after_state = {"status": repaired.status, "started_at": None}
             elif data["action"] == "reschedule":
                 reschedule_study_block(subject, identifier, {"scheduled_date": data["scheduled_date"]})
             else:
@@ -222,7 +243,7 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         after = snapshots(kind, rows)[row.pk]["etag"]
         receipt = StudyOperationReceipt.objects.create(actor=actor, actor_ref=attribution(actor.pk), kind=kind,
             resource_id=identifier, action=data["action"], request_key=data["request_key"], request_digest=digest,
-            before_etag=expected, after_etag=after)
+            before_etag=expected, after_etag=after, before_state=before_state, after_state=after_state)
         AdminAuditEvent.objects.create(actor=actor, action="study.operated", outcome="success", target_kind="user",
             target_id=subject_id, target_key=str(receipt.request_key), reason="STUDY_SUPPORT",
             request_id=request_id, policy_version=policy.version)

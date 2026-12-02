@@ -1330,6 +1330,27 @@ def _canonical_completion_evidence(block, user):
 
 
 @transaction.atomic
+def repair_stuck_study_block(user, block_id):
+    """Release an interrupted block, never an actual completion or active session."""
+    block, plan = _lock_user_block_and_plan(user, block_id)
+    if (plan.status not in {models.StudyPlan.Status.ACTIVE, models.StudyPlan.Status.PAUSED}
+            or block.status != models.StudyBlock.Status.IN_PROGRESS
+            or block.completed_at is not None or block.skipped_at is not None
+            or not isinstance(block.metadata, dict) or block.metadata.get("completion_evidence")):
+        raise StudyPlanningError("study_block_not_actionable", "بلوک قابل اصلاح نیست.", status_code=409)
+    if models.StudySession.objects.filter(user=user, status=models.StudySession.Status.IN_PROGRESS).filter(
+            Q(primary_block_id=block.pk) | Q(block_id_at_start=block.pk)).exists():
+        raise StudyPlanningError("study_block_session_active", "نشست مرتبط هنوز فعال است.", status_code=409)
+    if block.block_kind in CANONICAL_EVIDENCE_KINDS and _canonical_completion_evidence(block, user) is not None:
+        raise StudyPlanningError("study_block_evidence_present", "مدرک واقعی یادگیری وجود دارد.", status_code=409)
+    block.status = models.StudyBlock.Status.PENDING
+    block.started_at = None
+    block.save(update_fields=("status", "started_at", "updated_at"))
+    _invalidate_generation(plan)
+    return _block_queryset().get(pk=block.pk)
+
+
+@transaction.atomic
 def complete_study_block(user, block_id):
     block, plan = _lock_user_block_and_plan(user, block_id)
     _validate_actionable_plan(plan)
