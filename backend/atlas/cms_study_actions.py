@@ -9,12 +9,14 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Q
 from django.utils.crypto import salted_hmac
 from django.utils import timezone
+from rest_framework.parsers import BaseParser
 from rest_framework.response import Response
+
+from .cms_artifacts import bounded_json
 
 from .cms_audit import attribution
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
-from .cms_privacy import PrivacyParser
 from .cms_sessions import consume_step_up, current_session
 from .cms_study_operation_models import StudyOperationReceipt
 from .cms_views import AdminAPIView
@@ -24,7 +26,7 @@ from .models import QuizAttempt, CaseAttempt, RecommendationFeedback, Bookmark, 
 from .models import Disorder, Concept, Therapy
 from .study_evidence import eligible_evidence
 from .services import case_cursor_repair_target, repair_case_attempt_cursor
-from .study_planning import (SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
+from .study_planning import (MAX_PLAN_SCOPES, SCOPE_TARGETS, StudyPlanningError, transition_study_plan,
     update_study_settings, replace_plan_availability, replace_plan_scopes)
 from .study_scheduler import (_generate_study_plan_once, reschedule_study_block, skip_study_block,
     unlock_study_block, repair_stuck_study_block)
@@ -179,6 +181,31 @@ def add_operations(actor, scope, selected, results):
             row["operations"] = operations[row["id"]]
 
 
+# Only the canonical plan-scope replacement needs room for 200 slug records.
+# Keep the existing 8 KiB privacy/ordinary intervention boundary unchanged.
+MAX_OPERATION_BYTES = 8192
+MAX_SCOPE_OPERATION_BYTES = 128 * 1024
+
+
+def _operation_byte_limit(data):
+    return MAX_SCOPE_OPERATION_BYTES if (
+        data.get("kind") == "plan" and data.get("action") == "scopes"
+    ) else MAX_OPERATION_BYTES
+
+
+class StudyOperationParser(BaseParser):
+    media_type = "application/json"
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        raw = stream.read(MAX_SCOPE_OPERATION_BYTES + 1)
+        if len(raw) > MAX_SCOPE_OPERATION_BYTES:
+            raise CMSFailure("INVALID_INPUT", 400)
+        data = bounded_json(raw)[1]
+        if len(raw) > _operation_byte_limit(data):
+            raise CMSFailure("INVALID_INPUT", 400)
+        return data
+
+
 def operation_request(data):
     fields = {"kind", "target_id", "action", "etag", "purpose", "case_ref", "reason", "request_key"}
     if (type(data) is not dict or type(data.get("kind")) is not str or data["kind"] not in MODELS
@@ -202,6 +229,14 @@ def operation_request(data):
         config = data["configuration"]
         if type(config) is not dict or set(config) != CONFIG_FIELDS[data["action"]]:
             raise CMSFailure("INVALID_INPUT", 400)
+        if data["action"] == "scopes":
+            scopes = config["scopes"]
+            if type(scopes) is not list or len(scopes) > MAX_PLAN_SCOPES:
+                raise CMSFailure("INVALID_INPUT", 400)
+    # Enforce the same bounded intent at step-up and application. The canonical
+    # planner still resolves targets, checks values, and preserves references.
+    if len(json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode("ascii")) > _operation_byte_limit(data):
+        raise CMSFailure("INVALID_INPUT", 400)
     return data
 
 
@@ -368,7 +403,7 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
 
 class StudyOperationView(AdminAPIView):
     capability = "cms_study_correct"
-    parser_classes = (PrivacyParser,)
+    parser_classes = (StudyOperationParser,)
 
     def post(self, request, user_id):
         if request.query_params or not 0 < user_id < 2**63:

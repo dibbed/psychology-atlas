@@ -31,7 +31,9 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
   const replay=!!intent&&error instanceof CmsError&&error.code==="UNKNOWN_OUTCOME";
   const blocked=mutationBlocked(error)&&!replay;
   const configuration=action==="settings_update"?settings:action==="availability"?{availability}:action==="scopes"?{scopes}:action==="reduce_progress"?{progress_percent:percent}:undefined;
-  const oversized=configuration!==undefined&&new TextEncoder().encode(JSON.stringify(configuration)).length>6500;
+  // Reserve envelope space; only plan scopes have the larger bounded server budget.
+  const configurationBudget=action==="scopes"?127*1024:6500;
+  const oversized=configuration!==undefined&&new TextEncoder().encode(JSON.stringify(configuration)).length>configurationBudget;
   const configValid=action==="settings_update"?!!settings:action==="availability"?availability.length===7:action==="reduce_progress"?Number.isInteger(percent)&&percent>=0&&percent<previousPercent:true;
   const targetKinds:Record<string,string>={disorder:"اختلال",concept:"مفهوم",therapy:"درمان",theory:"نظریه",psychologist:"روان‌شناس",timeline_event:"رویداد تاریخی",quiz:"آزمون",clinical_case:"پرونده"};
   function updateScope(index:number,change:Partial<Scope>){setScopes(rows=>rows.map((row,i)=>i===index?{...row,...change}:row));}

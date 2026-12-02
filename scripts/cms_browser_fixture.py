@@ -715,6 +715,15 @@ if phase == "p14":
         "tokens": [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(20)]}
     plan = create_study_plan(subject, {"name": "P15 synthetic support plan"})
     scope = StudyPlanScope.objects.create(plan=plan, disorder=private_disorder)
+    if os.environ.get("CMS_QA_LARGE_SCOPE_TEST") == "1":
+        targets = Disorder.objects.bulk_create([
+            Disorder(category=category, slug=f"p15-large-scope-{index:03d}-" + "x" * 100,
+                name_en=f"Synthetic scope {index}") for index in range(79)
+        ])
+        StudyPlanScope.objects.bulk_create([
+            StudyPlanScope(plan=plan, disorder=target, sort_order=index + 1)
+            for index, target in enumerate(targets)
+        ])
     transition_study_plan(subject, plan.pk, "activate")
     block = StudyBlock.objects.create(plan=plan, scope=scope, block_kind=StudyBlock.Kind.DISORDER_REVIEW,
         scheduled_date=timezone.localdate(), estimated_minutes=10, disorder=private_disorder,

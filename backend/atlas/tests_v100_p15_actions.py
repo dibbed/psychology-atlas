@@ -155,6 +155,56 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(StudyOperationReceipt.objects.count(), 3)
         self.assertEqual(self.history(), self.before)
 
+    def test_support_scope_payload_matches_canonical_200_scope_limit(self):
+        import json
+        from .models import Disorder
+        from .cms_study_operation_models import StudyOperationReceipt
+
+        transition_study_plan(self.normal, self.plan.pk, "pause")
+        targets = Disorder.objects.bulk_create([
+            Disorder(category=self.disorder.category, slug=f"synthetic-support-{index:03d}-" + "x" * 100,
+                name_en=f"Synthetic target {index}")
+            for index in range(199)
+        ])
+        scopes = [{"target_type": "disorder", "target_slug": target.slug, "priority": 3,
+            "include_practice": True, "sort_order": index}
+            for index, target in enumerate([self.disorder, *targets])]
+        body = self.intent(action="scopes", configuration={"scopes": scopes})
+        self.assertGreater(len(json.dumps(body).encode()), 8192)
+        self.authorize(body)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(self.apply(body).json(), response.json())
+        self.assertEqual(self.plan.scopes.count(), 200)
+        self.block.refresh_from_db()
+        self.assertEqual(self.block.scope_id, self.scope.pk)
+        self.assertEqual(StudyOperationReceipt.objects.count(), 1)
+        self.assertEqual(self.history(), self.before)
+
+        # The expanded transport is not a general-purpose large-body route.
+        oversized = self.intent(action="availability", configuration={
+            "availability": [{"weekday": 0, "available_minutes": "x" * 9000}]})
+        self.assertEqual(self.apply(oversized).status_code, 400)
+        self.assertEqual(StudyOperationReceipt.objects.count(), 1)
+        self.assertEqual(self.plan.scopes.count(), 200)
+
+        too_many = self.intent(action="scopes", configuration={"scopes": scopes + [scopes[0]]})
+        self.assertEqual(self.apply(too_many).status_code, 400)
+        too_many_proof = self.post(self.client, "auth/step-up/", {"method": "recovery",
+            "token": self.backup(self.operator), "action": "study_correct",
+            "target_id": self.normal.pk, "payload": too_many})
+        self.assertEqual(too_many_proof.status_code, 400)
+        over_wire = self.intent(action="scopes", configuration={"scopes": [
+            {**scopes[0], "target_slug": "x" * (128 * 1024)}]})
+        self.assertEqual(self.apply(over_wire).status_code, 400)
+        duplicate = json.dumps(body).replace('"action": "scopes"', '"action": "scopes", "action": "scopes"')
+        invalid = self.client.post(BASE + self.route, duplicate, content_type="application/json",
+            HTTP_X_CSRFTOKEN=self.csrf(self.client), HTTP_IF_MATCH=body["etag"])
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(StudyOperationReceipt.objects.count(), 1)
+        self.assertEqual(self.plan.scopes.count(), 200)
+        self.assertEqual(self.history(), self.before)
+
     def test_stuck_block_repair_only_after_session_abandon_and_preserves_start_receipt(self):
         from .cms_study_operation_models import StudyOperationReceipt
         stamp = timezone.now() - timedelta(hours=2)
