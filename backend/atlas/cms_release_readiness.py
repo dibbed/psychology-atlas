@@ -65,28 +65,29 @@ def _unconditional_unique_indexes(cursor, table):
 
 
 def atlas_runtime_table_evidence():
-    """Check essential runtime tables, not a complete DB schema or release proof.
+    """Check managed runtime tables and selected constraints, not a release proof.
 
     This check intentionally runs only after the migration recorder matches
     the code. It catches a restored or manually damaged DB whose recorder
     claims migrations were applied but critical CMS relations are absent.
     """
-    from .cms_content_models import ContentState
-    from .cms_job_models import AdminArtifact, AdminJob, ResearchPromotionBinding
-    from .cms_models import AdminAuditEvent
-    from .cms_case_publication_models import CasePublicationPlan, CasePublicationReceipt
-    from .cms_source_models import SourcePlan, SourcePlanReceipt, SourceHistory, SourceSuccessor
-    from .cms_publication_plan_models import PublicationFrozenManifest, PublicationApproval, PublicationReceipt
-    from .cms_public_cache_models import PublicGraphGeneration
+    from django.apps import apps
+    from .cms_job_models import AdminJob, ResearchPromotionBinding
+    from .cms_models import AccountRecoveryChallenge, AdminListPreference
+    from .cms_case_publication_models import CasePublicationReceipt
+    from .cms_source_models import SourcePlanReceipt, SourceHistory, SourceSuccessor
+    from .cms_publication_plan_models import (
+        PublicationFrozenManifest, PublicationApproval, PublicationReceipt,
+        PublicationManifestAttestation,
+    )
     from .cms_incident_models import IncidentControlReceipt
     from .cms_publication_selection_models import PublicationCandidateSelection
-    from .cms_worker_pulse import CmsWorkerPulse
+    from .cms_review_models import ReviewPolicyRevision, ReviewTask
+    from .cms_study_operation_models import StudyOperationReceipt
+    from .cms_learning_lifecycle_models import LearningArchiveReceipt, LearningPublicationBinding
 
-    models = (ContentState, AdminArtifact, AdminJob, AdminAuditEvent,
-              PublicationCandidateSelection, PublicationPreparationDossier,
-              CmsWorkerPulse, CasePublicationPlan, CasePublicationReceipt, SourcePlan,
-              SourcePlanReceipt, SourceHistory, SourceSuccessor, PublicationFrozenManifest,
-              PublicationApproval, PublicationReceipt, ResearchPromotionBinding, PublicGraphGeneration, IncidentControlReceipt)
+    models = tuple(model for model in apps.get_models(include_auto_created=True)
+                   if model._meta.can_migrate(connection))
     expected = {model._meta.db_table for model in models}
     existing = set(connection.introspection.table_names())
     # A matching migration recorder and table name can hide a damaged restore
@@ -104,14 +105,30 @@ def atlas_runtime_table_evidence():
         PublicationReceipt: (("request_key",), ("plan_id",)),
         ResearchPromotionBinding: (("request_key",),),
         IncidentControlReceipt: (("request_key",), ("version",)),
+        AccountRecoveryChallenge: (("request_key",),),
+        AdminListPreference: (("user_id", "list_key"),),
+        ReviewPolicyRevision: (("version",),),
+        ReviewTask: (("subject_id", "review_type"),),
+        StudyOperationReceipt: (("request_key",),),
+        LearningArchiveReceipt: (("idempotency_key",), ("kind", "resource_id")),
+        LearningPublicationBinding: (("kind", "resource_id"),),
+        CasePublicationReceipt: (("idempotency_key",), ("plan_id", "event_type")),
+        PublicationManifestAttestation: (("request_key",),),
+        SourcePlanReceipt: (("plan_id",),),
+        SourceHistory: (("source_pk", "version"),),
+        SourceSuccessor: (("source_pk", "successor_pk", "plan_id"),),
     }
     column_count = missing_columns = missing_uniques = 0
     required_foreign_keys = missing_foreign_keys = 0
+    required_nonnull = missing_nonnull = 0
     with connection.cursor() as cursor:
         for model in models:
             fields = model._meta.concrete_fields
             required = {field.column for field in fields}
             column_count += len(required)
+            # SQLite rowid primary keys may be reported nullable by introspection.
+            nonnull = {field.column for field in fields if not field.null and not field.primary_key}
+            required_nonnull += len(nonnull)
             must_be_unique = unique_keys.get(model, ())
             # Check the physical FK definition, not just the presence of its
             # local *_id column. Only db-enforced ORM relations are expected.
@@ -125,12 +142,15 @@ def atlas_runtime_table_evidence():
             required_foreign_keys += len(foreign_keys)
             if model._meta.db_table not in existing:
                 missing_columns += len(required)
+                missing_nonnull += len(nonnull)
                 missing_uniques += len(must_be_unique)
                 missing_foreign_keys += len(foreign_keys)
                 continue
             actual = {column.name: column for column in connection.introspection.get_table_description(
                 cursor, model._meta.db_table)}
             missing_columns += len(required - actual.keys())
+            missing_nonnull += sum(column not in actual or actual[column].null_ok is not False
+                                   for column in nonnull)
             if must_be_unique or foreign_keys:
                 constraints = connection.introspection.get_constraints(cursor, model._meta.db_table)
                 unique_indexes = (_unconditional_unique_indexes(cursor, model._meta.db_table)
@@ -159,6 +179,9 @@ def atlas_runtime_table_evidence():
         "required_runtime_column_count": column_count,
         "missing_runtime_column_count": missing_columns,
         "runtime_columns_present": missing_columns == 0,
+        "required_runtime_nonnull_count": required_nonnull,
+        "missing_runtime_nonnull_count": missing_nonnull,
+        "runtime_required_nullability_present": missing_nonnull == 0,
         "required_runtime_idempotency_unique_count": sum(
             len(keys) for keys in unique_keys.values()),
         "missing_runtime_idempotency_unique_count": missing_uniques,
@@ -227,6 +250,16 @@ class ReleaseReadinessView(OperationsHealthView):
                                       "atlas_runtime_idempotency_constraints_missing"],
                     "manual_decision_required": True,
                     "notice": "RUNTIME_IDEMPOTENCY_GATE_BLOCKED_NO_MODEL_INSPECTION",
+                }, status=503)
+            if not tables["runtime_required_nullability_present"]:
+                return Response({
+                    "code": "ATLAS_RUNTIME_NULLABILITY_MISMATCH",
+                    "release_ready": False, "public_apply_authorized": False,
+                    "database": migration,
+                    "hard_blockers": [*_PENDING_EXTERNAL_GATES,
+                                      "atlas_runtime_nullability_mismatch"],
+                    "manual_decision_required": True,
+                    "notice": "RUNTIME_NULLABILITY_GATE_BLOCKED_NO_MODEL_INSPECTION",
                 }, status=503)
             if not tables["runtime_foreign_keys_present"]:
                 return Response({

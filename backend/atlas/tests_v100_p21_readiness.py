@@ -320,6 +320,58 @@ class OwnerReleaseReadinessTests(SecurityFixture, TestCase):
                 self.owner_client.get(
                     BASE + "operations/release-readiness/").status_code, 503)
 
+    def test_current_managed_schema_includes_preferences_review_and_auth(self):
+        from django.apps import apps
+        from django.db import connection
+        from django.contrib.auth import get_user_model
+        from unittest.mock import patch
+        from .cms_models import AdminListPreference
+        from .cms_review_models import ReviewPolicyRevision
+        from .cms_release_readiness import atlas_runtime_table_evidence
+
+        expected = {model._meta.db_table for model in apps.get_models(include_auto_created=True)
+                    if model._meta.can_migrate(connection)}
+        clean = atlas_runtime_table_evidence()
+        self.assertEqual(clean["required_runtime_table_count"], len(expected))
+        self.assertTrue(clean["runtime_required_nullability_present"])
+        original_columns = connection.introspection.get_table_description
+        for model, column in ((ReviewPolicyRevision, "restores_version"),
+                              (get_user_model(), "is_active")):
+            with self.subTest(model=model.__name__):
+                def missing(cursor, table):
+                    return [field for field in original_columns(cursor, table)
+                            if table != model._meta.db_table or field.name != column]
+                with patch.object(connection.introspection, "get_table_description", side_effect=missing):
+                    result = atlas_runtime_table_evidence()
+                    self.assertEqual(result["missing_runtime_column_count"], 1)
+        original_constraints = connection.introspection.get_constraints
+        def omit_unique(cursor, table):
+            return {name: info for name, info in original_constraints(cursor, table).items()
+                    if table != AdminListPreference._meta.db_table or not (
+                        info.get("unique") and set(info.get("columns") or ()) == {"user_id", "list_key"})}
+        with patch.object(connection.introspection, "get_constraints", side_effect=omit_unique):
+            result = atlas_runtime_table_evidence()
+            self.assertFalse(result["runtime_idempotency_uniques_present"])
+            self.assertEqual(result["missing_runtime_idempotency_unique_count"], 1)
+        def nullable(cursor, table):
+            return [field._replace(null_ok=True)
+                    if table == AdminListPreference._meta.db_table and field.name == "filters" else field
+                    for field in original_columns(cursor, table)]
+        with patch.object(connection.introspection, "get_table_description", side_effect=nullable):
+            result = atlas_runtime_table_evidence()
+            self.assertFalse(result["runtime_required_nullability_present"])
+            self.assertEqual(result["missing_runtime_nonnull_count"], 1)
+            response = self.owner_client.get(BASE + "operations/release-readiness/")
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()["code"], "ATLAS_RUNTIME_NULLABILITY_MISMATCH")
+            import io, json
+            from django.core.management import call_command
+            from django.core.management.base import CommandError
+            out = io.StringIO()
+            with self.assertRaises(CommandError):
+                call_command("cms_release_gate", stdout=out, stderr=io.StringIO())
+            self.assertIn("atlas_runtime_nullability_mismatch", json.loads(out.getvalue())["hard_blockers"])
+
     def test_release_readiness_is_consistent_redacted_and_never_claims_prod_approval(self):
         private = ContentState.objects.create(kind="brain-anatomical-entity",
                                               canonical_digest=digest({}))
