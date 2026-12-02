@@ -30,6 +30,74 @@ from atlas.cms_governance_views import GovernanceResourcesView
 OUTPUT = ROOT / "docs" / "v1.0-p20-live-model-inventory.md"
 
 
+# Explicit model responsibility crosswalk: no wildcard fallback for new models.
+# Boundaries are the designated service families, not proof of action acceptance.
+SERVICE_MODEL_GROUPS = (
+    ("Security state / service-owned", "cms_sessions.py / cms_account_recovery.py / cms_policy.py",
+     "AccountRecoveryChallenge AccountSecurityState AdminLoginThrottle AdminSession RolePolicy"),
+    ("Operational job / private storage", "cms_jobs.py / cms_artifacts.py",
+     "AdminArtifact AdminJob"),
+    ("Audit history / append-only", "cms_audit.py",
+     "AdminAuditEvent"),
+    ("Self-owned preference", "cms_preferences.py",
+     "AdminListPreference"),
+    ("Learner-private data / scoped correction only", "cms_privacy.py / cms_study_actions.py / views.py",
+     "Bookmark ConceptBookmark ConceptNote TherapyBookmark TherapyNote UserNote UserProgress UserConceptProgress UserFlashcardProgress UserStudySettings RecommendationFeedback"),
+    ("Learner evidence / retain original", "cms_study_actions.py / study_evidence.py",
+     "CaseAttempt CaseAttemptAnswer CaseAttemptEvent CognitiveDistortionPracticeAttempt DailyChallengeAttempt QuizAttempt QuizAttemptAnswer StudyActivity"),
+    ("Case graph / editor & publication", "cms_case_editor.py / cms_case_graph_editor.py / cms_case_publication.py",
+     "ClinicalCase CaseChoice CaseQuestion CaseRevision CaseScoringDimension CaseStep CaseTransition"),
+    ("Case publication evidence", "cms_case_publication.py",
+     "CasePublicationPlan CasePublicationReceipt CasePublicationReview"),
+    ("Worker telemetry / service-owned", "cms_worker_pulse.py",
+     "CmsWorkerPulse"),
+    ("Learning item / specialized editor", "cms_practice_editor.py / cms_quiz_editor.py / cms_flashcard_editor.py",
+     "CognitiveDistortionPracticeItem CognitiveDistortionPracticeChoice DailyChallenge DailyChallengeChoice Flashcard Quiz QuizChoice QuizQuestion"),
+    ("Editorial state / revisions", "cms_content.py",
+     "ContentState ContentRevision"),
+    ("Governance state / history", "cms_governance.py",
+     "GovernanceDecision GovernanceRecord GovernanceRevision"),
+    ("Incident receipt / append-only", "cms_incident.py",
+     "IncidentControlReceipt"),
+    ("Learning lifecycle / evidence history", "cms_learning_lifecycle.py / cms_learning_evidence.py / cms_learning_publication.py",
+     "LearningArchiveReceipt LearningEvidenceRevision LearningEvidenceSource LearningPublicationBinding"),
+    ("Generic publication / service-owned evidence", "cms_publication_manifest.py / cms_publication_preparation.py / cms_publication_selection.py / cms_publication_attestations.py",
+     "PublicationApproval PublicationCandidateSelection PublicationFrozenManifest PublicationManifestAttestation PublicationPreparationDossier PublicationReceipt"),
+    ("Shared cache generation / service-owned", "cms_public_cache.py",
+     "PublicGraphGeneration"),
+    ("Research intake / lineage", "cms_jobs.py / cms_research_promotion.py / cms_research_export.py",
+     "ResearchDataset ResearchPromotionBinding ResearchRecord ResearchRecordDecision"),
+    ("Review workflow / history", "cms_review.py",
+     "ReviewDecision ReviewPolicy ReviewPolicyRevision ReviewTask"),
+    ("Source workflow / history", "cms_sources.py",
+     "SourceHistory SourcePlan SourcePlanReceipt SourceReference SourceState SourceSuccessor"),
+    ("Study runtime / scoped correction", "cms_study_actions.py / study_planning.py / study_sessions.py",
+     "StudyBlock StudyPlan StudyPlanAvailability StudyPlanScope StudySession"),
+    ("Study correction receipt / append-only", "cms_study_actions.py",
+     "StudyOperationReceipt"),
+)
+
+
+def model_responsibilities(models, content_types):
+    by_name = {}
+    for responsibility, boundary, names in SERVICE_MODEL_GROUPS:
+        for module in boundary.split(" / "):
+            if not (ROOT / "backend" / "atlas" / module).is_file():
+                raise RuntimeError(f"Unknown service boundary: {module}")
+        for name in names.split():
+            if name in by_name:
+                raise RuntimeError(f"Duplicate model responsibility: {name}")
+            by_name[name] = (responsibility, boundary)
+    required = {model.__name__ for model in models if not content_types.get(model)}
+    if set(by_name) != required:
+        raise RuntimeError(f"Model responsibility drift: missing={sorted(required - set(by_name))}; stale={sorted(set(by_name) - required)}")
+    return {
+        model: ("Editorial proposal / canonical content", "cms_content.py / cms_domains.py")
+        if content_types.get(model) else by_name[model.__name__]
+        for model in models
+    }
+
+
 def inspect():
     models = sorted(
         (model for model in apps.get_app_config("atlas").get_models()
@@ -48,6 +116,7 @@ def inspect():
         raise RuntimeError("Unregistered Django model in CMS registry: "
                            + ", ".join(sorted(str(x) for x in unknown)))
 
+    responsibilities = model_responsibilities(models, content_types)
     routes = []
     for kind, (model, _, _) in sorted(CONTENT_REGISTRY.items()):
         route = f"/api/admin/content/{kind}/"
@@ -97,16 +166,22 @@ def inspect():
         f"| Models in both mappings | {len(shared)} |",
         f"| Models in neither mapping | {len(neither)} |",
         f"| READY capability names (declarative only) | {len(READY_CAPABILITIES)} |",
+        f"| Assigned model responsibilities | {len(responsibilities)} |",
+        "| Unassigned model responsibilities | 0 |",
         "",
         "## Current per-model mapping (not action/UI acceptance)",
         "",
-        "| Concrete atlas model | Content proposal kind(s) | Governance type(s) | Action/UI acceptance |",
-        "| --- | --- | --- | --- |",
+        "Responsibility is an explicit design assignment; service filenames must exist.",
+        "It does not prove a service covers all actions or that direct writers are absent.",
+        "",
+        "| Concrete atlas model | Content proposal kind(s) | Governance type(s) | Responsibility | Designated boundary | Action/UI acceptance |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for model in models:
         content = ", ".join(sorted(content_types[model])) or "none"
         governance = ", ".join(sorted(governance_types[model])) or "none"
-        lines.append(f"| {model.__name__} | {content} | {governance} | **Unverified** |")
+        responsibility, boundary = responsibilities[model]
+        lines.append(f"| {model.__name__} | {content} | {governance} | {responsibility} | {boundary} | **Unverified** |")
     lines.extend([
         "",
         "## Authenticated Content collection route matrix (synthetic checks only)",
@@ -167,6 +242,8 @@ def inspect():
         "both": len(shared),
         "neither": len(neither),
         "ready_caps": len(READY_CAPABILITIES),
+        "assigned_responsibilities": len(responsibilities),
+        "unassigned_responsibilities": 0,
         "resolved_content_routes": len(routes),
         "view_cap_ready": sum(1 for item in routes if item[3]),
         "create_cap_ready": sum(1 for item in routes if item[4]),
