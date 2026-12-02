@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.db import close_old_connections
+from django.db import close_old_connections, connections
 from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
@@ -238,15 +238,17 @@ class RecommendationV2ConcurrentFeedbackTests(TransactionTestCase):
 
         def submit():
             close_old_connections()
-            local_client = APIClient()
-            local_client.force_authenticate(user)
-            result = local_client.post(
-                f"/api/study/recommendations/{key}/feedback/",
-                {"value": "dismissed", "client_event_id": str(uuid.uuid4())},
-                format="json",
-            )
-            close_old_connections()
-            return result.status_code, result.data
+            try:
+                local_client = APIClient()
+                local_client.force_authenticate(user)
+                result = local_client.post(
+                    f"/api/study/recommendations/{key}/feedback/",
+                    {"value": "dismissed", "client_event_id": str(uuid.uuid4())},
+                    format="json",
+                )
+                return result.status_code, result.data
+            finally:
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: submit(), range(2)))

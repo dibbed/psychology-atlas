@@ -8,7 +8,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import Client, TransactionTestCase, override_settings
 
 from .cms_learning_evidence_models import LearningEvidenceRevision, LearningEvidenceSource
@@ -54,7 +54,8 @@ class EvidenceConcurrencyTests(SecurityFixture, TransactionTestCase):
                 )
                 return response.status_code, response.content[:200].decode(errors="replace")
             finally:
-                close_old_connections()
+                # CONN_MAX_AGE can retain a healthy connection after the worker exits.
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             outcome = list(executor.map(submit, ("first", "second")))
