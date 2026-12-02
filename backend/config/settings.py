@@ -167,6 +167,9 @@ CMS_PUBLICATION_TARGET = os.getenv("CMS_PUBLICATION_TARGET", "").strip()
 ATLAS_BUILD_SHA = os.getenv("ATLAS_BUILD_SHA", "").strip()
 # Disabled until an independently approved verified-channel adapter is connected.
 CMS_ACCOUNT_RECOVERY_PROVIDER = os.getenv("CMS_ACCOUNT_RECOVERY_PROVIDER", "").strip()
+# Disabled until a separately approved aggregate-learning privacy policy sets both values.
+CMS_ANALYTICS_LEARNING_POLICY_APPROVED = os.getenv("CMS_ANALYTICS_LEARNING_POLICY_APPROVED", "0") == "1"
+CMS_ANALYTICS_LEARNING_MIN_USERS = os.getenv("CMS_ANALYTICS_LEARNING_MIN_USERS", "").strip()
 FILE_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024 + 16384
 

@@ -4,11 +4,14 @@ Recorded statuses are not evidence of scientific approval, rights clearance,
 public exposure, or production readiness. No identifiers or private payloads.
 """
 from collections import defaultdict
+from datetime import timedelta, timezone as utc_timezone
 import csv
 import re
 
+from django.conf import settings
 from django.http import HttpResponse
-from django.db.models import Count, F
+from django.db.models import Count, F, Q
+from django.db.models.functions import Trim
 from django.utils import timezone
 from rest_framework.response import Response
 
@@ -21,7 +24,9 @@ from .cms_policy import CMSFailure, policy_lock, require
 from .cms_review_models import ReviewDecision, ReviewTask
 from .cms_source_models import SourceState
 from .cms_views import AdminAPIView
-from .models import SourceReference
+from .models import SourceReference, StudyActivity
+from .cms_models import AdminAuditEvent
+from .study_evidence import eligible_evidence
 
 
 def _statuses(model, field, choices):
@@ -90,6 +95,79 @@ def _governance_counts():
     }
 
 
+def _canonical_coverage():
+    titles, reviews, seen = {}, {}, set()
+    for kind, (model, *_rest) in sorted(REGISTRY.items()):
+        if model in seen:
+            continue
+        seen.add(model)
+        fields = {field.name for field in model._meta.concrete_fields}
+        pair = next((pair for pair in (("name_en", "name_fa"), ("title_en", "title_fa"))
+                     if set(pair) <= fields), None)
+        expressions = {}
+        rows = model.objects.all()
+        if pair:
+            rows = rows.annotate(_en=Trim(pair[0]), _fa=Trim(pair[1]))
+            expressions["both_titles_present"] = Count("pk", filter=Q(_en__gt="", _fa__gt=""))
+        if "review_status" in fields:
+            expressions.update(source_checked=Count("pk", filter=Q(review_status="source_checked")),
+                               reviewed=Count("pk", filter=Q(review_status="reviewed")))
+        if not expressions:
+            continue
+        counts = rows.aggregate(total=Count("pk"), **expressions)
+        if pair:
+            titles[kind] = {"total": counts["total"], "both_titles_present": counts["both_titles_present"]}
+        if "review_status" in fields:
+            reviews[kind] = {key: counts[key] for key in ("total", "source_checked", "reviewed")}
+    return (
+        {"by_kind": titles, "denominator": "all_canonical_rows_of_kind_including_inactive",
+         "numerator": "both_declared_title_fields_nonempty_after_sql_trim",
+         "translation_quality_proven": False},
+        {"by_kind": reviews, "denominator": "all_canonical_rows_of_kind_with_review_status_field",
+         "scientific_quality_proven": False},
+    )
+
+
+def _window(now, complete_days=False):
+    end = now.astimezone(utc_timezone.utc)
+    if complete_days:
+        end = end.replace(hour=0, minute=0, second=0, microsecond=0)
+    return end - timedelta(days=30), end
+
+
+def _operational_window(now):
+    start, end = _window(now)
+    jobs = AdminJob.objects.filter(created_at__gte=start, created_at__lt=end)
+    counts = jobs.aggregate(jobs_created=Count("pk"),
+                            jobs_currently_failed=Count("pk", filter=Q(status="failed")))
+    return {"window_start": start.isoformat(), "window_end": end.isoformat(), "timezone": "UTC",
+            **counts, "audit_failures": AdminAuditEvent.objects.filter(
+                created_at__gte=start, created_at__lt=end, outcome="failed").count(),
+            "denominator": "jobs_created_in_window_current_status_not_attempt_failure_rate"}
+
+
+def _learning_activity(now):
+    start, end = _window(now, complete_days=True)
+    result = {"window_start": start.isoformat(), "window_end": end.isoformat(), "timezone": "UTC",
+              "status": "policy_not_configured"}
+    threshold = getattr(settings, "CMS_ANALYTICS_LEARNING_MIN_USERS", None)
+    if type(threshold) is str and threshold.isascii() and threshold.isdigit() and len(threshold) <= 6:
+        threshold = int(threshold)
+    # No production data is queried unless the deployment has an approved aggregation policy.
+    if (getattr(settings, "CMS_ANALYTICS_LEARNING_POLICY_APPROVED", False) is not True
+            or type(threshold) is not int or not 2 <= threshold <= 100000):
+        return result
+    events = eligible_evidence(StudyActivity.objects.filter(
+        occurred_at__gte=start, occurred_at__lt=end, user__is_active=True,
+        activity_type__in=("disorder_view", "concept_view", "quiz_completed", "case_completed",
+                           "flashcard_review", "daily_challenge", "distortion_practice")), "activity")
+    counts = events.aggregate(participants=Count("user_id", distinct=True), eligible_events=Count("pk"))
+    if counts["participants"] < threshold:
+        return {**result, "status": "suppressed"}
+    return {**result, "status": "available", **counts,
+            "denominator": "distinct_active_users_with_eligible_events_in_fixed_complete_utc_days"}
+
+
 class PipelineAnalyticsView(AdminAPIView):
     capability = "cms_owner"
 
@@ -98,9 +176,16 @@ class PipelineAnalyticsView(AdminAPIView):
             raise CMSFailure("INVALID_QUERY", 400)
         with policy_lock():
             require(request.user, "cms_owner")
+            now = timezone.now()
+            titles, scientific = _canonical_coverage()
             return Response({
                 "scope": "owner_recorded_pipeline_counts_only",
-                "measured_at": timezone.now().isoformat(),
+                "measured_at": now.isoformat(),
+                "translation_coverage": titles,
+                "canonical_review_coverage": scientific,
+                "operational_window": _operational_window(now),
+                "learning_activity": _learning_activity(now),
+                "search_usage": {"status": "not_collected"},
                 "content": _content_counts(),
                 "reviews": {
                     "tasks_total": ReviewTask.objects.count(),
@@ -130,7 +215,7 @@ class PipelineAnalyticsView(AdminAPIView):
 
 # Export only the already-authorized aggregate response. There must never be a
 # separate field-lookup or arbitrary exporter that could reach private models.
-_CSV_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+_CSV_KEY = re.compile(r"^[a-z][a-z0-9_-]*$")
 
 
 def _safe_csv_key(value):
@@ -197,6 +282,28 @@ def _aggregate_csv(report):
         add("sources", name, sources[name],
             "all_source_reference_rows" if name == "canonical_references_total"
             else "all_versioned_source_state_rows")
+    for kind, values in sorted(report["translation_coverage"]["by_kind"].items()):
+        for metric in ("total", "both_titles_present"):
+            add("translation_coverage", metric, values[metric],
+                "all_canonical_rows_of_kind_including_inactive", kind)
+    for kind, values in sorted(report["canonical_review_coverage"]["by_kind"].items()):
+        for metric in ("total", "source_checked", "reviewed"):
+            add("canonical_review_coverage", metric, values[metric],
+                "all_canonical_rows_of_kind_with_review_status_field", kind)
+    operational = report["operational_window"]
+    for metric in ("jobs_created", "jobs_currently_failed", "audit_failures"):
+        add("operational_window", metric, operational[metric],
+            "audit_events_in_window" if metric == "audit_failures" else "jobs_created_in_window")
+    for section in ("operational_window", "learning_activity"):
+        for field in ("window_start", "window_end", "timezone"):
+            writer.writerow((section, field, "", report[section][field], "fixed_report_window"))
+    learning = report["learning_activity"]
+    writer.writerow(("learning_activity", "status", "", learning["status"], "approved_policy_and_group_threshold"))
+    if learning["status"] == "available":
+        for metric in ("participants", "eligible_events"):
+            add("learning_activity", metric, learning[metric],
+                "eligible_activity_in_complete_utc_days")
+    writer.writerow(("search_usage", "status", "", report["search_usage"]["status"], "no_telemetry"))
     # Explicitly distinguish the absence of clearance from recorded approved
     # statuses; no individual person, rights artifact or editorial text.
     for name in ("publication_authorized", "scientific_rights_attested",

@@ -24,7 +24,9 @@ const sections:{title:string;intro:string;items:{cap:string|string[];label:strin
       {cap:"cms_audit_view",label:"تاریخچهٔ Audit",href:"/admin-console/audit",scope:"اطلاعات رویداد، بدون محتوای خصوصی"},
       {cap:"cms_search",label:"جست‌وجوی داخلی",href:"/admin-console/search",scope:"کلید پژوهشی، شناسهٔ محتوا و شمارهٔ دقیق Audit با مجوز جداگانه؛ بدون متن محرمانه"},
       {cap:["cms_publication_validate_cases","cms_publication_validate_learning","cms_publication_validate_brain","cms_publication_validate_assessment","cms_publication_validate_core","cms_publication_validate_dsm"],label:"فهرست و بازبینی محدود P16",href:"/admin-console/publication-preflight",scope:"اثرانگشت نسخه، وابستگی زنده، وضعیت بازبینی CMS و مجوز فرادادهٔ منبع"},
-      {cap:"cms_owner",label:"سلامت عملیات",href:"/admin-console/operations",scope:"Job/DB/Artifact و مغایرت ساختاری رسید CaseRevision؛ بدون Repair یا Restore"},
+      {cap:"cms_owner",label:"سلامت و کنترل عملیات",href:"/admin-console/operations",scope:"Job/DB/Artifact، تشخیص محدود، توقف/ادامهٔ کنترل‌شده و Cache؛ بدون Restore واقعی"},
+      {cap:"cms_owner",label:"تنظیمات نسخه‌دار",href:"/admin-console/settings",scope:"سیاست بازبینی، پیش‌نمایش اثر، بازگشت تاریخی با MFA؛ نمای شخصی فهرست در صفحهٔ خودش"},
+      {cap:"cms_owner",label:"تحلیل و خروجی تجمیعی",href:"/admin-console/analytics",scope:"پوشش، وضعیت ثبت‌شده، بازهٔ عملیات و تجمیع یادگیری فقط با سیاست مصوب"},
       {cap:"cms_enter",label:"Jobهای قابل مشاهده",href:"/admin-console/jobs",scope:"Jobها طبق مجوز واقعی سرور"},
     ]},
 ];
@@ -47,7 +49,7 @@ export default function AdminHelp(){
     </section>)}
     <section className="card stack">
       <h2>چه کارهایی هنوز از این پنل آماده نیست؟</h2>
-      <p>انتشار پویای عمومی با manifest و receipt کامل P16، پاک‌سازی حریم خصوصی P14، correctionهای Study P15، بازگردانی production و تغییر آزاد تنظیمات هنوز گیت‌های تکمیل‌نشده‌اند. دریافت خروجی خصوصی یا پژوهشی فقط طبق مجوز و هدف محدود ممکن است. گزینه‌ای را صرفاً با تغییر وضعیت پایگاه داده «منتشرشده» یا «بازبینی‌شده» نکنید.</p>
+      <p>چرخه‌های انتشار و اصلاح محدود Study در محیط ایزوله پیاده‌سازی شده‌اند؛ پذیرش جامع چنددامنه‌ای، پاک‌سازی حریم خصوصی طبق Legal Hold، بازگردانی production و کلیدهای تنظیمات فاقد قرارداد معتبر هنوز بازند. دریافت خروجی خصوصی یا پژوهشی فقط طبق مجوز و هدف محدود ممکن است. گزینه‌ای را صرفاً با تغییر وضعیت پایگاه داده «منتشرشده» یا «بازبینی‌شده» نکنید.</p>
       <p>در P16، تأیید فرادادهٔ یک منبع به معنی مجوز انتشار متن، پرسشنامه، تصویر، ترجمه یا کل پیشنهاد نیست. در P18 نیز صفر بودن مغایرت رسید، معادل سلامت کامل انتشار یا وجود Backup نیست. تأیید علمی و حقوقی واقعی باید جداگانه ثبت و بازبینی شود.</p>
       <h3>در گزارش یک مشکل</h3>
       <p>مسیر مورد استفاده، کد خطای غیرحساس، زمان و مرحله را ثبت کنید. رمز عبور، توکن نشست، پروندهٔ خصوصی یادگیرنده یا متن اختصاصی آزمون را در گزارش عمومی قرار ندهید.</p>
