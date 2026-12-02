@@ -4,18 +4,19 @@ import {useEffect,useId,useState,type FormEvent} from "react";
 import {CmsError} from "@/lib/cms";
 import {usePrivateCms} from "./CmsJobsShared";
 
-type Operation="approve"|"apply"|"revoke";
+type Operation="approve"|"apply"|"revoke"|"withdraw"|"emergency_withdraw";
 type Status={
   target:string;
   domain:"core"|"dsm"|"therapy"|"history"|"brain"|"assessment"|"learning";
   manifest_digest:string;
   actions:{kind:string;resource_id:string|number;revision_id:number|null;action:string;changed_public_fields:string[]}[];
-  approval:{outcome:"approved"|"revoked";request_key:string}|null;
+  approval:{outcome:"approved"|"revoked";request_key:string;supersedes_receipt_id:number|null;withdrawal_reason:string;emergency:boolean}|null;
   receipt:{id:number;request_key:string;effects:{kind:string;canonical_id:number;action:string}[]}|null;
 };
 
 const labels:Record<Operation,string>={
   approve:"تأیید نهایی انتشار",apply:"اعمال انتشار",revoke:"لغو تأیید انتشار",
+  withdraw:"توقف نمایش عمومی",emergency_withdraw:"توقف اضطراری نمایش عمومی",
 };
 const issues:Record<string,string>={
   LEARNING_ATTESTATIONS_REQUIRED:"گواهی مستقل منبع، علمی و حقوقی همراه با دامنهٔ آیتم لازم است.",
@@ -37,6 +38,7 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
   const [status,setStatus]=useState<Status>();
   const [operation,setOperation]=useState<Operation>();
   const [key,setKey]=useState("");
+  const [reason,setReason]=useState("PUBLICATION_SAFETY");
   const [method,setMethod]=useState("totp");
   const [token,setToken]=useState("");
   const [retry,setRetry]=useState(false);
@@ -45,6 +47,8 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
   const canApprove=!!status&&can("cms_publication_approve_"+status.domain);
   const canApply=!!status&&can("cms_publication_apply_"+status.domain);
   const approved=status?.approval?.outcome==="approved";
+  const canWithdraw=!!status&&can("cms_publication_withdraw_"+status.domain);
+  const canEmergency=canWithdraw&&can("cms_owner")&&can("cms_emergency_withdraw");
 
   useEffect(()=>{
     let active=true;
@@ -58,7 +62,10 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
     event.preventDefault();
     if(!status?.target||!operation||busy||(!retry&&!token.trim()))return;
     const action=operation;
-    const body={request_key:key,manifest_digest:status.manifest_digest,target:status.target};
+    const isWithdrawal=action==="withdraw"||action==="emergency_withdraw";
+    if(isWithdrawal&&!status.receipt)return;
+    const body={request_key:key,manifest_digest:status.manifest_digest,target:status.target,
+      ...(isWithdrawal?{receipt_id:status.receipt!.id,reason}: {})};
     setBusy(true);
     setError("");
     let sent=false;
@@ -82,7 +89,7 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
   }
 
   function select(action:Operation){
-    setOperation(action);setKey(crypto.randomUUID());setRetry(false);setError("");setToken("");
+    setOperation(action);setKey(crypto.randomUUID());setRetry(false);setError("");setToken("");setReason("PUBLICATION_SAFETY");
   }
 
   return <section className="card stack" aria-label="انتشار نهایی محتوای نسخه‌مند">
@@ -100,13 +107,17 @@ export default function EditorialRelease({planId,digest}:{planId:string;digest?:
       </>}
       <p role="status">{status.approval?.outcome==="revoked"?"تأیید لغو شده":approved?"تأیید ثبت شده":"در انتظار تأیید"}</p>
       {status.receipt&&<p>رسید اعمال <bdi>{status.receipt.id}</bdi>، {status.receipt.effects.length.toLocaleString("fa-IR")} تغییر ثبت شده</p>}
+      {status.approval?.supersedes_receipt_id!=null&&<p role="status">رسید جایگزین توقف نمایش عمومی: <bdi>{status.approval.request_key}</bdi> · دلیل <bdi>{status.approval.withdrawal_reason}</bdi></p>}
       <div className="cms-filters">
         {canApprove&&!status.receipt&&<button type="button" className="button secondary" disabled={busy||retry} onClick={()=>select("approve")}>{labels.approve}</button>}
         {canApply&&approved&&!status.receipt&&<button type="button" className="button secondary" disabled={busy||retry} onClick={()=>select("apply")}>{labels.apply}</button>}
         {canApprove&&approved&&<button type="button" className="button secondary" disabled={busy||retry} onClick={()=>select("revoke")}>{labels.revoke}</button>}
+        {canWithdraw&&approved&&status.receipt&&<button type="button" className="button secondary" disabled={busy||retry} onClick={()=>select("withdraw")}>{labels.withdraw}</button>}
+        {canEmergency&&approved&&status.receipt&&<button type="button" className="button secondary" disabled={busy||retry} onClick={()=>select("emergency_withdraw")}>{labels.emergency_withdraw}</button>}
       </div>
       {operation&&<form className="stack" onSubmit={submit}>
         <p>{labels[operation]} برای مقصد <bdi>{status.target}</bdi></p>
+        {(operation==="withdraw"||operation==="emergency_withdraw")&&<><p>فقط انتشار همین رسید متوقف می‌شود؛ داده و تاریخچه حذف نمی‌شوند. بازگردانی نیازمند تصمیم و انتشار جدید است.</p><label>دلیل توقف نمایش<select disabled={busy||retry} value={reason} onChange={e=>setReason(e.target.value)}><option value="PUBLICATION_SAFETY">ریسک علمی یا ایمنی</option><option value="PUBLICATION_RIGHTS">ریسک حقوقی</option><option value="PUBLICATION_INTEGRITY">نقص یکپارچگی</option></select></label></>}
         {!retry&&<>
           <div><label htmlFor={methodId}>روش تأیید</label><select id={methodId} value={method} disabled={busy} onChange={e=>setMethod(e.target.value)}>
             <option value="totp">برنامهٔ رمزساز</option><option value="recovery">کد بازیابی یک‌بارمصرف</option>

@@ -79,6 +79,9 @@ class PublicationApproval(AppendOnlyModel):
     target = models.SlugField(max_length=80)
     manifest_digest = models.CharField(max_length=64)
     outcome = models.CharField(max_length=8, choices=(("approved", "Approved"), ("revoked", "Revoked")))
+    supersedes_receipt = models.OneToOneField("PublicationReceipt", null=True, blank=True, on_delete=models.PROTECT, related_name="withdrawal_decision")
+    withdrawal_reason = models.CharField(max_length=32, blank=True)
+    emergency = models.BooleanField(default=False)
     evidence = models.JSONField()
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     actor_ref = models.CharField(max_length=64)
@@ -87,6 +90,11 @@ class PublicationApproval(AppendOnlyModel):
     class Meta(AppendOnlyModel.Meta):
         abstract = False
         indexes = [models.Index(fields=("plan", "target", "-id"), name="cms_pub_approval_latest")]
+        constraints = [models.CheckConstraint(condition=(
+            models.Q(supersedes_receipt__isnull=True, withdrawal_reason="", emergency=False)
+            | models.Q(supersedes_receipt__isnull=False, outcome="revoked",
+                       withdrawal_reason__in=("PUBLICATION_SAFETY", "PUBLICATION_RIGHTS", "PUBLICATION_INTEGRITY"))
+        ), name="ck_cms_pub_withdrawal_binding")]
 
 
 class PublicationReceipt(AppendOnlyModel):

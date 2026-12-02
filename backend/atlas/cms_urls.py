@@ -136,6 +136,8 @@ urlpatterns = [
     path("publication/plans/<uuid:plan_id>/release/", publication_manifest.EditorialPublicationView.as_view()),
     path("publication/plans/<uuid:plan_id>/release/approve/", publication_manifest.EditorialPublicationActionView.as_view(operation="approve")),
     path("publication/plans/<uuid:plan_id>/release/revoke/", publication_manifest.EditorialPublicationActionView.as_view(operation="revoke")),
+    path("publication/plans/<uuid:plan_id>/release/withdraw/", publication_manifest.EditorialPublicationActionView.as_view(operation="withdraw")),
+    path("publication/plans/<uuid:plan_id>/release/emergency_withdraw/", publication_manifest.EditorialPublicationActionView.as_view(operation="emergency_withdraw")),
     path("publication/plans/<uuid:plan_id>/release/apply/", publication_manifest.EditorialPublicationActionView.as_view(operation="apply")),
     path("publication/plans/<uuid:plan_id>/attestations/", publication_attestations.PublicationAttestationsView.as_view()),
     path("publication/cases/<int:case_id>/revisions/<int:revision_id>/reviews/", case_publication.CasePublicationReviewView.as_view()),

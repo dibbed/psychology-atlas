@@ -32,7 +32,10 @@ from .dsm_import import dsm_search_text
 from .models import DSMCorpus, ScientificReviewStatus, SourceReference, lock_brain_curation
 
 
-STEP_UP_ACTIONS = {"publication_approve": "approve", "publication_revoke": "revoke", "publication_apply": "apply"}
+STEP_UP_ACTIONS = {"publication_approve": "approve", "publication_revoke": "revoke", "publication_apply": "apply",
+                   "publication_withdraw": "withdraw", "publication_emergency_withdraw": "emergency_withdraw"}
+WITHDRAWALS = {"withdraw", "emergency_withdraw"}
+WITHDRAWAL_REASONS = {"PUBLICATION_SAFETY", "PUBLICATION_RIGHTS", "PUBLICATION_INTEGRITY"}
 DOMAINS = frozenset((*REVISION_RIGHTS_TYPES, "learning"))
 DSM_ROWS = {"dsm-record", "dsm-record-relation"}
 REVIEWED_ADAPTERS = {"brain": brain_adapter, "assessment": assessment_adapter}
@@ -46,6 +49,14 @@ def _request(data):
             or type(data["target"]) is not str or not _TARGET.fullmatch(data["target"])):
         raise CMSFailure("INVALID_INPUT", 400)
     return _uuid(data["request_key"])
+
+
+def _withdraw_request(data):
+    if (type(data) is not dict or set(data) != {"request_key", "manifest_digest", "target", "receipt_id", "reason"}
+            or type(data["receipt_id"]) is not int or data["receipt_id"] < 1
+            or type(data["reason"]) is not str or data["reason"] not in WITHDRAWAL_REASONS):
+        raise CMSFailure("INVALID_INPUT", 400)
+    return _request({key: data[key] for key in ("request_key", "manifest_digest", "target")})
 
 
 def _target(value):
@@ -82,11 +93,22 @@ def _plan(actor, session_id, plan_id, ability):
 
 
 def authorize_step_up(actor, session_id, plan_id, operation, data):
-    _request(data)
+    (_withdraw_request if operation in WITHDRAWALS else _request)(data)
     _target(data["target"])
-    plan = _plan(actor, session_id, plan_id, "apply" if operation == "apply" else "approve")
+    if operation in WITHDRAWALS:
+        plan = _withdraw_plan(actor, session_id, plan_id, operation)
+    else:
+        plan = _plan(actor, session_id, plan_id, "apply" if operation == "apply" else "approve")
     if data["manifest_digest"] != plan.manifest_digest:
         raise CMSFailure("MANIFEST_STALE", 412)
+
+
+def _withdraw_plan(actor, session_id, plan_id, operation):
+    plan = _plan(actor, session_id, plan_id, "withdraw")
+    if operation == "emergency_withdraw":
+        require(actor, "cms_owner")
+        require(actor, "cms_emergency_withdraw")
+    return plan
 
 
 def _eligible_reviewer(actor, plan, policy):
@@ -260,10 +282,10 @@ def publication_receipt_current(receipt_id):
         return bool(approval.evidence)
 
 
-def _audit(actor, action, plan, request_id, policy):
+def _audit(actor, action, plan, request_id, policy, reason="CONTENT_UPDATE"):
     AdminAuditEvent.objects.create(actor=actor, action=action, outcome="success",
         target_kind="publication-frozen-manifest", target_key=str(plan.pk), request_id=request_id,
-        reason="CONTENT_UPDATE", policy_version=policy.version)
+        reason=reason, policy_version=policy.version)
 
 
 def _receipt_data(row, recovered=False):
@@ -275,7 +297,9 @@ def _receipt_data(row, recovered=False):
 
 def _approval_data(row, recovered=False):
     return {"id": row.pk, "target": row.target, "manifest_digest": row.manifest_digest,
-            "outcome": row.outcome, "request_key": str(row.request_key), "recovered": recovered}
+            "outcome": row.outcome, "request_key": str(row.request_key), "recovered": recovered,
+            "supersedes_receipt_id": row.supersedes_receipt_id, "withdrawal_reason": row.withdrawal_reason,
+            "emergency": row.emergency}
 
 
 def publication_status(actor_id, session_id, plan_id):
@@ -303,7 +327,8 @@ def publication_decision(actor_id, session_id, plan_id, operation, data, request
         outcome = "approved" if operation == "approve" else "revoked"
         old = PublicationApproval.objects.filter(request_key=key).first()
         if old:
-            if (old.plan_id, old.actor_id, old.target, old.outcome) != (plan.pk, actor.pk, data["target"], outcome):
+            if ((old.plan_id, old.actor_id, old.target, old.outcome) != (plan.pk, actor.pk, data["target"], outcome)
+                    or old.supersedes_receipt_id is not None):
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             return _approval_data(old, True), False
         latest = plan.approvals.filter(target=data["target"]).order_by("-id").first()
@@ -329,6 +354,45 @@ def publication_decision(actor_id, session_id, plan_id, operation, data, request
         _audit(actor, "publication.approved" if operation == "approve" else "publication.approval_revoked",
                plan, request_id, role_policy)
         return _approval_data(approval), True
+
+
+def withdraw_publication(actor_id, session_id, plan_id, operation, data, request_id):
+    """Stop visibility of one exact applied receipt, without rewriting content."""
+    key = _withdraw_request(data)
+    _target(data["target"])
+    emergency = operation == "emergency_withdraw"
+    with policy_lock() as role_policy:
+        actor = get_user_model().objects.get(pk=actor_id)
+        plan = _withdraw_plan(actor, session_id, plan_id, operation)
+        if data["manifest_digest"] != plan.manifest_digest:
+            raise CMSFailure("MANIFEST_STALE", 412)
+        old = PublicationApproval.objects.filter(request_key=key).first()
+        if old:
+            if (old.plan_id, old.actor_id, old.target, old.outcome, old.supersedes_receipt_id,
+                    old.withdrawal_reason, old.emergency) != (plan.pk, actor.pk, data["target"],
+                    "revoked", data["receipt_id"], data["reason"], emergency):
+                raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
+            return _approval_data(old, True), False
+        receipt = PublicationReceipt.objects.select_related("approval").filter(
+            pk=data["receipt_id"], plan=plan, approval__target=data["target"]).first()
+        if receipt is None:
+            raise CMSFailure("PUBLICATION_RECEIPT_MISMATCH", 409)
+        latest = plan.approvals.filter(target=data["target"]).order_by("-id").first()
+        if latest is None or latest.pk != receipt.approval_id or latest.outcome != "approved":
+            raise CMSFailure("PUBLICATION_ALREADY_WITHDRAWN", 409)
+        consume_step_up(session_id, actor, "publication_" + operation, str(plan.pk), data)
+        row = PublicationApproval.objects.create(
+            plan=plan, request_key=key, target=data["target"], manifest_digest=plan.manifest_digest,
+            outcome="revoked", evidence=receipt.approval.evidence, actor=actor, actor_ref=attribution(actor.pk),
+            supersedes_receipt=receipt, withdrawal_reason=data["reason"], emergency=emergency,
+        )
+        # Only states still bound to this receipt are affected; later publications are untouched.
+        ContentState.objects.filter(publication_receipt=receipt).update(
+            publication=ContentState.Publication.WITHDRAWN, version=F("version") + 1,
+        )
+        _audit(actor, "publication.emergency_withdrawn" if emergency else "publication.withdrawn",
+               plan, request_id, role_policy, reason=data["reason"])
+        return _approval_data(row), True
 
 
 def _write_item(state, obj, candidate, payload, action, evidence=None):

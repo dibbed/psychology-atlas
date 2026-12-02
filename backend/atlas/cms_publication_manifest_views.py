@@ -59,10 +59,12 @@ class EditorialPublicationActionView(AdminAPIView):
     def post(self, request, plan_id):
         if request.query_params:
             raise CMSFailure("INVALID_QUERY", 400)
-        from .cms_editorial_publication import apply_publication, publication_decision
+        from .cms_editorial_publication import apply_publication, publication_decision, withdraw_publication, WITHDRAWALS
         args = (request.user.pk, request.cms_session.pk, plan_id)
         if self.operation == "apply":
             data, created = apply_publication(*args, request.data, self.request_id)
+        elif self.operation in WITHDRAWALS:
+            data, created = withdraw_publication(*args, self.operation, request.data, self.request_id)
         else:
             data, created = publication_decision(*args, self.operation, request.data, self.request_id)
         return Response(data, status=201 if created else 200)
