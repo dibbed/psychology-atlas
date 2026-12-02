@@ -29,8 +29,14 @@ TESTS = tuple(sys.argv[1:]) or (
     "atlas.tests_v100_p02.RevisionConcurrencyTests",
     "atlas.tests_v100_p04.ReviewConcurrencyTests",
 )
-if any(not label.startswith("atlas.tests") or not all(part.isidentifier() for part in label.split(".")) for label in TESTS):
-    raise SystemExit("Pass only dotted atlas.tests module/class/method labels")
+RESTORE_REHEARSAL = TESTS == ("--restore-rehearsal",)
+if not RESTORE_REHEARSAL and any(label != "atlas" and (not label.startswith("atlas.tests") or not all(
+        part.isidentifier() for part in label.split("."))) for label in TESTS):
+    raise SystemExit("Pass atlas, dotted atlas.tests labels, or --restore-rehearsal alone")
+if "atlas" in TESTS and TESTS != ("atlas",):
+    raise SystemExit("The full atlas suite must run alone")
+FULL_SUITE = TESTS == ("atlas",)
+TEST_TIMEOUT = 5400 if FULL_SUITE else 1200
 result = {"kind": "CMS_DISPOSABLE_POSTGRESQL", "tests": list(TESTS),
           "database": "fresh temporary cluster", "canonical_database_opened": False}
 with tempfile.TemporaryDirectory(prefix="atlas-p07-pg-") as directory:
@@ -45,6 +51,7 @@ with tempfile.TemporaryDirectory(prefix="atlas-p07-pg-") as directory:
     env.update({"DB_ENGINE": "postgres", "POSTGRES_HOST": "127.0.0.1",
                 "SQLITE_PATH": str(owned / "unused-runtime.sqlite3"),
                 "SQLITE_TEST_PATH": str(owned / "unused-tests.sqlite3"),
+                "CMS_ARTIFACT_ROOT": str(owned / "private-artifacts"),
                 "POSTGRES_PORT": str(port), "POSTGRES_DB": "atlas_p07_disposable",
                 "POSTGRES_USER": "p07_disposable", "POSTGRES_PASSWORD": "disposable-local-only",
                 "DEBUG": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"})
@@ -62,6 +69,7 @@ with tempfile.TemporaryDirectory(prefix="atlas-p07-pg-") as directory:
             raise RuntimeError("Disposable PG command failed")
         return proc
     started = False
+    test_result = None
     try:
         print("P07_PG_STEP:initdb", flush=True)
         run([BIN / "initdb.exe", "-D", data, "-U", "p07_disposable", "-A", "trust", "--no-instructions"], timeout=120)
@@ -70,13 +78,32 @@ with tempfile.TemporaryDirectory(prefix="atlas-p07-pg-") as directory:
         started = True
         run([BIN / "createdb.exe", "-h", "127.0.0.1", "-p", str(port), "-U", "p07_disposable", "atlas_p07_disposable"], timeout=30)
         print("P07_PG_STEP:tests", flush=True)
-        tests = run([PYTHON, "manage.py", "test", *TESTS, "--noinput", "--verbosity=1"], timeout=1200)
-        result.update({"status": "PASS", "port_was_localhost_only": True,
-                       "test_stdout_tail": tests.stdout[-500:], "test_stderr_tail": tests.stderr[-850:]})
-        print(json.dumps(result), flush=True)
+        args = [PYTHON, "manage.py", "test", *TESTS, "--noinput", "--verbosity=1"]
+        if RESTORE_REHEARSAL:
+            from cms_p21_synthetic_pg_restore_qa import run_rehearsal
+            test_result = run_rehearsal(owned, env, run, BIN, port)
+        elif FULL_SUITE:
+            # Stream the actual full-suite output through the durable job.
+            # Do not silently truncate the failure list or skip reasons.
+            tests = subprocess.run([str(a) for a in args], cwd=BACKEND, env=env,
+                                   timeout=TEST_TIMEOUT)
+            if tests.returncode:
+                raise RuntimeError(f"Disposable full PG suite exit {tests.returncode}")
+            test_result = {"full_suite_output_streamed": True}
+        else:
+            tests = run(args, timeout=TEST_TIMEOUT)
+            test_result = {"test_stdout_tail": tests.stdout[-500:], "test_stderr_tail": tests.stderr[-850:]}
     finally:
         if started:
             stopped = subprocess.run([str(BIN / "pg_ctl.exe"), "-D", str(data),
                                       "-m", "immediate", "-w", "stop"],
                                      cwd=BACKEND, env=env, capture_output=True, text=True, timeout=45)
             print("P07_PG_STEP:stopped", stopped.returncode == 0, flush=True)
+            if stopped.returncode:
+                raise RuntimeError("Disposable PostgreSQL teardown failed")
+# PASS is emitted only after cluster shutdown and owned workspace cleanup.
+if test_result is None:
+    raise RuntimeError("Missing disposable PostgreSQL test result")
+result.update({"status": "PASS", "port_was_localhost_only": True,
+               "cluster_stopped": True, **test_result})
+print(json.dumps(result), flush=True)
