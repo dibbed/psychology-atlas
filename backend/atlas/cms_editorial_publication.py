@@ -73,6 +73,11 @@ def _plan(actor, session_id, plan_id, ability):
             pk__in=[item["resource_id"] for item in _validated_manifest(plan).manifest["actions"]]
     )).count() != plan.manifest["item_count"]:
         raise CMSFailure("NOT_FOUND", 404)
+    from .cms_research_promotion import check_bound_access
+    for item in plan.dossier.selection.selection["items"]:
+        promotion = item.get("live_dependencies", {}).get("research_promotion")
+        if promotion is not None:
+            check_bound_access(actor, promotion)
     return plan
 
 
@@ -201,6 +206,10 @@ def _check_items(actor, plan, role_version, review_policy):
             "revision": state.current_revision_id, "source_ids": source_ids, "sources": sources["source_digest"],
             "materials": materials, "rights": rights,
         })
+        promotion = current["live_dependencies"].get("research_promotion")
+        if promotion is not None:
+            require(actor, "cms_research_promote")
+            evidence[-1]["research_promotion"] = promotion
         if expected_action == "activate":
             evidence[-1]["activation"] = {"corpus_id": obj.pk, "source_bindings": dict(bindings), **activation}
         if domain in REVIEWED_ADAPTERS:
@@ -217,6 +226,11 @@ def _authority(row, plan, review_policy):
     if not {f"cms_publication_approve_{domain}", f"cms_{domain}_view", "cms_source_view", "cms_enter"} <= effective_permissions(actor):
         raise CMSFailure("PUBLICATION_APPROVER_UNAVAILABLE", 409)
     _eligible_reviewer(actor, plan, review_policy)
+    for item in row.evidence:
+        if "research_promotion" in item:
+            from .cms_research_promotion import check_bound_access
+            require(actor, "cms_research_promote")
+            check_bound_access(actor, item["research_promotion"])
 
 
 def publication_receipt_current(receipt_id):
@@ -422,7 +436,11 @@ def apply_publication(actor_id, session_id, plan_id, data, request_id):
             for (state, obj, candidate, payload, action), bound_evidence in zip(items, evidence):
                 if effects and action in {"create", "update", "restore"}:
                     validate_snapshot(state.kind, payload, obj)
-                effects.append(_write_item(state, obj, candidate, payload, action, bound_evidence))
+                effect = _write_item(state, obj, candidate, payload, action, bound_evidence)
+                if "research_promotion" in bound_evidence:
+                    from .cms_research_promotion import apply_lineage
+                    apply_lineage(state, effect, bound_evidence["research_promotion"])
+                effects.append(effect)
         except (IntegrityError, ValidationError, ModelValidationError) as exc:
             raise CMSFailure("PUBLICATION_CANONICAL_CONFLICT", 409) from exc
         receipt = PublicationReceipt.objects.create(plan=plan, approval=approval, request_key=key,

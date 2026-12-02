@@ -116,7 +116,11 @@ def freshness(state, obj, tasks, policy, lock=False):
             blockers.append("SNAPSHOT_INVALID")
     try:
         dependency, sources = dependency_hash(state.kind, obj, tasks[0].evidence, lock, subject.payload, subject.intent, subject.schema_version)
-    except ValidationError:
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, subject=subject, evidence=tasks[0].evidence, lock=lock)
+        if promotion is not None:
+            dependency = digest({"review": dependency, "research_promotion": promotion})
+    except (ValidationError, CMSFailure):
         return sorted(set([*blockers, "DEPENDENCY_CHANGED"]))
     if not {item["source_id"] for item in tasks[0].evidence} <= {source.pk for source in sources}:
         blockers.append("EVIDENCE_MISSING")
@@ -133,6 +137,11 @@ def freshness(state, obj, tasks, policy, lock=False):
             if not {"cms_enter", capability(state.kind, "view"), review_capability(task.review_type, state.kind),
                     *required_reference_capabilities(state.kind, subject.payload)} <= effective_permissions(task.assignee):
                 blockers.append("REVIEWER_PERMISSION_CHANGED")
+            elif promotion is not None:
+                try:
+                    pending_context(state, subject=subject, evidence=task.evidence, actor=task.assignee)
+                except CMSFailure:
+                    blockers.append("REVIEWER_PERMISSION_CHANGED")
         elif task.status == "approved":
             blockers.append("REVIEWER_UNAVAILABLE")
         if task.status == "approved":
@@ -226,6 +235,10 @@ def submit_review(actor_id, session_id, kind, target_id, expected, evidence, req
             raise CMSFailure("CANONICAL_RECONCILIATION_REQUIRED", 409)
         evidence = checked_evidence(kind, subject.payload, evidence)
         dependency, sources = dependency_hash(kind, obj, evidence, lock=True, payload=subject.payload, intent=subject.intent, schema_version=subject.schema_version)
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, subject=subject, evidence=evidence, actor=actor, lock=True)
+        if promotion is not None:
+            dependency = digest({"review": dependency, "research_promotion": promotion})
         if not {item["source_id"] for item in evidence} <= {source.pk for source in sources}:
             raise CMSFailure("INVALID_EVIDENCE", 400)
         policy = current_policy()
@@ -257,6 +270,8 @@ def task_context(actor_id, session_id, kind, target_id, expected, task_id, task_
         raise CMSFailure("STALE_DECISION", 412)
     if state.current_revision.status not in {"submitted", "in_review"} or task.status not in {"queued", "assigned"}:
         raise CMSFailure("INVALID_TRANSITION", 409)
+    from .cms_research_promotion import pending_context
+    pending_context(state, subject=task.subject, evidence=task.evidence, actor=actor, lock=True)
     policy = current_policy()
     blockers = freshness(state, obj, tasks, policy, lock=True)
     if blockers:
@@ -284,6 +299,8 @@ def assign_review(actor_id, session_id, kind, target_id, expected, task_id, task
         if reviewer is None or not {"cms_enter", capability(state.kind, "view"), review_capability(task.review_type, state.kind),
                 *required_reference_capabilities(kind, state.current_revision.payload)} <= effective_permissions(reviewer):
             raise CMSFailure("INVALID_REVIEWER", 400)
+        from .cms_research_promotion import pending_context
+        pending_context(state, subject=task.subject, evidence=task.evidence, actor=reviewer, lock=True)
         reviewer_conflict(reviewer, task, policy)
         task.assignee, task.status, task.version = reviewer, "assigned", task.version + 1
         task.save(update_fields=("assignee", "status", "version"))

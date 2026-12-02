@@ -1042,4 +1042,14 @@ class ResearchStagingPromoter:
 
 
 def promote_research_staging():
-    return ResearchStagingPromoter().promote()
+    from django.core.management.base import CommandError
+    from .cms_job_models import ResearchPromotionBinding
+    from .cms_policy import policy_lock
+    from .models import ResearchDataset
+    # This legacy bulk writer is intentionally not an alternative to the
+    # exact-version CMS publication contract.
+    with policy_lock():
+        if (ResearchPromotionBinding.objects.exists()
+                or ResearchDataset.objects.filter(ingestion_audit__has_key="cms_intake_job").exists()):
+            raise CommandError("Use reviewed CMS publication for managed research.")
+        return ResearchStagingPromoter().promote()

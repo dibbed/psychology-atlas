@@ -17,7 +17,7 @@ ACTIONS = frozenset({
 })
 ACTIONS |= frozenset({"artifact.upload", "artifact.validate", "artifact.revoke", "artifact.download",
     "artifact.cleanup",
-    "research.intake", "research.raw", "research.decision", "job.enqueued", "job.claimed", "job.reconciled",
+    "research.intake", "research.raw", "research.decision", "research.promotion_bound", "job.enqueued", "job.claimed", "job.reconciled",
     "job.succeeded", "job.failed", "job.cancelled", "job.cancel_requested", "job.retried"})
 ACTIONS |= frozenset({"learning.evidence_revised"})
 CONTENT_REASONS = frozenset({"DRAFT_CREATION", "CONTENT_UPDATE", "EDITORIAL_CORRECTION"})

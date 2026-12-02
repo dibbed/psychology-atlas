@@ -170,7 +170,14 @@ class Command(BaseCommand):
         promote = not options["no_promote"]
         report = Counter()
 
-        with transaction.atomic():
+        from atlas.cms_policy import policy_lock
+        from atlas.cms_job_models import ResearchPromotionBinding
+        # The old bulk writer must not mutate canonical content once a
+        # controlled CMS promotion exists. CMS intake remains available.
+        with policy_lock():
+            if promote and (ResearchPromotionBinding.objects.exists()
+                    or ResearchDataset.objects.filter(ingestion_audit__has_key="cms_intake_job").exists()):
+                raise CommandError("Use scoped CMS intake and reviewed publication for managed research.")
             contexts = [self._ingest_dataset(path, report) for path in paths]
             contexts.sort(key=lambda ctx: (ctx.is_complete, ctx.dataset.dataset_version), reverse=True)
 
@@ -265,6 +272,11 @@ class Command(BaseCommand):
         if created:
             report["research_datasets_created"] += 1
         else:
+            if ("cms_intake_job" in dataset.ingestion_audit
+                    or dataset.records.filter(cms_promotion_bindings__isnull=False).exists()):
+                # Preserve raw archive and all derived lineage. The CMS intake
+                # service handles checksum-verified duplicate/retry recovery.
+                raise CommandError("Use CMS intake to reuse a managed archive.")
             report["research_datasets_reused"] += 1
             changed = False
             for field, value in (

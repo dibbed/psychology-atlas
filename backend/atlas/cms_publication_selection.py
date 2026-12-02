@@ -324,6 +324,10 @@ def _resolve(actor, domain, item, *, enforce_digest=True, include_editorial_revi
             "live_dependencies": dependencies,
             "source_rights_revalidation": "required_before_any_publication",
         }
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, actor=actor, lock=True)
+        if promotion is not None:
+            snapshot["live_dependencies"]["research_promotion"] = promotion
         if include_rights:
             snapshot["source_rights_evidence"] = rights
         if include_editorial_review:

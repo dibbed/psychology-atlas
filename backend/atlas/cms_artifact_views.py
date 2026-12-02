@@ -287,7 +287,20 @@ class ResearchDecisionView(AdminAPIView):
             return versioned({"record": record}, record["version"])
 
 
+class ResearchPromotionView(AdminAPIView):
+    capability = "cms_research_promote"
+
+    def post(self, request, record_id):
+        from .cms_research_promotion import bind
+        no_query(request)
+        data = payload(request, {"state_id", "revision_id", "request_key"})
+        result, created = bind(request.user.pk, request.cms_session.pk, record_id,
+            expected_version(request), data, self.request_id)
+        return Response({"binding": result}, status=201 if created else 200)
+
+
 urlpatterns = [
+    path("research/records/<int:record_id>/promotion/", ResearchPromotionView.as_view()),
     path("artifacts/", ArtifactListView.as_view()),
     path("artifacts/<uuid:artifact_id>/", ArtifactDetailView.as_view()),
     path("artifacts/<uuid:artifact_id>/validate/", ArtifactMutationView.as_view(operation="validate")),

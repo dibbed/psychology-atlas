@@ -841,6 +841,25 @@ if phase == "p14":
                 journey.rights(proposal_state, rights_domain)
                 journey.rights(proposal_state, rights_domain, "text")
 
+    if os.environ.get("CMS_QA_RESEARCH_PROMOTION") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_research_promotion import ResearchPromotionTests
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = ResearchPromotionTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor,"auth/login/",{
+                "username":users["owner"]["username"],"password":password}))
+            journey.ok(journey.post(journey.editor,"auth/verify/",{
+                "method":"recovery","token":journey.backup(journey.owner)}))
+            record,other = journey.staged()
+            draft = journey.ok(journey.post(journey.editor,"content/concept/",{"payload":{
+                "slug":"isolated-promotion","name_en":record.name_en,
+                "simple_definition":"Synthetic definition"}}),201)
+            review_fixture["research_promotion"] = {"record_id":record.pk,"draft_id":draft["id"],
+                "revision_id":draft["current_revision"],"other_id":other.pk}
+
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord
     from atlas.cms_models import AdminAuditEvent
