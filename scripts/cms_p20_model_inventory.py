@@ -72,6 +72,7 @@ SERVICE_MODEL_GROUPS = (
      "ReviewDecision ReviewPolicy ReviewPolicyRevision ReviewTask"),
     ("Advisory editorial deadline / history", "cms_review_deadlines.py",
      "ReviewDeadlinePolicy ReviewDeadlineRevision"),
+    ("Public notice / version history", "cms_system_notice.py", "SystemNotice SystemNoticeRevision"),
     ("Source workflow / history", "cms_sources.py",
      "SourceHistory SourcePlan SourcePlanReceipt SourceReference SourceState SourceSuccessor"),
     ("Study runtime / scoped correction", "cms_study_actions.py / study_planning.py / study_sessions.py",

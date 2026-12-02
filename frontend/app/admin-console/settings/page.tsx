@@ -52,6 +52,11 @@ export default function SettingsCatalog(){
       <p>مصرف‌کنندهٔ واقعی: صف و جزئیات پیشنهادهای ارسال‌شده با وظیفهٔ باز. این مهلت صرفاً هشدار اداری است و اعتبار علمی یا حق انتشار را تغییر نمی‌دهد.</p>
       <a className="button secondary" href="/admin-console/settings/review-deadline">دیدن وضعیت و تنظیم مهلت با MFA</a>
     </section>
+    <section className="card stack" aria-label="اطلاعیه عمومی نسخه‌دار">
+      <h2>اطلاعیه و پیام نگهداری عمومی</h2>
+      <p>مصرف‌کنندهٔ واقعی: پوستهٔ عمومی اطلس. فقط نمایش پیام، بدون توقف سرویس یا تغییر محتوای مرجع.</p>
+      <a className="button secondary" href="/admin-console/settings/system-notice">مدیریت اطلاعیه با MFA</a>
+    </section>
     <section className="card stack">
       <h2>تنظیمات دیگر</h2>
       <p className="muted">برای سایر حوزه‌ها هنوز تنظیم نسخه‌دار با مصرف‌کننده و اثر Preview و Rollback کامل تأیید نشده است؛ بنابراین تنظیم ساختگی در کاتالوگ نمایش داده نمی‌شود. این وضعیت به معنی آمادگی کامل P19 نیست.</p>

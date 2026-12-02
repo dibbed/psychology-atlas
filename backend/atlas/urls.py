@@ -3,7 +3,10 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from . import assessment_views, brain_views, dsm_views, recommendation_views, study_session_views, study_today_views, views
 
+from .cms_system_notice_views import public_system_notice
+
 urlpatterns = [
+    path("system-notice/", public_system_notice),
     path("assessments/", assessment_views.AssessmentListView.as_view()),
     path("assessments/<slug:slug>/", assessment_views.AssessmentDetailView.as_view()),
     path("brain-anatomy/", brain_views.BrainAnatomyListView.as_view()),

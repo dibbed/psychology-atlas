@@ -19,7 +19,7 @@ ACTIONS |= frozenset({"artifact.upload", "artifact.validate", "artifact.revoke",
     "artifact.cleanup",
     "research.intake", "research.raw", "research.decision", "research.promotion_bound", "job.enqueued", "job.claimed", "job.reconciled",
     "job.succeeded", "job.failed", "job.cancelled", "job.cancel_requested", "job.retried"})
-ACTIONS |= frozenset({"learning.evidence_revised", "audit.exported", "operations.control", "operations.diagnostic", "job.paused", "preferences.saved", "review.deadline_policy"})
+ACTIONS |= frozenset({"learning.evidence_revised", "audit.exported", "operations.control", "operations.diagnostic", "job.paused", "preferences.saved", "review.deadline_policy", "settings.system_notice"})
 CONTENT_REASONS = frozenset({"DRAFT_CREATION", "CONTENT_UPDATE", "EDITORIAL_CORRECTION"})
 REVIEW_REASONS = frozenset({"EVIDENCE_INSUFFICIENT", "LOCATOR_INVALID", "CLAIM_UNSUPPORTED", "CORRECTION_REQUIRED"})
 POLICY_REASONS = frozenset({"TEAM_POLICY", "SENSITIVE_DOMAIN", "OWNER_OPERATION"})
@@ -32,7 +32,7 @@ REASONS |= frozenset({"ARTIFACT_UPLOAD", "ARTIFACT_VALIDATE", "ARTIFACT_REVOKE",
 SAFE_FIELDS = frozenset({
     "name_en", "name_fa", "description", "short_description", "overview",
     "permissions", "groups", "is_active", "is_staff", "is_superuser",
-    "mode", "days",
+    "mode", "days", "message",
     "title", "organization", "citation", "url", "publication_year", "source_type", "authors", "doi", "pmid",
     "verification_status", "resource_version",
 })

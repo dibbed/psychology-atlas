@@ -7,6 +7,7 @@ from . import cms_privacy_io as privacy_io
 from . import cms_study_actions as study_actions
 from . import cms_content_views as content
 from . import cms_review_views as review
+from . import cms_system_notice_views as notices
 from . import cms_source_views as sources
 from . import cms_governance_views as governance
 from . import cms_job_views as jobs
@@ -43,6 +44,8 @@ from . import cms_preferences as preferences
 from . import cms_learning_evidence_history as evidence_history
 
 urlpatterns = [
+    path("settings/system-notice/", notices.SystemNoticeView.as_view()),
+    path("settings/system-notice/preview/", notices.SystemNoticePreviewView.as_view()),
     path("me/preferences/", preferences.ListPreferenceView.as_view()),
     path("learning/evidence/<str:kind>/<int:item_id>/history/", evidence_history.LearningEvidenceHistoryView.as_view()),
     path("learning/evidence/<str:kind>/<int:item_id>/", learning_evidence.LearningEvidenceView.as_view()),

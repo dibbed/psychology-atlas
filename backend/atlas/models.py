@@ -4238,6 +4238,7 @@ from .cms_models import (  # noqa: E402,F401
 )
 from .cms_content_models import ContentRevision, ContentState  # noqa: E402,F401
 from .cms_review_models import ReviewPolicy, ReviewPolicyRevision, ReviewTask, ReviewDecision, ReviewDeadlinePolicy, ReviewDeadlineRevision  # noqa: E402,F401
+from .cms_settings_models import SystemNotice, SystemNoticeRevision  # noqa: E402,F401
 from .cms_governance_models import GovernanceRecord, GovernanceRevision, GovernanceDecision  # noqa: E402,F401
 from .cms_source_models import SourceState, SourcePlan, SourcePlanReceipt, SourceHistory, SourceSuccessor  # noqa: E402,F401
 from .cms_job_models import AdminArtifact, AdminJob, ResearchRecordDecision, ResearchPromotionBinding  # noqa: E402,F401
