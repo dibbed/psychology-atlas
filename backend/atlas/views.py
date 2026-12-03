@@ -1864,7 +1864,7 @@ def _build_atlas_graph():
             "source": source,
             "target": target,
             "kind": kind,
-            "explanation": link.explanation_fa or link.explanation_en,
+            "explanation": public_summary(link, link.explanation_en, link.explanation_fa),
             "review_status": link.review_status,
             "sources": edge_sources(link),
         }
@@ -1881,7 +1881,7 @@ def _build_atlas_graph():
             "source": f"concept:{relation.source_concept.slug}",
             "target": f"concept:{relation.target_concept.slug}",
             "kind": relation.relationship_type,
-            "explanation": relation.explanation,
+            "explanation": public_summary(relation, relation.explanation),
         })
 
     for link in (
@@ -1893,7 +1893,7 @@ def _build_atlas_graph():
             "source": f"disorder:{link.disorder.slug}",
             "target": f"concept:{link.concept.slug}",
             "kind": link.role,
-            "explanation": link.explanation,
+            "explanation": public_summary(link, link.explanation),
         })
 
     symptom_by_id = {}
@@ -1907,7 +1907,7 @@ def _build_atlas_graph():
             "source": f"concept:{link.concept.slug}",
             "target": f"symptom:{link.symptom.slug}",
             "kind": f"concept_symptom_{link.relationship_type}",
-            "explanation": link.explanation,
+            "explanation": public_summary(link, link.explanation),
         })
 
     for link in (
@@ -1920,7 +1920,7 @@ def _build_atlas_graph():
             "source": f"disorder:{link.disorder.slug}",
             "target": f"symptom:{link.symptom.slug}",
             "kind": f"symptom_{link.prominence}",
-            "explanation": link.note,
+            "explanation": public_summary(link, link.note),
         })
 
     for link in (
@@ -1937,7 +1937,7 @@ def _build_atlas_graph():
             "source": f"therapy:{link.therapy.slug}",
             "target": f"disorder:{link.disorder.slug}",
             "kind": f"therapy_disorder_{link.clinical_role}",
-            "explanation": link.explanation or link.evidence_note,
+            "explanation": public_summary(link, link.explanation or link.evidence_note),
             "sources": edge_sources(link),
         })
 
@@ -1955,7 +1955,7 @@ def _build_atlas_graph():
             "source": f"therapy:{link.therapy.slug}",
             "target": f"concept:{link.concept.slug}",
             "kind": f"therapy_concept_{link.relationship_type}",
-            "explanation": link.explanation,
+            "explanation": public_summary(link, link.explanation),
             "sources": edge_sources(link),
         })
 
@@ -1973,7 +1973,7 @@ def _build_atlas_graph():
             "source": f"therapy:{link.therapy.slug}",
             "target": f"technique:{link.technique.slug}",
             "kind": f"therapy_technique_{link.role}",
-            "explanation": link.explanation,
+            "explanation": public_summary(link, link.explanation),
             "sources": edge_sources(link),
         })
 
@@ -1991,7 +1991,7 @@ def _build_atlas_graph():
             "source": f"technique:{link.technique.slug}",
             "target": f"concept:{link.concept.slug}",
             "kind": f"technique_concept_{link.relationship_type}",
-            "explanation": link.explanation,
+            "explanation": public_summary(link, link.explanation),
             "sources": edge_sources(link),
         })
 
@@ -2443,8 +2443,8 @@ def _build_atlas_graph():
             "source": f"brain_anatomy:{link.child.slug}", "target": f"brain_anatomy:{link.parent.slug}",
             "kind": "brain_part_of", "predicate": "part_of", "structural": True,
             "direction": "child_to_parent", "review_status": link.review_status,
-            "source_version": link.source_version, "explanation": link.explanation_fa or link.explanation_en,
-            "sources": [{**ScientificSourceSerializer(row.source).data, "note": row.note}
+            "source_version": link.source_version, "explanation": public_summary(link, link.explanation_en, link.explanation_fa),
+            "sources": [{**ScientificSourceSerializer(row.source).data, "note": public_summary(row, row.note)}
                         for row in link.public_sources[:NESTED_LIMIT]],
             "sources_truncated": len(link.public_sources) > NESTED_LIMIT,
         })

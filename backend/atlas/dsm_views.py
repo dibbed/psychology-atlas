@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from .dsm_serializers import DSMRecordBriefSerializer as BaseDSMRecordBriefSerializer, DSMRecordDetailSerializer as BaseDSMRecordDetailSerializer
 from .cms_content_models import ContentState
-from .cms_public_rights import managed_publication, public_cache_safe, public_resources, public_rights, public_visible, scope_visible
+from .cms_public_rights import managed_publication, public_cache_safe, public_resources, public_rights, public_summary, public_visible, scope_visible
 from .serializers import DisorderListSerializer, PublicModelSerializer, PublicListSerializer, public_text
 from .models import DSMCorpus, DSMRecord, DSMRecordRelation, Disorder, SourceReference
 from .pagination import AtlasPagination
@@ -85,7 +85,7 @@ class DSMRecordDetailSerializer(DSMRecordBriefSerializer, BaseDSMRecordDetailSer
                     continue
                 seen.add(key)
                 rows.append({"direction": direction, "relationship_type": relation.relationship_type,
-                             "explanation": relation.explanation, "record": DSMRecordBriefSerializer(target).data})
+                             "explanation": public_summary(relation, relation.explanation), "record": DSMRecordBriefSerializer(target).data})
         return rows
 
 
@@ -322,7 +322,7 @@ def dsm_graph(request):
         master_by_id = {row["id"]: row["master_id"] for row in records}
         relations = list(
             public_resources(DSMRecordRelation).filter(source_id__in=record_ids, target_id__in=record_ids)
-            .values_list("source_id", "target_id", "relationship_type", "explanation")
+            .values_list("pk", "source_id", "target_id", "relationship_type", "explanation")
             .order_by("source_id", "target_id", "relationship_type")
         )
         degree = {row["master_id"]: 0 for row in records}
@@ -338,7 +338,7 @@ def dsm_graph(request):
                 })
                 degree[parent_master_id] += 1
                 degree[row["master_id"]] += 1
-        for source_id, target_id, relationship_type, explanation in relations:
+        for relation_id, source_id, target_id, relationship_type, explanation in relations:
             source_master_id = master_by_id.get(source_id)
             target_master_id = master_by_id.get(target_id)
             if not source_master_id or not target_master_id:
@@ -347,7 +347,7 @@ def dsm_graph(request):
                 "source": source_master_id,
                 "target": target_master_id,
                 "kind": relationship_type,
-                "explanation": explanation,
+                "explanation": explanation if scope_visible("dsm_record_relation", relation_id, "text") else "",
             })
             degree[source_master_id] += 1
             degree[target_master_id] += 1

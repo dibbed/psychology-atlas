@@ -270,6 +270,7 @@ _SAFE_FIELD_NAMES = frozenset((
     "family", "classification", "therapy", "technique", "clinical_role", "evidence_basis", "role",
     "psychologist", "related_psychologist", "theory", "related_theory", "event",
     "relationship_type", "date_precision", "date_text", "year_start", "year_end", "exact_date", "title_en", "title_fa",
+    "master_id", "linked_disorder", "source_concept", "target_concept",
 ))
 _SEARCH_FIELDS = {
     "disorder": {"slug", "name_en", "name_fa"},
@@ -285,6 +286,7 @@ _SEARCH_FIELDS = {
     "technique": {"slug", "name_en", "name_fa"},
     "therapy-alias": {"text", "language", "alias_type"},
     "technique-alias": {"text", "language", "alias_type"},
+    "disorder-symptom": {"disorder", "symptom"},
 }
 _GRAPH_FIELDS = {
     "disorder": {"slug", "name_en", "name_fa"},
@@ -300,12 +302,19 @@ _GRAPH_FIELDS = {
     "assessment-instrument": {"slug", "name_en", "name_fa"},
     "assessment-alias": {"text", "instrument", "version"},
     "assessment-relation": {"version", "concept", "symptom", "disorder", "predicate"},
+    "concept-relationship": {"source_concept", "target_concept", "relationship_type"},
+    "concept-symptom": {"concept", "symptom", "relationship_type"},
+    "disorder-symptom": {"disorder", "symptom"},
+    "disorder-concept": {"disorder", "concept", "role"},
+    "dsm-corpus": {"key", "title"},
+    "dsm-record": {"master_id", "name_en", "name_fa", "linked_disorder"},
+    "dsm-record-relation": {"relationship_type"},
     "therapy": {"slug", "name_en", "name_fa", "family"},
     "technique": {"slug", "name_en", "name_fa"},
     "therapy-disorder": {"therapy", "disorder", "clinical_role", "evidence_basis"},
     "therapy-technique": {"therapy", "technique", "role"},
-    "therapy-concept": {"therapy", "concept"},
-    "technique-concept": {"technique", "concept"},
+    "therapy-concept": {"therapy", "concept", "relationship_type"},
+    "technique-concept": {"technique", "concept", "relationship_type"},
 }
 
 

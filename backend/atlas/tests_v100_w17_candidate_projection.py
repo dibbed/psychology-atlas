@@ -55,6 +55,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
 
     def test_public_surface_routes_are_real_and_missing_consumers_are_explicit(self):
         from django.urls import resolve, Resolver404
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
         from .cms_learning_fingerprint import KIND_MODELS
         from .cms_publication_candidate_preview import _PUBLIC_SURFACE_ROUTES
@@ -95,6 +96,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
                     self.assertIsNotNone(match.func)
 
     def test_public_root_paths_are_typed_and_cover_supported_editorial_kinds(self):
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
         from .cms_publication_surface_parity import _EDITORIAL_ROOTS, _PUBLIC_ROOT_PATHS
         editorial = {
@@ -119,6 +121,7 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
                     self.assertIs(current, DOMAIN_SPECS[expected]["model"])
 
     def test_private_reader_topology_covers_every_supported_selected_kind(self):
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
         from .cms_learning_fingerprint import KIND_MODELS
         from .cms_publication_candidate_preview import _PUBLIC_READER_PATHS
@@ -554,3 +557,59 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         own = self.selection_and_dossier(denied)
         self.assertEqual(denied.get(BASE +
             f'publication/preparations/{own["id"]}/candidate-preview/').status_code, 403)
+
+    def test_graph_and_search_field_maps_cover_surface_routes_and_retargeted_cross_domain_roots(self):
+        from .cms_content import canonical_snapshot
+        from .cms_domains import DOMAIN_SPECS
+        from .cms_learning_fingerprint import KIND_MODELS
+        from .cms_publication_candidate_preview import (
+            _GRAPH_FIELDS, _PUBLIC_SURFACE_ROUTES, _SEARCH_FIELDS,
+        )
+        from .cms_publication_surface_parity import _root_candidates, public_root_witnesses
+        from .models import Category, Disorder, SourceReference, Therapy, TherapyDisorder, TherapyFamily
+
+        expected_kinds = set(KIND_MODELS) | {
+            k for k, s in DOMAIN_SPECS.items()
+            if s["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
+        }
+        for kind in expected_kinds:
+            routes = _PUBLIC_SURFACE_ROUTES[kind]
+            if routes["search"] is not None and not kind.endswith("-source"):
+                self.assertTrue(_SEARCH_FIELDS.get(kind), f"Missing _SEARCH_FIELDS for {kind}")
+            if routes["graph"] is not None and not kind.endswith("-source"):
+                self.assertTrue(_GRAPH_FIELDS.get(kind), f"Missing _GRAPH_FIELDS for {kind}")
+
+        cat = Category.objects.create(slug="w17-retarget-cat", name_en="Cat")
+        dis = Disorder.objects.create(slug="w17-retarget-dis", name_en="Dis", category=cat, is_active=True)
+        fam = TherapyFamily.objects.create(slug="w17-retarget-fam", name_en="Fam")
+        t_vis = Therapy.objects.create(
+            slug="w17-vis-therapy", name_en="Visible Therapy", family=fam,
+            is_active=True, review_status="reviewed",
+        )
+        t_hid = Therapy.objects.create(
+            slug="w17-hid-therapy", name_en="Hidden Therapy", family=fam,
+            is_active=False, review_status="unreviewed",
+        )
+        link = TherapyDisorder.objects.create(therapy=t_vis, disorder=dis, clinical_role="first_line")
+        base_digest = digest(canonical_snapshot("therapy-disorder", link))
+        t_state = ContentState.objects.create(
+            kind="therapy-disorder", canonical_pk=link.pk, canonical_digest=base_digest,
+        )
+        t_payload = {"therapy": t_hid.pk}
+        t_rev = ContentRevision.objects.create(
+            state=t_state, sequence=1, base_version=0, base_digest=base_digest,
+            payload=t_payload, payload_digest=digest(t_payload),
+            dependency_digest=digest({}), actor=self.owner, status="draft",
+        )
+        t_state.current_revision, t_state.version = t_rev, 1
+        t_state.save(update_fields=["current_revision", "version"])
+        ids, resolution = _root_candidates("therapy-disorder", t_state)
+        self.assertEqual(resolution, "resolved")
+        self.assertEqual(ids, tuple(sorted((t_vis.pk, t_hid.pk))))
+        witness = public_root_witnesses("therapy", [{"kind": "therapy-disorder"}], [t_state])[0]
+        self.assertEqual(witness["root_type"], "therapy")
+        self.assertEqual(witness["root_count"], 2)
+        self.assertEqual(witness["visible_count"], 1)
+        self.assertEqual(witness["status"], "mixed_public_roots")
+        self.assertFalse(witness["post_apply_projection_available"])
+        self.assertEqual(TherapyDisorder.objects.get(pk=link.pk).therapy_id, t_vis.pk)

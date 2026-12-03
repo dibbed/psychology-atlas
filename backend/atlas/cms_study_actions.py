@@ -277,6 +277,31 @@ def _correction_state(row, fields):
     return json.loads(json.dumps({field: getattr(row, field) for field in fields}, cls=DjangoJSONEncoder))
 
 
+def _operational_receipt_state(kind, action, row):
+    """Bounded facts about the actual operation, not a copy of learner content."""
+    if kind == "plan":
+        result = _correction_state(row, ("status", "generation_version"))
+        if action == "availability":
+            result["availability"] = list(StudyPlanAvailability.objects.filter(
+                plan_id=row.pk).order_by("weekday").values("weekday", "available_minutes"))
+        elif action == "scopes":
+            fields = ("priority", "include_practice", "sort_order",
+                      *(field + "_id" for field, _ in SCOPE_TARGETS.values()))
+            scopes = list(StudyPlanScope.objects.filter(plan_id=row.pk).order_by(
+                "sort_order", "pk").values(*fields))
+            result.update(scope_count=len(scopes), scope_digest=salted_hmac(
+                "cms-study-receipt-scope-v1", json.dumps(scopes, sort_keys=True),
+                algorithm="sha256").hexdigest())
+        return result
+    if kind == "settings":
+        return _correction_state(row, SETTINGS_FIELDS)
+    if kind == "block" and action != "repair_stuck":
+        return _correction_state(row, ("status", "scheduled_date", "locked_by_user"))
+    if kind == "session":
+        return _correction_state(row, ("status", "abandoned_at", "completed_at"))
+    return {}
+
+
 def _correct_progress(row, percent):
     if type(percent) is not int or not 0 <= percent < row.progress_percent:
         raise CMSFailure("INVALID_INPUT", 400)
@@ -342,7 +367,8 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
         if data["action"] not in snapshot["actions"]:
             raise CMSFailure("STUDY_NOT_ACTIONABLE", 409)
         consume_step_up(session_id, actor, "study_correct", subject_id, data)
-        before_state, after_state = {}, {}
+        before_state = _operational_receipt_state(kind, data["action"], row)
+        after_state = {}
         try:
             if data["action"] == "invalidate":
                 before_state, after_state = {"eligible": True}, {"eligible": False}
@@ -390,6 +416,11 @@ def operate(actor_id, session_id, subject_id, data, expected, request_id):
                 (skip_study_block if data["action"] == "skip" else unlock_study_block)(subject, identifier)
         except (StudyPlanningError, StudySessionError) as exc:
             raise CMSFailure(exc.code.upper(), exc.status_code)
+        if before_state and not after_state:
+            # The canonical services can return a different ORM instance.
+            # Refresh within the same locked transaction before writing a receipt.
+            row.refresh_from_db()
+            after_state = _operational_receipt_state(kind, data["action"], row)
         after = ('"' + hashlib.sha256(json.dumps([kind, identifier, subject_id, after_state], sort_keys=True).encode()).hexdigest() + '"'
                  if data["action"] == "remove_orphan" else snapshots(kind, rows, invalidating=data["action"] == "invalidate")[row.pk]["etag"])
         receipt = StudyOperationReceipt.objects.create(actor=actor, actor_ref=attribution(actor.pk), kind=kind,

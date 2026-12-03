@@ -266,3 +266,106 @@ class EditorialPublicationMultiInstanceTests(PublicationFixture, PublicWorkerFix
                 self.assertEqual(list(state.revisions.order_by("pk").values()), history)
                 self.assertEqual(PublicationReceipt.objects.filter(pk=receipt["id"]).values().get(),
                                  historical_receipt)
+
+    def test_multi_instance_core_dsm_and_learning_publication_and_withdrawal_refill(self):
+        from .cms_governance import LEARNING_RIGHTS_TYPES, resource_binding
+        from .cms_publication_attestations import ATTESTATION_STEP_UP
+        from .cms_review_models import ReviewPolicy
+        from .models import (
+            Category, Disorder, DSMCorpus, DSMRecord, Flashcard, Quiz, QuizChoice, QuizQuestion,
+        )
+
+        advance_graph_generation()
+        self.start_worker()
+        base_cat = Category.objects.create(slug="w17-multi-base-cat", name_en="W17 Multi Cat")
+        state = self.draft("disorder", {
+            "slug": "w17-multi-disorder", "category": base_cat.pk, "name_en": "W17 Multi Disorder",
+        })
+        self.review(state)
+        self.rights(state, "core", "metadata")
+        plan = self.freeze("core", state)
+        self.ok(self.act(plan, "approve", proof=True), 201)
+        req = {"slug": "w17-multi-disorder", "route": "disorders", "key": "disorders"}
+        before = self.read_worker(req)
+        self.assertEqual(before["detail"], 404)
+        receipt = self.ok(self.act(plan, "apply", proof=True), 201)
+        published = self.assert_domain_visibility(req, True)
+        self.assertNotEqual(published["revision"], before["revision"])
+        self.ok(self.act(plan, "emergency_withdraw", self.request_data(
+            plan, receipt_id=receipt["id"], reason="PUBLICATION_SAFETY",
+        ), proof=True), 201)
+        withdrawn = self.assert_domain_visibility(req, False)
+        self.assertNotEqual(withdrawn["revision"], published["revision"])
+
+        corpus = DSMCorpus.objects.create(
+            key="w17-multi-dsm", title="W17 Multi DSM", source_sha256="c" * 64,
+            is_active=False, raw_document={"dsm": "Archive"}, source_registry={"d1": {"title": "Src"}},
+        )
+        dsm_rec = DSMRecord.objects.create(corpus=corpus, master_id="W17-MULTI-DSM", name_en="W17 DSM", source_keys=["d1"])
+        d_state = self.draft("dsm-corpus", {"title": corpus.title}, canonical=corpus)
+        self.review(d_state, "dsm-source:d1")
+        for m in ("metadata", "text", "translation"):
+            self.rights(d_state, "dsm", m)
+        d_plan = self.freeze("dsm", d_state)
+        self.ok(self.act(d_plan, "approve", proof=True), 201)
+        self.ok(self.act(d_plan, "apply", proof=True), 201)
+        after_dsm = self.read_worker()
+        self.assertIn("W17-MULTI-DSM", after_dsm["dsm"])
+        self.assertNotEqual(after_dsm["revision"], withdrawn["revision"])
+
+        dis_for_quiz = Disorder.objects.create(category=base_cat, slug="w17-multi-q-dis", name_en="W17 Quiz Dis")
+        quiz = Quiz.objects.create(slug="w17-multi-quiz", title="W17 Quiz", disorder=dis_for_quiz, is_active=False)
+        qq = QuizQuestion.objects.create(quiz=quiz, prompt="W17 Q", explanation="W17 E")
+        QuizChoice.objects.create(question=qq, text="A", is_correct=True)
+        QuizChoice.objects.create(question=qq, text="B", is_correct=False)
+        card = Flashcard.objects.create(slug="w17-multi-card", concept=None, front="F", back="B", is_active=False)
+        from .models import Concept
+        c = Concept.objects.create(slug="w17-multi-concept", name_en="W17 Multi Concept", subtype=Concept.Subtype.COGNITIVE_DISTORTION)
+        card.concept = c
+        card.save(update_fields=["concept"])
+        from .tests_v100_p01 import BASE
+        from django.utils import timezone
+        ReviewPolicy.objects.filter(pk=1).update(mode="two_person")
+        reviewer = self.user("w17-multi-reviewer", staff=True, caps=("cms_owner",))
+        applier = self.user("w17-multi-applier", staff=True, caps=("cms_owner",))
+        r_client, a_client = self.sign_in(reviewer), self.sign_in(applier)
+        day = timezone.localdate().isoformat()
+        ev = [{"source_id": self.source.pk, "locator": "W17 evidence"}]
+
+        def grant(rtype, pk, mat):
+            b = resource_binding(rtype, pk)
+            rec = self.ok(self.post(self.editor, "governance/rights/", {
+                "resource_type": rtype, "resource_id": pk, "resource_version": b["resource_version"],
+                "evidence": ev, "reason": "CORRECTION_REQUIRED", "material": mat, "intended_use": "public_display",
+                "status": "allowed", "rightsholder": "Test", "holder_identification": "Test", "holder_evidence": ev,
+                "public_access": "public", "reviewed_on": day, "effective_on": day, "limitations": "Test",
+            }), 201)["record"]
+            asgn = self.ok(self.post(self.editor, f"governance/rights/{rec['id']}/assign/", {"reviewer_id": reviewer.pk}, etag=f'"{rec["version"]}"'))["record"]
+            self.ok(self.post(r_client, f"governance/rights/{rec['id']}/decide/", {"outcome": "approve", "reason": "RIGHTS_SCOPE_VERIFIED", "self_review_ack": True}, etag=f'"{asgn["version"]}"'))
+
+        grant("source_reference", self.source.pk, "metadata")
+        for k, obj, eq_k, eq_id in (("quiz", quiz, "quiz-question", qq.pk), ("flashcard", card, "flashcard", card.pk)):
+            for m in ("metadata", "text", "translation", "item"):
+                grant(LEARNING_RIGHTS_TYPES[k], obj.pk, m)
+            prev = self.editor.get(BASE + f"learning/evidence/{eq_k}/{eq_id}/")
+            self.assertEqual(prev.status_code, 200)
+            self.ok(self.post(self.editor, f"learning/evidence/{eq_k}/{eq_id}/", {"sources": [{"source_id": self.source.pk, "locator": "W17 locator"}]}, etag=prev["ETag"]))
+        inv = self.ok(self.editor.get(BASE + "publication/preflight/?domain=learning"))["results"]
+        entries = [{"kind": r["kind"], "resource_id": r["resource_id"], "expected_digest": r["content_digest"]}
+                   for r in inv if (r["kind"], r["resource_id"]) in {("quiz", quiz.pk), ("flashcard", card.pk)}]
+        sel = self.ok(self.post(self.editor, "publication/selections/", {"domain": "learning", "request_key": str(__import__("uuid").uuid4()), "entries": entries}), 201)
+        dos = self.ok(self.post(self.editor, f"publication/selections/{sel['id']}/prepare/", {"request_key": str(__import__("uuid").uuid4()), "selection_digest": sel["selection_digest"]}), 201)
+        dry = self.ok(self.editor.get(BASE + f"publication/preparations/{dos['id']}/dry-run/"))
+        lplan = self.ok(self.post(self.editor, f"publication/preparations/{dos['id']}/freeze/", {"dossier_digest": dry["dossier_digest"], "request_key": str(__import__("uuid").uuid4())}), 201)
+        for ak in ("source", "scientific", "rights"):
+            ab = {"kind": ak, "outcome": "attested", "manifest_digest": lplan["manifest_digest"], "request_key": str(__import__("uuid").uuid4()), "evidence_source_ids": [self.source.pk], "rights_scope": ["metadata", "text", "translation", "item"] if ak == "rights" else [], "evidence_reference": "W17 attest", "self_review_ack": True}
+            self.step_up(r_client, reviewer, ATTESTATION_STEP_UP, lplan["id"], ab)
+            self.ok(self.post(r_client, f"publication/plans/{lplan['id']}/attestations/", ab), 201)
+        self.ok(self.act(lplan, "approve", client=r_client, user=reviewer, proof=True), 201)
+        lreceipt = self.ok(self.act(lplan, "apply", client=a_client, user=applier, proof=True), 201)
+        gen_published = graph_generation()
+        self.assertNotEqual(gen_published, after_dsm["revision"])
+        self.assertEqual(self.client.get("/api/quizzes/w17-multi-quiz/").status_code, 200)
+        self.ok(self.act(lplan, "emergency_withdraw", self.request_data(lplan, receipt_id=lreceipt["id"], reason="PUBLICATION_SAFETY"), client=self.editor, user=self.owner, proof=True), 201)
+        self.assertNotEqual(graph_generation(), gen_published)
+        self.assertEqual(self.client.get("/api/quizzes/w17-multi-quiz/").status_code, 404)

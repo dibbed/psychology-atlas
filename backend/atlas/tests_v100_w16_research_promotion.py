@@ -131,3 +131,93 @@ class ResearchPromotionTests(PublicationFixture, TestCase):
         row.refresh_from_db()
         self.assertIsNone(row.promoted_pk)
         self.assertFalse(Concept.objects.filter(slug="isolated-promotion").exists())
+
+    def test_all_nine_explicit_research_kinds_and_unsupported_section_and_domain_scope(self):
+        from .cms_domains import DOMAIN_SPECS
+        from .models import Category, TherapyFamily
+
+        category = Category.objects.create(slug="promo-base-cat", name_en="Base Category")
+        family = TherapyFamily.objects.create(slug="promo-base-family", name_en="Base Family")
+        cases = (
+            ("categories", "category", "core", "promo-category", {"slug": "promo-category", "name_en": "Promo Category", "name_fa": "دسته پژوهش"}, ("translation",)),
+            ("disorders", "disorder", "core", "promo-disorder", {"slug": "promo-disorder", "category": category.pk, "name_en": "Promo Disorder"}, ()),
+            ("symptoms", "symptom", "core", "promo-symptom", {"slug": "promo-symptom", "name_en": "Promo Symptom"}, ()),
+            ("therapies", "therapy", "therapy", "promo-therapy", {"slug": "promo-therapy", "family": family.pk, "name_en": "Promo Therapy", "summary": "Synthetic summary"}, ("text",)),
+            ("techniques", "technique", "therapy", "promo-technique", {"slug": "promo-technique", "name_en": "Promo Technique", "limitations": "Synthetic limitations"}, ("text",)),
+            ("psychologists", "psychologist", "history", "promo-psychologist", {"slug": "promo-psychologist", "name_en": "Promo Psychologist"}, ()),
+            ("theories", "theory", "history", "promo-theory", {"slug": "promo-theory", "name_en": "Promo Theory", "summary_en": "Synthetic summary"}, ("text",)),
+            ("timeline_events", "timeline-event", "history", "promo-timeline", {"slug": "promo-timeline", "title_en": "Promo Timeline", "title_fa": "رویداد پژوهش", "event_type": "publication", "date_precision": "year", "year_start": 1975}, ("translation",)),
+        )
+        document = {"dataset_metadata": {"dataset_name": "Synthetic 9-kind"}, "cognitive_distortions": [{"id": "unsupported-1", "name": "Ignored"}]}
+        for section, _, _, slug, payload, _ in cases:
+            document[section] = [{"id": f"ext-{slug}", "synthetic": payload}]
+        raw = json.dumps(document)
+        dataset = ResearchDataset.objects.create(
+            key="isolated-research-nine-kinds", source_filename="synthetic-9.json",
+            source_sha256=hashlib.sha256(raw.encode()).hexdigest(),
+            ingestion_audit={"list_record_total": len(cases) + 1},
+            raw_document=document, raw_text=raw, is_active=False,
+        )
+        unmapped = ResearchRecord.objects.create(
+            dataset=dataset, section="cognitive_distortions", external_id="unsupported-1",
+            canonical_key="cognitive-distortion:unsupported-1", name_en="Unsupported kind",
+            payload=document["cognitive_distortions"][0],
+        )
+        unsupported_draft = self.draft("concept", {"slug": "promo-unused-concept", "name_en": "Unused Concept", "simple_definition": "Def"})
+        self.code(self.binding(unmapped, unsupported_draft, {"state_id": str(unsupported_draft.pk), "revision_id": unsupported_draft.current_revision_id, "request_key": str(uuid4())}, etag='"0"'), "PROMOTION_KIND_UNSUPPORTED", 409)
+
+        therapy_only = self.user("therapy-promo-editor", staff=True, caps=[
+            "cms_enter", "cms_research_view", "cms_research_promote", "cms_source_view", "cms_therapy_view", "cms_therapy_edit",
+        ])
+        therapy_client = self.sign_in(therapy_only)
+        no_promote = self.user("core-no-promote", staff=True, caps=[
+            "cms_enter", "cms_research_view", "cms_source_view", "cms_core_view", "cms_core_edit",
+            "cms_publication_approve_core", "cms_publication_apply_core", "cms_publication_verify_core", "cms_publication_freeze_core",
+        ])
+        no_promote_client = self.sign_in(no_promote)
+
+        records = {}
+        for section, kind, domain, slug, payload, extra_materials in cases:
+            title = payload["title_en"] if kind == "timeline-event" else payload["name_en"]
+            title_fa = payload.get("title_fa", "") if kind == "timeline-event" else payload.get("name_fa", "")
+            records[section] = ResearchRecord.objects.create(
+                dataset=dataset, section=section, external_id=f"ext-{slug}",
+                canonical_key=f"{kind}:{slug}", name_en=title, name_fa=title_fa,
+                payload=document[section][0],
+            )
+
+        for section, kind, domain, slug, payload, extra_materials in cases:
+            with self.subTest(section=section, kind=kind):
+                title = payload["title_en"] if kind == "timeline-event" else payload["name_en"]
+                title_fa = payload.get("title_fa", "") if kind == "timeline-event" else payload.get("name_fa", "")
+                row = records[section]
+                mapping = {"canonical_key": f"{kind}:{slug}", "name_en": title, "name_fa": title_fa, "source_ids": [self.source.pk]}
+                decision_path = f"research/records/{row.pk}/decisions/"
+                self.ok(self.post(self.editor, decision_path, {"action": "map", "mapping": mapping, "reason": "RESEARCH_MAP"}, etag='"0"'))
+                self.ok(self.post(self.editor, decision_path, {"action": "stage", "mapping": {}, "reason": "RESEARCH_STAGE"}, etag='"1"'))
+                state = self.draft(kind, payload)
+                bind_body = {"state_id": str(state.pk), "revision_id": state.current_revision_id, "request_key": str(uuid4())}
+                if domain == "core":
+                    self.code(self.post(therapy_client, f"research/records/{row.pk}/promotion/", bind_body, etag='"2"'), "PERMISSION_DENIED", 403)
+                self.code(self.post(no_promote_client, f"research/records/{row.pk}/promotion/", bind_body, etag='"2"'), "PERMISSION_DENIED", 403)
+                if kind == "timeline-event":
+                    from .cms_content_models import ContentState
+                    bad_resp = self.ok(self.post(self.editor, "content/timeline-event/", {"payload": {**payload, "slug": "bad-timeline", "title_en": "Different Timeline Title"}}), 201)
+                    bad = ContentState.objects.get(pk=bad_resp["id"])
+                    self.code(self.binding(row, bad, {"state_id": str(bad.pk), "revision_id": bad.current_revision_id, "request_key": str(uuid4())}, etag='"2"'), "PROMOTION_MAPPING_MISMATCH", 409)
+                bound = self.ok(self.binding(row, state, bind_body, etag='"2"'), 201)["binding"]
+                self.assertEqual(bound["kind"], kind)
+                self.review(state)
+                for material in ("metadata", *extra_materials):
+                    self.rights(state, domain, material)
+                plan = self.freeze(domain, state)
+                self.ok(self.act(plan, "approve", proof=True), 201)
+                result = self.ok(self.act(plan, "apply", proof=True), 201)
+                model = DOMAIN_SPECS[kind]["model"]
+                row.refresh_from_db()
+                self.assertEqual(row.promoted_model, model._meta.label_lower)
+                self.assertEqual(row.promoted_pk, result["effects"][0]["canonical_id"])
+                self.assertTrue(model.objects.filter(pk=row.promoted_pk, slug=slug).exists())
+        self.assertIsNone(unmapped.promoted_pk)
+        dataset.refresh_from_db()
+        self.assertEqual(hashlib.sha256(dataset.raw_text.encode()).hexdigest(), dataset.source_sha256)

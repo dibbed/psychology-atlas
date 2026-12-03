@@ -11,7 +11,7 @@ from .brain_publication import NONBLANK_PATTERN, public_sources
 from .pagination import AtlasPagination
 from .serializers import public_text
 from .search_utils import icontains_any, ranked_public_search
-from .cms_public_rights import public_rights, public_resources, public_visible, registered_scopes
+from .cms_public_rights import public_rights, public_resources, public_visible, public_summary, registered_scopes
 
 LIMIT = 30
 INTERPRETATION = "Educational metadata. Screening and measurement do not establish a diagnosis. Findings apply only to the stated edition, form, population and study. Access does not grant redistribution or scoring permission."
@@ -81,15 +81,24 @@ def source_data(source):
 
 
 def source_link(link):
-    return dict(source=source_data(link.source), note=link.note)
+    return dict(source=source_data(link.source), note=public_summary(link, link.note))
 
 
 def alias_data(alias):
     return dict(text=alias.text, language=alias.language, alias_type=alias.alias_type, source=source_data(alias.source))
 
 
+# Keep identities and controlled metadata visible; free-form evidence is text.
+ASSESSMENT_TEXT_FIELDS = {
+    "description", "construct_overview", "finding", "value_text", "extraction_locator",
+    "terms", "authorization_note", "administration", "informant", "population",
+    "limitations", "statistic", "method", "units", "uncertainty", "design",
+    "sample_context", "comparator", "claim", "context",
+}
+
+
 def identity_data(obj, fields):
-    return public_text(obj, {field: getattr(obj, field) for field in fields}, {"description", "construct_overview", "finding", "value_text", "extraction_locator", "terms", "authorization_note"})
+    return public_text(obj, {field: getattr(obj, field) for field in fields}, ASSESSMENT_TEXT_FIELDS)
 
 
 def form_data(form):
@@ -104,16 +113,22 @@ def finding_data(finding):
 
 
 def study_data(study):
-    return dict(**identity_data(study, ("key", "design", "population", "sample_context", "sample_size", "administration", "informant", "method", "comparator", "limitations", "review_status")),
-                version=study.version.key, language_form=study.language_form.key, language=study.language_form.language,
-                source=source_data(study.source), source_note=study.source_note,
-                findings=bounded(study.public_findings, finding_data))
+    text_allowed = public_visible(study, "text")
+    data = identity_data(study, ("key", "design", "population", "sample_context", "sample_size", "administration", "informant", "method", "comparator", "limitations", "review_status"))
+    if not text_allowed:
+        data["sample_size"] = None
+    # A numerical finding without its study context is not a valid public
+    # educational projection. Preserve the study identity and provenance only.
+    return dict(**data, version=study.version.key, language_form=study.language_form.key,
+                language=study.language_form.language, source=source_data(study.source),
+                source_note=public_summary(study, study.source_note),
+                findings=bounded(study.public_findings if text_allowed else [], finding_data))
 
 
 def access_data(access):
     return dict(**identity_data(access, ("key", "material_type", "use", "jurisdiction", "owner", "availability", "license_status", "terms", "verified_on", "expires_on")),
                 language_form=access.language_form.key if access.language_form_id else None,
-                source=source_data(access.source), source_note=access.source_note)
+                source=source_data(access.source), source_note=public_summary(access, access.source_note))
 
 
 def relation_data(relation):

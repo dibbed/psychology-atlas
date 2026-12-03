@@ -168,12 +168,154 @@ class PublicConsumerTests(TestCase):
         self.assertNotIn("child", {node["id"] for node in self.client.get("/api/dsm/graph/").data["nodes"]})
 
 
+    def test_scoped_therapy_relation_text_is_redacted_in_forward_reverse_compare_and_graph(self):
+        family = m.TherapyFamily.objects.create(slug="scope-family", name_en="Fixture family")
+        therapy = m.Therapy.objects.create(family=family, slug="scope-therapy", name_en="Fixture therapy")
+        anchor = m.Therapy.objects.create(family=family, slug="scope-anchor", name_en="Other therapy")
+        link = m.TherapyDisorder.objects.create(therapy=therapy, disorder=self.disorder,
+            explanation="Synthetic relation", evidence_note="Synthetic evidence note")
+        before = m.TherapyDisorder.objects.filter(pk=link.pk).values().get()
+
+        def check(explanation, note):
+            forward = self.client.get(f"/api/therapies/{therapy.slug}/").data["disorders"][0]
+            reverse = self.client.get(f"/api/disorders/{self.disorder.slug}/").data["therapies"][0]
+            compare = self.client.get("/api/therapies/compare/", {"slugs": f"{therapy.slug},{anchor.slug}"}).data
+            edge = next(row for row in self.client.get("/api/concept-map/").data["edges"]
+                        if (row["source"], row["target"]) ==
+                        (f"therapy:{therapy.slug}", f"disorder:{self.disorder.slug}"))
+            for row in (forward, reverse, compare["items"][0]["disorders"][0]):
+                self.assertEqual(row["clinical_role"], link.clinical_role)
+                self.assertEqual((row["explanation"], row["evidence_note"]), (explanation, note))
+            self.assertEqual(edge["explanation"], explanation or note)
+
+        check(link.explanation, link.evidence_note)
+        scope("therapy_disorder", link, "text")
+        check("", "")
+        self.assertEqual(m.TherapyDisorder.objects.filter(pk=link.pk).values().get(), before)
+
+    def test_history_translation_and_text_scope_preserve_relation_identity(self):
+        left = m.Theory.objects.create(slug="scope-theory-left", name_en="Fixture theory left")
+        right = m.Theory.objects.create(slug="scope-theory-right", name_en="Fixture theory right")
+        link = m.TheoryTheory.objects.create(theory=left, related_theory=right,
+            relationship_type=m.TheoryRelationType.choices[0][0],
+            explanation_en="Synthetic English relation", explanation_fa="Synthetic translated relation")
+
+        def check(en, fa):
+            for root, other, direction in ((left, right, "outgoing"), (right, left, "incoming")):
+                row = self.client.get(f"/api/theories/{root.slug}/").data["related_theories"][0]
+                self.assertEqual((row["theory"]["slug"], row["direction"]), (other.slug, direction))
+                self.assertEqual((row["explanation_en"], row["explanation_fa"]), (en, fa))
+            edge = next(row for row in self.client.get("/api/concept-map/").data["edges"]
+                        if (row["source"], row["target"]) == (f"theory:{left.slug}", f"theory:{right.slug}"))
+            self.assertEqual(edge["explanation"], fa or en)
+
+        check(link.explanation_en, link.explanation_fa)
+        scope("theory_theory", link, "translation")
+        check(link.explanation_en, "")
+        scope("theory_theory", link, "text")
+        check("", "")
+
+    def test_dsm_relation_text_scope_is_shared_by_detail_and_graph(self):
+        corpus = m.DSMCorpus.objects.create(key="scope-dsm", title="Synthetic DSM")
+        left = m.DSMRecord.objects.create(corpus=corpus, master_id="scope-left", name_en="Fixture left")
+        right = m.DSMRecord.objects.create(corpus=corpus, master_id="scope-right", name_en="Fixture right")
+        link = m.DSMRecordRelation.objects.create(source=left, target=right, relationship_type="nearby",
+                                                  explanation="Synthetic relation text")
+
+        def check(expected):
+            for root, other in ((left, right), (right, left)):
+                row = self.client.get(f"/api/dsm/records/{root.master_id}/").data["relations"][0]
+                self.assertEqual(row["record"]["master_id"], other.master_id)
+                self.assertEqual(row["explanation"], expected)
+            edge = next(row for row in self.client.get("/api/dsm/graph/").data["edges"]
+                        if (row["source"], row["target"]) == (left.master_id, right.master_id))
+            self.assertEqual(edge["explanation"], expected)
+
+        check(link.explanation)
+        scope("dsm_record_relation", link, "text")
+        check("")
+
+    def test_symptom_link_text_scope_redacts_note_not_symptom_description(self):
+        symptom = m.Symptom.objects.create(slug="scope-symptom", name_en="Fixture symptom", description="Public symptom text")
+        link = m.DisorderSymptom.objects.create(disorder=self.disorder, symptom=symptom, note="Synthetic private link note")
+        scope("disorder_symptom", link, "text")
+        row = self.client.get(f"/api/disorders/{self.disorder.slug}/").data["symptoms"][0]
+        self.assertEqual(row["description"], symptom.description)
+        self.assertEqual(row["note"], "")
+        edge = next(row for row in self.client.get("/api/concept-map/").data["edges"]
+                    if (row["source"], row["target"]) == (f"disorder:{self.disorder.slug}", f"symptom:{symptom.slug}"))
+        self.assertEqual(edge["explanation"], "")
+
+
 class BrainPublicConsumerTests(BrainFixtureMixin, TestCase):
     def setUp(self):
         super().setUp()
         cache.clear()
         self.eligibility = patch("atlas.cms_public_rights._eligible", return_value=False).start()
         self.addCleanup(patch.stopall)
+
+    def test_hierarchy_scoped_prose_and_source_notes_match_both_details_and_graph(self):
+        self.link.review_status = "unreviewed"
+        self.link.save()
+        self.link.explanation_en = "Synthetic English hierarchy explanation"
+        self.link.explanation_fa = "Synthetic Persian hierarchy explanation"
+        self.link.review_status = "reviewed"
+        self.link.save()
+        source_link = self.link.source_links.get()
+        before = m.BrainHierarchyLink.objects.filter(pk=self.link.pk).values().get()
+
+        def check(en, fa, note):
+            child = self.client.get("/api/brain-anatomy/fixture-child/").data["parent"]
+            parent = self.client.get("/api/brain-anatomy/fixture-root/").data["children"][0]
+            self.assertEqual(child["entity"]["slug"], self.root.slug)
+            self.assertEqual(parent["entity"]["slug"], self.child.slug)
+            for row in (child, parent):
+                self.assertEqual((row["explanation_en"], row["explanation_fa"]), (en, fa))
+                self.assertEqual(row["sources"][0]["note"], note)
+                self.assertEqual(row["sources"][0]["source"]["id"], self.source.pk)
+            edge = next(row for row in self.client.get("/api/concept-map/").data["edges"]
+                        if (row["source"], row["target"]) ==
+                        ("brain_anatomy:fixture-child", "brain_anatomy:fixture-root"))
+            self.assertEqual(edge["explanation"], fa or en)
+            self.assertEqual(edge["sources"][0]["note"], note)
+
+        check(self.link.explanation_en, self.link.explanation_fa, source_link.note)
+        scope("brain_hierarchy_link", self.link, "translation")
+        check(self.link.explanation_en, "", source_link.note)
+        scope("brain_hierarchy_link", self.link, "text")
+        scope("brain_hierarchy_link_source", source_link, "text")
+        check("", "", "")
+        self.assertEqual(m.BrainHierarchyLink.objects.filter(pk=self.link.pk).values().get(), before)
+        source_link.refresh_from_db()
+        self.assertEqual(source_link.note, "Synthetic part-of claim")
+
+    def test_brain_nested_evidence_context_and_notes_obey_text_scope(self):
+        _, membership, association = self.add_relations(self.child)
+        alias = self.child.aliases.get()
+        scope("brain_anatomical_alias", alias, "text")
+        scope("brain_network_membership", membership, "text")
+        scope("brain_functional_association", association, "text")
+        for kind, row in (("brain_network_membership_source", membership),
+                          ("brain_functional_association_source", association)):
+            scope(kind, row.source_links.get(), "text")
+        detail = self.client.get("/api/brain-anatomy/fixture-child/")
+        self.assertEqual(detail.status_code, 200)
+        data = detail.data
+        self.assertEqual(data["aliases"][0]["text"], alias.text)
+        self.assertEqual(data["aliases"][0]["source_note"], "")
+        member = data["network_memberships"][0]
+        function = data["functional_associations"][0]
+        self.assertEqual(member["evidence_key"], membership.evidence_key)
+        self.assertEqual(function["evidence_key"], association.evidence_key)
+        for row in (member, function):
+            for field in ("method", "limitations", "explanation_en", "explanation_fa"):
+                self.assertEqual(row[field], "", field)
+            self.assertEqual(row["sources"][0]["note"], "")
+        self.assertEqual(member["qualifier"], "")
+        self.assertEqual(function["task_context"], "")
+        self.assertEqual(function["population_context"], "")
+        association.refresh_from_db()
+        self.assertEqual(association.task_context, "Test task")
 
     def test_revoked_ancestor_hides_descendants_and_preserves_review(self):
         scope("brain_anatomical_entity", self.root)
@@ -204,6 +346,47 @@ class AssessmentPublicConsumerTests(CuratedFixture, TestCase):
         super().setUp()
         patch("atlas.cms_public_rights._eligible", return_value=False).start()
         self.addCleanup(patch.stopall)
+
+    def test_assessment_text_scope_redacts_nested_claims_without_rewriting_provenance(self):
+        access = self.version.access_records.first()
+        link = self.version.source_links.first()
+        before = m.AssessmentPsychometricEvidence.objects.filter(pk=self.finding.pk).values().get()
+        for kind, obj in (("assessment_version", self.version),
+                          ("assessment_psychometric_evidence", self.finding),
+                          ("assessment_access", access), ("assessment_source", link)):
+            scope(kind, obj, "text")
+        result = self.client.get("/api/assessments/" + self.instrument.slug + "/")
+        self.assertEqual(result.status_code, 200)
+        version = next(row for row in result.data["versions"]["results"] if row["key"] == self.version.key)
+        for field in ("administration", "informant", "population", "limitations"):
+            self.assertEqual(version[field], "", field)
+        self.assertEqual(version["construct"], self.version.construct)
+        self.assertEqual(version["sources"]["results"][0]["note"], "")
+        self.assertEqual(version["sources"]["results"][0]["source"]["id"], link.source_id)
+        study = next(row for row in version["validation_studies"]["results"] if row["key"] == self.study.key)
+        finding = next(row for row in study["findings"]["results"] if row["key"] == self.finding.key)
+        for field in ("statistic", "method", "value_text", "units", "uncertainty", "finding", "limitations", "extraction_locator"):
+            self.assertEqual(finding[field], "", field)
+        self.assertEqual(finding["measurement_property"], self.finding.measurement_property)
+        access_row = next(row for row in version["access"]["results"] if row["key"] == access.key)
+        self.assertEqual(access_row["terms"], "")
+        self.assertEqual(access_row["source_note"], "")
+        self.assertEqual(access_row["license_status"], access.license_status)
+        self.assertEqual(m.AssessmentPsychometricEvidence.objects.filter(pk=self.finding.pk).values().get(), before)
+
+    def test_assessment_study_text_scope_cannot_emit_contextless_psychometrics(self):
+        before = m.AssessmentValidationStudy.objects.filter(pk=self.study.pk).values().get()
+        scope("assessment_validation_study", self.study, "text")
+        result = self.client.get("/api/assessments/" + self.instrument.slug + "/")
+        self.assertEqual(result.status_code, 200)
+        version = next(row for row in result.data["versions"]["results"] if row["key"] == self.version.key)
+        study = next(row for row in version["validation_studies"]["results"] if row["key"] == self.study.key)
+        for field in ("design", "population", "sample_context", "administration", "informant", "method", "comparator", "limitations", "source_note"):
+            self.assertEqual(study[field], "", field)
+        self.assertEqual(study["sample_size"], None)
+        self.assertEqual(study["findings"], {"results": [], "truncated": False})
+        self.assertEqual(study["language_form"], self.form.key)
+        self.assertEqual(m.AssessmentValidationStudy.objects.filter(pk=self.study.pk).values().get(), before)
 
     def test_item_denial_keeps_instrument_and_exact_version_metadata(self):
         scope("assessment_version", self.version, "item")
@@ -613,6 +796,43 @@ class DecidedRightsPublicTests(SecurityFixture, TransactionTestCase):
         self.assertFalse(m.DailyChallengeAttempt.objects.exists())
         self.assertFalse(m.StudyActivity.objects.exists())
         self.assertFalse(m.UserConceptProgress.objects.exists())
+
+    def test_relation_text_scope_preserves_metadata_in_both_directions_compare_and_graph(self):
+        concept = m.Concept.objects.create(slug="relation-scope-concept", name_en="Synthetic concept")
+        anchor = m.Disorder.objects.create(category=self.disorder.category, slug="relation-scope-anchor",
+                                          name_en="Synthetic other disorder")
+        link = m.DisorderConcept.objects.create(disorder=self.disorder, concept=concept,
+                                              explanation="PRIVATE SYNTHETIC RELATION TEXT")
+        before = m.DisorderConcept.objects.filter(pk=link.pk).values().get()
+        disorder_path = f"/api/disorders/{self.disorder.slug}/"
+        concept_path = f"/api/concepts/{concept.slug}/"
+        graph_path = "/api/concept-map/"
+        compare_path = f"/api/disorders/compare/?slugs={self.disorder.slug},{anchor.slug}"
+
+        def check(expected):
+            disorder = self.public.get(disorder_path)
+            reverse = self.public.get(concept_path)
+            compare = self.public.get(compare_path)
+            graph = self.public.get(graph_path)
+            for response in (disorder, reverse, compare, graph):
+                self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(disorder.data["concepts"][0]["slug"], concept.slug)
+            self.assertEqual(reverse.data["disorders"][0]["disorder"]["slug"], self.disorder.slug)
+            edges = [edge for edge in graph.data["edges"]
+                     if (edge["source"], edge["target"]) ==
+                     (f"disorder:{self.disorder.slug}", f"concept:{concept.slug}")]
+            self.assertEqual(len(edges), 1)
+            for actual in (disorder.data["concepts"][0]["explanation"],
+                           reverse.data["disorders"][0]["explanation"],
+                           compare.data[0]["concepts"][0]["explanation"],
+                           edges[0]["explanation"]):
+                self.assertEqual(actual, expected)
+
+        check(link.explanation)
+        self.approve(self.propose("restricted", material="text",
+                                  resource_type="disorder_concept", resource=link))
+        check("")
+        self.assertEqual(m.DisorderConcept.objects.filter(pk=link.pk).values().get(), before)
 
     def test_restricted_symptom_text_is_redacted_from_disorder_detail(self):
         symptom = m.Symptom.objects.create(slug="rights-symptom", name_en="Synthetic symptom",

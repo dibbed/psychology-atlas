@@ -170,6 +170,9 @@ CMS_ACCOUNT_RECOVERY_PROVIDER = os.getenv("CMS_ACCOUNT_RECOVERY_PROVIDER", "").s
 # Disabled until a separately approved aggregate-learning privacy policy sets both values.
 CMS_ANALYTICS_LEARNING_POLICY_APPROVED = os.getenv("CMS_ANALYTICS_LEARNING_POLICY_APPROVED", "0") == "1"
 CMS_ANALYTICS_LEARNING_MIN_USERS = os.getenv("CMS_ANALYTICS_LEARNING_MIN_USERS", "").strip()
+# Disabled until formal privacy counsel / DPO approval (G06) enables destructive erasure.
+CMS_PRIVACY_ERASE_ENABLED = os.getenv("CMS_PRIVACY_ERASE_ENABLED", "0") == "1"
+CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED = os.getenv("CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED", "0") == "1"
 FILE_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024 + 16384
 

@@ -57,6 +57,119 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
     def apply(self, body, *, route=None):
         return self.post(self.client, route or self.route, body, etag=body["etag"])
 
+    def guarded_success(self, body):
+        """Actual per-kind/action admission, atomic rollback and idempotent retry."""
+        from .cms_study_actions import MODELS
+        from .cms_models import AdminSession
+        from .cms_study_operation_models import StudyOperationReceipt
+        from .models import StudyPlanAvailability, StudySession, UserStudySettings
+
+        kind, action = body["kind"], body["action"]
+        models = {MODELS[kind], StudyPlan, StudyPlanScope, StudyPlanAvailability,
+                  StudyBlock, StudySession, UserStudySettings}
+        def state():
+            return ({model.__name__: list(model.objects.order_by("pk").values())
+                     for model in models}, self.history(),
+                    StudyOperationReceipt.objects.count(),
+                    AdminAuditEvent.objects.filter(action="study.operated", outcome="success").count())
+        before = state()
+        self.assertEqual(self.apply(body).status_code, 403, (kind, action, "no proof"))
+        self.authorize(body)
+        self.assertEqual(self.apply(body, route=f"users/{self.scoped.pk}/study/operate/").status_code, 404)
+        self.assertEqual(self.post(self.client, self.route, body, etag='"' + '0' * 64 + '"').status_code, 412)
+        self.assertEqual(self.apply({**body, "case_ref": str(uuid.uuid4())}).status_code, 403)
+        permission = self.operator.user_permissions.get(codename="cms_study_correct")
+        self.operator.user_permissions.remove(permission)
+        try:
+            self.assertEqual(self.apply(body).status_code, 403)
+        finally:
+            self.operator.user_permissions.add(permission)
+        proof = AdminSession.objects.get(user=self.operator).step_up
+        with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create",
+                   side_effect=DatabaseError("synthetic per-action audit outage")):
+            self.assertEqual(self.apply(body).status_code, 503, (kind, action, "rollback"))
+        self.assertEqual(state(), before, (kind, action, "state rollback"))
+        self.assertEqual(AdminSession.objects.get(user=self.operator).step_up, proof)
+        response = self.apply(body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        result = response.json()
+        self.assertFalse(result["learning_evidence_created"])
+        receipt = StudyOperationReceipt.objects.get(pk=result["receipt_id"])
+        self.assertEqual((receipt.kind, receipt.action, receipt.subject_id, receipt.resource_id),
+                         (kind, action, self.normal.pk, body["target_id"]))
+        self.assertEqual(receipt.before_etag, body["etag"])
+        self.assertEqual(receipt.after_etag, result["etag"])
+        self.assertTrue(receipt.before_state, (kind, action))
+        self.assertTrue(receipt.after_state, (kind, action))
+        self.assertEqual(result["before_state"], receipt.before_state)
+        self.assertEqual(result["after_state"], receipt.after_state)
+        self.assertEqual(self.apply(body).json(), result)
+        self.assertEqual(StudyOperationReceipt.objects.count(), before[2] + 1)
+        self.assertEqual(AdminAuditEvent.objects.filter(action="study.operated", outcome="success").count(), before[3] + 1)
+        print(f"P15_ACCEPTANCE {kind}/{action}", flush=True)
+        return response
+
+    def test_plan_block_session_and_configuration_receipts_record_actual_bounded_changes(self):
+        from .cms_study_operation_models import StudyOperationReceipt
+        from .models import UserStudySettings
+
+        def execute(body):
+            response = self.guarded_success(body)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+            result = response.json()
+            receipt = StudyOperationReceipt.objects.get(pk=result["receipt_id"])
+            self.assertEqual(result["before_state"], receipt.before_state)
+            self.assertEqual(result["after_state"], receipt.after_state)
+            self.assertTrue(receipt.before_state)
+            self.assertTrue(receipt.after_state)
+            self.assertNotEqual(receipt.before_state, receipt.after_state)
+            self.assertEqual(self.apply(body).json(), result)
+            self.assertFalse(result["learning_evidence_created"])
+            self.assertNotIn("Synthetic support plan", str(result))
+            self.assertNotIn("metadata", str(receipt.before_state))
+            return receipt
+
+        paused = execute(self.intent(action="pause"))
+        self.assertEqual((paused.before_state["status"], paused.after_state["status"]), ("active", "paused"))
+        availability = execute(self.intent(action="availability", configuration={
+            "availability": [{"weekday": day, "available_minutes": 30 + day} for day in range(7)]}))
+        self.assertEqual(availability.after_state["availability"],
+            [{"weekday": day, "available_minutes": 30 + day} for day in range(7)])
+        scopes = execute(self.intent(action="scopes", configuration={"scopes": [
+            {"target_type": "disorder", "target_slug": self.disorder.slug, "priority": 5,
+             "include_practice": False, "sort_order": 0}]}))
+        self.assertEqual(scopes.before_state["scope_count"], 1)
+        self.assertEqual(scopes.after_state["scope_count"], 1)
+        self.assertNotEqual(scopes.before_state["scope_digest"], scopes.after_state["scope_digest"])
+        self.assertNotIn(self.disorder.slug, str(scopes.after_state))
+        setting = UserStudySettings.objects.get(user=self.normal)
+        changed = execute(self.intent("settings", setting.pk, "settings_update", configuration={
+            "study_timezone": "UTC", "default_daily_minutes": 60,
+            "default_session_minutes": 25, "week_starts_on": 1}))
+        self.assertEqual(changed.after_state["default_daily_minutes"], 60)
+        resumed = execute(self.intent(action="resume"))
+        self.assertEqual((resumed.before_state["status"], resumed.after_state["status"]), ("paused", "active"))
+        generated = execute(self.intent(action="generate"))
+        self.assertEqual(generated.after_state["generation_version"], 1)
+        date = (timezone.localdate() + timedelta(days=1)).isoformat()
+        rescheduled = execute(self.intent("block", self.block.pk, "reschedule", scheduled_date=date))
+        self.assertEqual(rescheduled.after_state["scheduled_date"], date)
+        unlocked = execute(self.intent("block", self.block.pk, "unlock"))
+        self.assertIs(unlocked.before_state["locked_by_user"], True)
+        self.assertIs(unlocked.after_state["locked_by_user"], False)
+        skipped = execute(self.intent("block", self.block.pk, "skip"))
+        self.assertEqual(skipped.after_state["status"], "skipped")
+        other = StudyBlock.objects.create(plan=self.plan, scope=self.scope,
+            block_kind=StudyBlock.Kind.DISORDER_REVIEW, scheduled_date=timezone.localdate(),
+            estimated_minutes=10, disorder=self.disorder, snapshot_title="Synthetic")
+        session, _ = start_session(self.normal, other.pk, uuid.uuid4())
+        abandoned = execute(self.intent("session", session.pk, "abandon"))
+        self.assertEqual((abandoned.before_state["status"], abandoned.after_state["status"]), ("in_progress", "abandoned"))
+        archived = execute(self.intent(action="archive"))
+        self.assertEqual(archived.after_state["status"], "archived")
+        self.assertEqual(StudyOperationReceipt.objects.count(), 11)
+        self.assertEqual(self.history(), self.before)
+
     def test_all_six_services_preserve_evidence_and_receipts_reconcile(self):
         for action in ("pause", "resume"):
             body = self.intent(action=action)
@@ -217,8 +330,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.authorize(body)
         self.assertEqual(self.apply(body).status_code, 200)
         body = self.intent("block", self.block.pk, "repair_stuck")
-        self.authorize(body)
-        response = self.apply(body)
+        response = self.guarded_success(body)
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(self.apply(body).json(), response.json())
         self.block.refresh_from_db()
@@ -257,12 +369,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
             row = model.objects.filter(user=self.normal, progress_percent__gt=0).first()
             original = row.progress_percent
             body = self.intent(kind, row.pk, "reduce_progress", configuration={"progress_percent": 0})
-            self.authorize(body)
-            with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
-                self.assertEqual(self.apply(body).status_code, 503)
-            row.refresh_from_db()
-            self.assertEqual(row.progress_percent, original)
-            response = self.apply(body)
+            response = self.guarded_success(body)
             self.assertEqual(response.status_code, 200, response.content[:300])
             self.assertEqual(self.apply(body).json(), response.json())
             row.refresh_from_db()
@@ -273,8 +380,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
             self.assertNotIn("reduce_progress", self.inspect(kind, row.pk)["actions"])
         row = UserFlashcardProgress.objects.filter(user=self.normal).first()
         body = self.intent("flashcard_srs", row.pk, "reset_srs")
-        self.authorize(body)
-        response = self.apply(body)
+        response = self.guarded_success(body)
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(self.apply(body).json(), response.json())
         row.refresh_from_db()
@@ -300,12 +406,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
             return next(item["count"] for item in activity_heatmap(user) if item["date"] == day)
         self.assertEqual(count(self.normal), 1)
         body = self.intent("activity", row.pk, "invalidate")
-        self.authorize(body)
-        self.assertEqual(self.apply(body, route=f"users/{self.scoped.pk}/study/operate/").status_code, 404)
-        with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
-            self.assertEqual(self.apply(body).status_code, 503)
-        self.assertEqual(count(self.normal), 1)
-        response = self.apply(body)
+        response = self.guarded_success(body)
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(self.apply(body).json(), response.json())
         self.assertEqual(count(self.normal), 0)
@@ -349,8 +450,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         before = self.history()
         for kind, row in (("quiz_attempt", quiz), ("case_attempt", attempt)):
             body = self.intent(kind, row.pk, "invalidate")
-            self.authorize(body)
-            response = self.apply(body)
+            response = self.guarded_success(body)
             self.assertEqual(response.status_code, 200, response.content[:300])
             self.assertEqual(self.apply(body).json(), response.json())
             self.assertFalse(eligible_evidence(type(row).objects.filter(pk=row.pk), kind).exists())
@@ -392,12 +492,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         events = list(attempt.events.values())
         answers = list(attempt.answers.values())
         body = self.intent("case_attempt", attempt.pk, "repair_cursor")
-        self.authorize(body)
-        with patch("atlas.cms_study_actions.AdminAuditEvent.objects.create", side_effect=DatabaseError("audit outage")):
-            self.assertEqual(self.apply(body).status_code, 503)
-        attempt.refresh_from_db()
-        self.assertIsNone(attempt.current_step_id)
-        response = self.apply(body)
+        response = self.guarded_success(body)
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(response.json(), self.apply(body).json())
         attempt.refresh_from_db()
@@ -432,8 +527,7 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual(_record_feedback(self.normal, candidate["key"], "dismissed", uuid.uuid4(), now).status_code, 200)
         row = RecommendationFeedback.objects.get(user=self.normal)
         body = self.intent("feedback", row.pk, "invalidate")
-        self.authorize(body)
-        self.assertEqual(self.apply(body).status_code, 200)
+        self.assertEqual(self.guarded_success(body).status_code, 200)
         self.assertNotIn(candidate["key"], _latest_by_key(self.normal, [candidate["key"]]))
         self.assertTrue(RecommendationFeedback.objects.filter(pk=row.pk, value="dismissed").exists())
         self.assertEqual(_record_feedback(self.normal, candidate["key"], "dismissed", uuid.uuid4(), now).status_code, 200)
@@ -450,14 +544,34 @@ class StudySupportActionsTests(LearningTransferFixture, TransactionTestCase):
         self.disorder.is_active = False
         self.disorder.save(update_fields=["is_active"])
         body = self.intent("disorder_bookmark", bookmark.pk, "remove_orphan")
-        self.authorize(body)
-        response = self.apply(body)
+        response = self.guarded_success(body)
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(self.apply(body).json(), response.json())
         self.assertFalse(Bookmark.objects.filter(pk=bookmark.pk).exists())
         receipt = StudyOperationReceipt.objects.get(pk=response.json()["receipt_id"])
         self.assertEqual(receipt.before_state["disorder_id"], self.disorder.pk)
         self.assertEqual(receipt.after_state, {"removed": True})
+
+    def test_other_orphan_bookmark_kinds_have_same_support_boundary(self):
+        from .models import ConceptBookmark, Therapy, TherapyBookmark, TherapyFamily
+        family = TherapyFamily.objects.create(slug="support-family", name_en="Synthetic family")
+        therapy = Therapy.objects.create(family=family, slug="support-therapy", name_en="Synthetic therapy")
+        for kind, model, field, target in (
+            ("concept_bookmark", ConceptBookmark, "concept", self.concept),
+            ("therapy_bookmark", TherapyBookmark, "therapy", therapy),
+        ):
+            with self.subTest(kind=kind):
+                owned = model.objects.create(user=self.normal, **{field: target})
+                foreign = model.objects.create(user=self.scoped, **{field: target})
+                self.assertEqual(self.inspect(kind, owned.pk)["actions"], [])
+                target.is_active = False
+                target.save(update_fields=["is_active"])
+                response = self.guarded_success(self.intent(kind, owned.pk, "remove_orphan"))
+                self.assertEqual(response.json()["before_state"][field + "_id"], target.pk)
+                self.assertEqual(response.json()["after_state"], {"removed": True})
+                self.assertFalse(model.objects.filter(pk=owned.pk).exists())
+                self.assertTrue(model.objects.filter(pk=foreign.pk).exists())
+        self.assertEqual(self.history(), self.before)
 
     def test_generation_proof_stales_on_configuration_change(self):
         body = self.intent(action="generate")
