@@ -64,7 +64,7 @@ $env:NEXT_PUBLIC_API_URL = "http://127.0.0.1:8000/api"
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open http://localhost:3000. Try the concepts browser, search, and the knowledge graph. The baseline seed does not reproduce every curated scientific dataset; see the [development guide](docs/README.md). Keep secrets in local environment configuration.
+Open http://localhost:3000. Try the concepts browser, search, and the knowledge graph. The baseline seed does not reproduce every curated scientific dataset; see the [development guide](docs/README.md) for existing canonical SQLite migration checks, owner CMS/Django Admin login, and recovery steps. Keep secrets in local environment configuration.
 
 ## Verification and project status
 

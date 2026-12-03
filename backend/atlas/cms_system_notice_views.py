@@ -1,6 +1,10 @@
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+import os
+
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.settings import api_settings
+from rest_framework.throttling import AnonRateThrottle
 
 from .cms_audit import POLICY_REASONS
 from .cms_policy import CMSFailure, policy_lock, require
@@ -9,9 +13,24 @@ from .cms_system_notice import FIELDS, current_notice, public_data, snapshot, pr
 from .cms_views import AdminAPIView, expected_version, page, payload, versioned
 
 
+class NoticeRateThrottle(AnonRateThrottle):
+    """Isolate per-navigation notice polling from the shared public API anon budget."""
+
+    scope = "notice"
+
+    def allow_request(self, request, view):
+        if not api_settings.DEFAULT_THROTTLE_CLASSES:
+            return True
+        return super().allow_request(request, view)
+
+    def get_rate(self):
+        return (api_settings.DEFAULT_THROTTLE_RATES or {}).get(self.scope) or os.getenv("DRF_NOTICE_RATE", "600/min")
+
+
 @api_view(["GET"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([NoticeRateThrottle])
 def public_system_notice(request):
     return Response(public_data(current_notice()), headers={"Cache-Control": "no-store"})
 
