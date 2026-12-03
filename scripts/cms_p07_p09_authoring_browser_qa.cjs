@@ -19,7 +19,7 @@ fs.mkdirSync(out, { recursive: true });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-p09-browser-'));
 const database = path.join(temporary, 'cms-journey.sqlite3');
 const env = { ...process.env, CMS_QA_PHASE: 'p09', SQLITE_PATH: database,
-    NEXT_PUBLIC_API_URL: apiOrigin + '/api', CSRF_TRUSTED_ORIGINS: origin, DEBUG: '1' };
+    NEXT_PUBLIC_API_URL: apiOrigin + '/api', CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, DEBUG: '1' };
 const report = { stage: 'W07-01/W09-01', environment: 'Windows/Chromium/Next production/Django/disposable SQLite/real MFA',
     started_at: new Date().toISOString(), checks: [], screenshots: [], errors: [],
     limits: ['Synthetic NON-SCIENTIFIC fixture only', 'No canonical publication/withdrawal',

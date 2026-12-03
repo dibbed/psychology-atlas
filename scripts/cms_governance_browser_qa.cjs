@@ -14,7 +14,7 @@ const python = process.env.CMS_QA_PYTHON || (process.platform === "win32" ? path
 const origin = "http://127.0.0.1:3023";
 const env = { ...process.env, CMS_QA_PHASE: "p05", DB_ENGINE: "sqlite", DEBUG: "1",
   NEXT_PUBLIC_API_URL: "http://127.0.0.1:8023/api", SQLITE_PATH: path.join(temporary, "cms-journey.sqlite3"),
-  CSRF_TRUSTED_ORIGINS: origin, ALLOWED_HOSTS: "127.0.0.1,localhost" };
+  CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, ALLOWED_HOSTS: "127.0.0.1,localhost" };
 const report = { phase: "P05", started_at: new Date().toISOString(), runtime: "Production Next / real Django session, CSRF, MFA, services / disposable SQLite / Chromium",
   browserPath: "Existing bundled Playwright QA harness", viewports: [{ width: 1440, height: 1000 }, { width: 320, height: 850 }],
   checks: [], journey: [], browserErrors: [], expectedHttpErrors: [], screenshots: [],
@@ -462,7 +462,7 @@ async function main() {
   await ready("http://127.0.0.1:8023/api/admin/auth/csrf/", backend);
   const frontend = start(process.execPath, [path.join(root, "frontend/node_modules/next/dist/bin/next"), "start", "-p", "3023"], path.join(root, "frontend"), "frontend");
   await ready(origin + "/admin-console", frontend);
-  browser = await chromium.launch({ headless: true }); report.chromium = browser.version();
+  browser = await chromium.launch({ headless: true, ...(process.platform === "win32" ? { channel: "chrome" } : {}) }); report.chromium = browser.version();
   page = await browser.newPage({ viewport: report.viewports[0] });
   page.setDefaultNavigationTimeout(30000);
   await page.exposeBinding("p05CaptureMutation", (_context, result) => mutationObservers.get(responsePath(result.url))?.(result));

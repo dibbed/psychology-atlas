@@ -16,7 +16,7 @@ const bakedApi = builtRewrites.find(rule => rule.source === "/api/admin/:path*")
 assert(bakedApi, "Production Next build has no CMS API rewrite");
 const backendOrigin = new URL(bakedApi.destination).origin;
 assert(new URL(backendOrigin).hostname === "127.0.0.1", "Browser fixture requires a loopback backend");
-const env = { ...process.env, NEXT_PUBLIC_API_URL: backendOrigin + "/api", SQLITE_PATH: path.join(temporary, "cms-journey.sqlite3"), CSRF_TRUSTED_ORIGINS: origin, DEBUG: "1" };
+const env = { ...process.env, NEXT_PUBLIC_API_URL: backendOrigin + "/api", SQLITE_PATH: path.join(temporary, "cms-journey.sqlite3"), CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, DEBUG: "1" };
 const report = { runtime: "Production Next / real Django / migrated synthetic disposable SQLite / Chromium", checks: [], expectedHttpErrors: [], browserErrors: [], screenshots: [], limitations: ["Chromium only; no Firefox, WebKit, real mobile device or screen reader", "Local HTTP; no target HTTPS/proxy/deployment rehearsal", "Loading/error/unknown-outcome checks use explicit network fault injection; normal journey uses real API"] };
 const check = (condition, label) => { assert(condition, label); report.checks.push(label); };
 const services = [];
@@ -67,7 +67,7 @@ async function main() {
   await ready(backendOrigin + "/api/admin/auth/csrf/", backend);
   const frontend = start(process.execPath, [path.join(root, "frontend/node_modules/next/dist/bin/next"), "start", "-p", "3023"], path.join(root, "frontend"), "frontend");
   await ready(origin + "/admin-console", frontend);
-  browser = await chromium.launch(); report.browserVersion = browser.version();
+  browser = await chromium.launch(process.platform === "win32" ? { channel: "chrome" } : {}); report.browserVersion = browser.version();
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage(); page.setDefaultTimeout(15000);
   observedPage = page;

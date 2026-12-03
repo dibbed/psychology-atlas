@@ -8,7 +8,7 @@ const out=process.env.CMS_QA_OUTPUT||path.join(root,'qa/p10-browser');fs.mkdirSy
 const py=process.env.CMS_QA_PYTHON||(process.platform==='win32'?path.join(root,'backend/.venv/Scripts/python.exe'):'python');
 const origin=process.env.CMS_QA_ORIGIN||'http://127.0.0.1:3000',api=process.env.CMS_QA_API_ORIGIN||'http://127.0.0.1:8000';
 const env={...process.env,CMS_QA_PHASE:'p10',SQLITE_PATH:path.join(tmp,'cms-journey.sqlite3'),
- NEXT_PUBLIC_API_URL:api+'/api',CSRF_TRUSTED_ORIGINS:origin,DEBUG:'1'};
+ NEXT_PUBLIC_API_URL:api+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1'};
 const report={stage:'P10',status:'RUNNING',checks:[],screenshots:[],errors:[],
  limits:['No real Owner login','Synthetic scientific content and MFA','Local HTTP only','No P16 publication']};
 const processes=[];let browser;

@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve explicit candidate checks while coalescing superseded push runs.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   backend-tests:
@@ -64,6 +65,11 @@ jobs:
 
       - name: Run backend test suite
         run: python manage.py test atlas --noinput
+
+      - name: Verify model inventory and fail-closed release schema gate
+        run: |
+          python ../scripts/cms_p20_model_inventory.py --check
+          python -c 'import json, subprocess; p = subprocess.run(["python", "manage.py", "cms_release_gate"], capture_output=True, text=True); assert p.returncode != 0; d = json.loads(p.stdout); db = d["database"]; assert d["release_ready"] is False and d["public_apply_authorized"] is False and db["migration_history_matches_files"] is True and db["runtime_tables_present"] is True and db["runtime_columns_present"] is True and db["runtime_required_nullability_present"] is True and db["runtime_idempotency_uniques_present"] is True and db["runtime_foreign_keys_present"] is True, d'
 
       - name: Validate curated Brain dossier without publication
         run: |
@@ -145,6 +151,7 @@ jobs:
       - name: Publish and profile the reviewed Assessment selection on PostgreSQL
         run: |
           python manage.py migrate --noinput
+          python -c 'import json, subprocess; p = subprocess.run(["python", "manage.py", "cms_release_gate"], capture_output=True, text=True); assert p.returncode != 0; d = json.loads(p.stdout); db = d["database"]; assert d["release_ready"] is False and d["public_apply_authorized"] is False and db["vendor"] == "postgresql" and db["migration_history_matches_files"] is True and db["runtime_tables_present"] is True and db["runtime_columns_present"] is True and db["runtime_required_nullability_present"] is True and db["runtime_idempotency_uniques_present"] is True and db["runtime_foreign_keys_present"] is True, d'
           python manage.py publish_curated_assessments --apply
           python manage.py audit_assessments
           python ../scripts/profile_assessments.py ./data/assessment-profile-postgres.json
@@ -201,6 +208,9 @@ jobs:
 
       - name: P07 typed authoring and transport checks
         run: node components/cms/CmsDomains.test.cjs
+
+      - name: CMS job helper contract checks
+        run: node --test components/cms/CmsJobs.test.cjs
 
       - name: Assessment navigation checks
         run: node --experimental-strip-types app/assessments/assessment.selfcheck.mjs
@@ -286,7 +296,9 @@ jobs:
           CMS_QA_PHASE=p08 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-p08" node scripts/cms_p08_browser_qa.cjs
           CMS_QA_PHASE=p12 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-p12" node scripts/cms_p12_browser_qa.cjs
           CMS_QA_PHASE=p13 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-p13" node scripts/cms_p13_browser_qa.cjs
+          CMS_QA_PHASE=p13 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-p13-v2" node scripts/cms_w13_transfer_v2_browser_qa.cjs
           CMS_QA_PHASE=p14 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-p14" node scripts/cms_p14_browser_qa.cjs
+          CMS_QA_PHASE=p14 CMS_QA_PYTHON=python CMS_QA_ORIGIN=http://127.0.0.1:3023 CMS_QA_API_ORIGIN=http://127.0.0.1:8023 CMS_QA_OUTPUT="$RUNNER_TEMP/browser-qa/cms-w14" node scripts/cms_w14_erase_retention_browser_qa.cjs
       - name: Preserve browser evidence and failure diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -295,6 +307,107 @@ jobs:
           path: |
             ${{ runner.temp }}/browser-qa
             qa/p05-browser
+          if-no-files-found: warn
+          retention-days: 14
+
+  cms-extended-browser-qa:
+    name: Extended CMS browser QA (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: p15-corrections
+            journeys: >-
+              cms_p15_activity_correction_browser_qa.cjs
+              cms_p15_learning_correction_browser_qa.cjs
+              cms_p15_lineage_correction_browser_qa.cjs
+              cms_p15_cursor_repair_browser_qa.cjs
+          - group: p15-plans
+            journeys: >-
+              cms_p15_configuration_browser_qa.cjs
+              cms_p15_plan_support_browser_qa.cjs
+              cms_p15_repair_browser_qa.cjs
+          - group: p16-publication
+            journeys: >-
+              cms_w16_research_promotion_browser_qa.cjs
+              cms_w16_withdrawal_browser_qa.cjs
+              cms_w16_withdrawal_browser_qa.cjs:--cross-domain
+          - group: p18-operations
+            journeys: >-
+              cms_w18_audit_health_browser_qa.cjs
+              cms_w18_diagnostics_browser_qa.cjs
+              cms_w18_incident_browser_qa.cjs
+          - group: p19-settings
+            journeys: >-
+              cms_w19_analytics_browser_qa.cjs
+              cms_w19_deadline_browser_qa.cjs
+              cms_w19_notice_browser_qa.cjs
+              cms_w19_transfer_limits_browser_qa.cjs
+              cms_w19_policy_browser_qa.cjs
+              cms_w19_preferences_browser_qa.cjs
+    env:
+      CMS_QA_PYTHON: python
+      DEBUG: "1"
+      DB_ENGINE: sqlite
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      DRF_ANON_RATE: 20000/min
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Set up Node.js 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install existing dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r backend/requirements.txt
+          npm ci --prefix frontend
+      - name: Install pinned isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-package-lock --ignore-scripts playwright@1.64.0
+          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/browser-tools/node_modules" >> "$GITHUB_ENV"
+      - name: Exercise isolated CMS journeys
+        shell: bash
+        env:
+          CMS_JOURNEYS: ${{ matrix.journeys }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for journey in $CMS_JOURNEYS; do
+            script="${journey%%:*}"
+            args=()
+            if [[ "$journey" == *:* ]]; then
+              args+=("${journey#*:}")
+            fi
+            evidence="$RUNNER_TEMP/cms-extended-qa/${journey//:/-}"
+            mkdir -p "$evidence"
+            if ! CMS_QA_OUTPUT="$evidence" node "scripts/$script" "${args[@]}"; then
+              failed=1
+            fi
+            if ! node -e 'const r=require(process.argv[1]); if(r.status!=="PASS" || !r.checks?.length || r.canonical_db_opened!==false || r.synthetic_only!==true) process.exit(1)' "$evidence/report.json"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - name: Preserve per-journey browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cms-extended-${{ matrix.group }}-${{ github.sha }}
+          path: ${{ runner.temp }}/cms-extended-qa
           if-no-files-found: warn
           retention-days: 14
 

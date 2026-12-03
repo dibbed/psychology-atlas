@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,".."),realFront=path.join(root,"frontend");
 let chromium;try{({chromium}=require("playwright"))}catch(e){if(e.code!=="MODULE_NOT_FOUND")throw e;({chromium}=require(path.join(os.tmpdir(),"atlas-p07-browser-tools/node_modules/playwright")))}
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"atlas-p14-browser-learning-correction-"));
 const out=process.env.CMS_QA_OUTPUT||path.join(root,"qa","p15-learning-correction-browser","evidence");fs.mkdirSync(out,{recursive:true});
-const front=path.join(tmp,"frontend"),backend=path.join(root,"backend"),py=path.join(backend,".venv/Scripts/python.exe");
+const front=path.join(tmp,"frontend"),backend=path.join(root,"backend"),py=process.env.CMS_QA_PYTHON||(process.platform==="win32"?path.join(backend,".venv/Scripts/python.exe"):"python3");
 const report={stage:"P15.04/W15-02",status:"RUNNING",checks:[],screenshots:[],errors:[],canonical_db_opened:false,synthetic_only:true};
 let env,origin,browser,children=[];
 function check(condition,label){assert(condition,label);report.checks.push(label);console.log("PASS",label)}
@@ -18,11 +18,11 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
 (async()=>{try{
  const [a,b]=await Promise.all([port(),port()]);const api="http://127.0.0.1:"+a;origin="http://127.0.0.1:"+b;
  env={...process.env,CMS_QA_PHASE:"p14",SQLITE_PATH:path.join(tmp,"cms-journey.sqlite3"),SQLITE_TEST_PATH:path.join(tmp,"tests.sqlite3"),CMS_ARTIFACT_ROOT:path.join(tmp,"private"),DB_ENGINE:"sqlite",DEBUG:"1",NEXT_PUBLIC_API_URL:api+"/api",CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1",CMS_PUBLICATION_TARGET:"isolated-test",PYTHONDONTWRITEBYTECODE:"1"};
- const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);fs.cpSync(realFront,front,{recursive:true,filter:s=>!path.relative(realFront,s).split(path.sep).some(x=>excluded.has(x)||x.startsWith(".env"))});fs.symlinkSync(path.join(realFront,"node_modules"),path.join(front,"node_modules"),"junction");const next=path.join(front,"node_modules/next/dist/bin/next");
+ const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);fs.cpSync(realFront,front,{recursive:true,filter:s=>!path.relative(realFront,s).split(path.sep).some(x=>excluded.has(x)||x.startsWith(".env"))});fs.symlinkSync(path.join(realFront,"node_modules"),path.join(front,"node_modules"),process.platform==="win32"?"junction":"dir");const next=path.join(front,"node_modules/next/dist/bin/next");
  console.log("BUILD_START");exec(process.execPath,[next,"build","--webpack"],front,540000);check(fs.existsSync(path.join(front,".next","BUILD_ID")),"Isolated production build");
  const fixture=JSON.parse(exec(py,[path.join(__dirname,"cms_browser_fixture.py")],backend,180000));
  const d=start(py,["manage.py","runserver","127.0.0.1:"+a,"--noreload"],backend,"django");await ready(api+"/api/admin/auth/csrf/",d);const site=start(process.execPath,[next,"start","-H","127.0.0.1","-p",String(b)],front,"next");await ready(origin+"/admin-console",site);
- browser=await chromium.launch({headless:true,channel:"chrome"});
+ browser=await chromium.launch({headless:true,...(process.platform==="win32"?{channel:"chrome"}:{})});
  const page=await login(fixture.users.study_operator),subject=fixture.p14.subject_id,username=fixture.p14.subject_username;
  await page.goto(origin+"/admin-console/accounts");await page.getByLabel("نام کاربری یا شناسه",{exact:true}).fill(username);await page.getByRole("button",{name:"جست‌وجو",exact:true}).click();
  await page.locator("li").filter({has:page.getByText(username,{exact:true})}).getByRole("button",{name:"جزئیات مجاز",exact:true}).click();
@@ -50,6 +50,12 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  await page.reload();const card=await read(tokens[4],"flashcard_srs");check(card.operations.actions.includes("reset_srs"),"Existing SRS supports reset");
  const reset=await operate("reset_srs",tokens[5],card.id);check(reset.after_state.state==="new"&&reset.after_state.repetitions===0&&reset.before_state.state===card.state,"Reset receipt captures prior SRS state");
  await page.reload();const fresh=await read(tokens[6],"flashcard_srs",card.id);check(fresh.state==="new"&&fresh.last_reviewed_at===null&&!fresh.operations.actions.includes("reset_srs"),"Fresh read confirms targeted reset");
+ await page.reload();const concept=await read(tokens[7],"concept_progress");
+ check(concept.progress_percent>0&&concept.operations.actions.includes("reduce_progress"),"Concept progress supports bounded correction");
+ const conceptReceipt=await operate("reduce_progress",tokens[8],concept.id);
+ check(conceptReceipt.before_state.progress_percent===concept.progress_percent&&conceptReceipt.after_state.progress_percent===0,"Concept progress receipt has exact states");
+ await page.reload();const correctedConcept=await read(tokens[9],"concept_progress",concept.id);
+ check(correctedConcept.progress_percent===0&&!correctedConcept.operations.actions.includes("reduce_progress"),"Fresh read confirms concept correction");
  await page.setViewportSize({width:320,height:790});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"320px RTL corrected progress fits");await shot(page,"01-reset-srs");
  check(report.errors.length===0,"No unhandled browser errors");report.status="PASS";
  }catch(e){report.status="FAIL";report.error=String(e);console.error(String(e));process.exitCode=1}

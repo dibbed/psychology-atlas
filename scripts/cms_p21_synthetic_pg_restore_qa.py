@@ -11,7 +11,10 @@ import sys
 from time import monotonic
 from uuid import UUID
 
-from cms_p21_synthetic_sqlite_restore_qa import file_hash
+from cms_p21_synthetic_sqlite_restore_qa import (
+    file_hash,
+    verify_restore_privacy_suppression,
+)
 
 
 SOURCE = "atlas_p07_disposable"
@@ -241,6 +244,8 @@ def run_rehearsal(owned, env, run, bin_path, port):
                     raise RuntimeError("Restored scope or revocation bypass")
         if inspect(connection) != before:
             raise RuntimeError("Restore smoke unexpectedly changed persisted data")
+        with override_settings(CMS_ARTIFACT_ROOT=restored_storage):
+            suppression_verified = verify_restore_privacy_suppression(owned)
         return {"scope": PROFILE, "canonical_database_opened": False,
                 "fresh_install_migrations": before["counts"]["django_migrations"],
                 "tables_checked": len(before["counts"]), "rows_compared_total": sum(before["counts"].values()),
@@ -249,6 +254,7 @@ def run_rehearsal(owned, env, run, bin_path, port):
                 "manifest_sha256": digest, "artifact_bytes_verified": True,
                 "corrupt_missing_and_manifest_mismatch_denied_before_restore": True,
                 "restored_scope_and_revocation_verified": True,
+                "privacy_suppression_reconciled_on_restore": suppression_verified,
                 "dump_seconds_local": backup_seconds, "restore_seconds_local": restore_seconds,
                 "total_seconds_local": round(monotonic() - start, 3),
                 "real_backup_adapter_verified": False, "representative_production_restore_proven": False,

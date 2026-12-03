@@ -141,7 +141,7 @@ async function confirmAccount(page,token){await page.getByLabel('روش تأیی
   await privacy.getByLabel('نام کاربری یا شناسه',{exact:true}).fill(fixture.p14.subject_username);
   await privacy.getByRole('button',{name:'جست‌وجو',exact:true}).click();
   await privacy.locator('li').filter({has:privacy.getByText(fixture.p14.subject_username,{exact:true})}).getByRole('button',{name:'جزئیات مجاز',exact:true}).click();
-  await privacy.getByRole('link',{name:'دسترسی هدفمند به اطلاعات شخصی این کاربر',exact:true}).click();
+  await privacy.getByRole('link',{name:'دسترسی هدفمند و کنترل حریم خصوصی این کاربر',exact:true}).click();
   await privacy.getByRole('heading',{name:'دسترسی هدفمند به اطلاعات شخصی',exact:true}).waitFor();
   check(await privacy.getByText('P14-SYNTHETIC-PRIVATE-NOTE <b>literal text</b>',{exact:true}).count()===0,
     'No personal content is fetched or rendered before an explicit purpose-bound MFA read');
@@ -207,7 +207,7 @@ async function confirmAccount(page,token){await page.getByLabel('روش تأیی
   await exporter.getByLabel('نام کاربری یا شناسه',{exact:true}).fill(fixture.p14.subject_username);
   await exporter.getByRole('button',{name:'جست‌وجو',exact:true}).click();
   await exporter.locator('li').filter({has:exporter.getByText(fixture.p14.subject_username,{exact:true})}).getByRole('button',{name:'جزئیات مجاز',exact:true}).click();
-  await exporter.getByRole('link',{name:'دسترسی هدفمند به اطلاعات شخصی این کاربر',exact:true}).click();
+  await exporter.getByRole('link',{name:'دسترسی هدفمند و کنترل حریم خصوصی این کاربر',exact:true}).click();
   const exportForm=exporter.getByRole('region',{name:'خروجی خصوصی اطلاعات شخصی',exact:true});
   await exportForm.waitFor();check(await exporter.getByRole('heading',{name:'درخواست مشاهدهٔ محدود',exact:true}).count()===0,'Export-only scope does not fetch or display the private-read form');
   await exportForm.getByLabel('شناسهٔ UUID درخواست صاحب داده',{exact:true}).fill('38f68974-f055-4756-9f8e-bad9d387e346');

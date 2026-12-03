@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,".."),realFront=path.join(root,"frontend");
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),"atlas-p14-browser-turn08-"));
 const out=process.env.CMS_QA_OUTPUT||path.join(temp,"evidence");
 fs.mkdirSync(out,{recursive:true});
-const py=path.join(root,"backend",".venv","Scripts","python.exe");
+const py=process.env.CMS_QA_PYTHON||(process.platform==="win32"?path.join(root,"backend",".venv","Scripts","python.exe"):"python3");
 const isolatedFront=path.join(temp,"frontend");
 let origin,api,env,browser,children=[];
 const report={kind:"TURN08_CHROMIUM_ISOLATED",status:"INCOMPLETE",checks:[],screenshots:[],errors:[],
@@ -73,7 +73,7 @@ async function getPreview(page,dossierId){
       const relative=path.relative(realFront,src).split(path.sep);
       return !relative.some(segment=>excluded.has(segment));
     }});
-    fs.symlinkSync(path.join(realFront,"node_modules"),path.join(isolatedFront,"node_modules"),"junction");
+    fs.symlinkSync(path.join(realFront,"node_modules"),path.join(isolatedFront,"node_modules"),process.platform==="win32"?"junction":"dir");
     const next=path.join(isolatedFront,"node_modules","next","dist","bin","next");
     exec(process.execPath,[next,"build","--webpack"],isolatedFront,540000);
     check(fs.existsSync(path.join(isolatedFront,".next","BUILD_ID")),

@@ -741,7 +741,8 @@ if phase == "p14":
         "session_block_id": session_block.pk}
 
     if os.environ.get("CMS_QA_LINEAGE_TEST") == "1":
-        from atlas.models import ClinicalCase, CaseRevision, CaseStep, Bookmark, RecommendationFeedback
+        from atlas.models import (ClinicalCase, CaseRevision, CaseStep, Bookmark, RecommendationFeedback,
+            ConceptBookmark, Therapy, TherapyBookmark, TherapyFamily)
         from atlas.services import start_or_resume_case_attempt, advance_case_attempt
         from atlas.recommendations_v2 import build_candidates
         from atlas.recommendation_views import _record_feedback
@@ -757,6 +758,14 @@ if phase == "p14":
         attempt, _, _ = advance_case_attempt(user=subject, attempt=attempt, step_id=end.pk, choice_id=None, state_version=0)
         orphan = Disorder.objects.create(category=private_disorder.category, slug="p15-orphan-bookmark", name_en="Synthetic inactive", is_active=False)
         bookmark = Bookmark.objects.create(user=subject, disorder=orphan)
+        orphan_concept = Concept.objects.create(slug="p15-orphan-concept", name_en="Synthetic inactive concept", is_active=False)
+        orphan_family = TherapyFamily.objects.create(slug="p15-orphan-family", name_en="Synthetic family")
+        orphan_therapy = Therapy.objects.create(family=orphan_family, slug="p15-orphan-therapy",
+            name_en="Synthetic inactive therapy", is_active=False)
+        review_fixture["p15"]["orphan_concept_bookmark_id"] = ConceptBookmark.objects.create(
+            user=subject, concept=orphan_concept).pk
+        review_fixture["p15"]["orphan_therapy_bookmark_id"] = TherapyBookmark.objects.create(
+            user=subject, therapy=orphan_therapy).pk
         now = timezone.now()
         candidate = build_candidates(subject, now)[0][0]
         assert _record_feedback(subject, candidate["key"], "dismissed", uuid.uuid4(), now).status_code == 200
@@ -892,7 +901,11 @@ if phase == "p14":
             journey.ok(journey.post(journey.editor,"auth/verify/",{
                 "method":"recovery","token":journey.backup(journey.owner)}))
             state, plan, receipt = journey.published()
-            review_fixture["withdrawal"] = {"plan_id": plan["id"], "receipt_id": receipt["id"]}
+            review_fixture["withdrawal"] = {
+                "plan_id": plan["id"], "receipt_id": receipt["id"],
+                "state_id": str(state.pk), "source_id": dependency_source.pk,
+                "owner_id": User.objects.get(username="qa_owner").pk,
+            }
 
     if os.environ.get("CMS_QA_W16_CROSS_DOMAIN") == "1":
         from django.test import Client, override_settings

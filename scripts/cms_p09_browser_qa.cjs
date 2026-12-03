@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),tmp=fs.mkdtempSync(path.join(os.tmpdir()
 const out=process.env.CMS_QA_OUTPUT||path.join(root,'qa/p09-browser');fs.mkdirSync(out,{recursive:true});
 const py=process.env.CMS_QA_PYTHON||(process.platform==='win32'?path.join(root,'backend/.venv/Scripts/python.exe'):'python');
 const origin=process.env.CMS_QA_ORIGIN||'http://127.0.0.1:3000',backend=process.env.CMS_QA_API_ORIGIN||'http://127.0.0.1:8000';
-const env={...process.env,CMS_QA_PHASE:'p09',SQLITE_PATH:path.join(tmp,'cms-journey.sqlite3'),NEXT_PUBLIC_API_URL:backend+'/api',CSRF_TRUSTED_ORIGINS:origin,DEBUG:'1'};
+const env={...process.env,CMS_QA_PHASE:'p09',SQLITE_PATH:path.join(tmp,'cms-journey.sqlite3'),NEXT_PUBLIC_API_URL:backend+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1'};
 const report={stage:'P09',status:'RUNNING',checks:[],screenshots:[],errors:[],limits:['Synthetic MFA, not local real Owner','No P16 publication','Synthetic citations only','Local HTTP']};const procs=[];let browser;
 function check(v,label){assert(v,label);report.checks.push(label);}
 function start(cmd,args,cwd,name){const f=fs.openSync(path.join(tmp,name+'.log'),'a');const p=spawn(cmd,args,{cwd,env,windowsHide:true,stdio:['ignore',f,f]});fs.closeSync(f);procs.push(p);return p;}

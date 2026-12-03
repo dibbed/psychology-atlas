@@ -148,6 +148,64 @@ def expect_restore_rejection(bundle, checksum, destination, storage):
         raise RuntimeError("Corrupt backup unexpectedly restored")
 
 
+def verify_restore_privacy_suppression(owned):
+    from datetime import timedelta
+    from django.contrib.auth import get_user_model
+    from django.core.management import call_command
+    from django.utils import timezone
+    from atlas.cms_privacy_erase import (
+        erased_username_for,
+        identity_digest,
+        subject_ref_digest,
+    )
+    from atlas.models import Category, Concept, Disorder, UserNote
+
+    User = get_user_model()
+    subject = User.objects.create_user(
+        username="p21-preerase-subject",
+        email="p21-preerase-subject@example.com",
+        password="SyntheticOnlyPassword123!",
+    )
+    category = Category.objects.create(
+        slug="p21-preserved-category", name_en="Synthetic Category",
+    )
+    disorder = Disorder.objects.create(
+        category=category, slug="p21-preserved-disorder", name_en="Synthetic Disorder",
+    )
+    concept = Concept.objects.create(
+        slug="p21-preserved-concept", name_en="Synthetic Concept",
+    )
+    UserNote.objects.create(
+        user=subject, disorder=disorder,
+        body="Pre-erasure private note restored from snapshot",
+    )
+    ext_manifest = {
+        "schema_version": "psychology-atlas-suppression-manifest-v1",
+        "generated_at": timezone.now().isoformat(),
+        "entries": [{
+            "subject_id": subject.pk,
+            "subject_ref": subject_ref_digest(subject.pk),
+            "erased_username": erased_username_for(subject.pk),
+            "username_digest": identity_digest("p21-preerase-subject"),
+            "email_digest": identity_digest("p21-preerase-subject@example.com"),
+            "suppress_until": (timezone.now() + timedelta(days=365)).isoformat(),
+        }],
+    }
+    manifest_text = json.dumps(ext_manifest, sort_keys=True)
+    if "p21-preerase-subject" in manifest_text or "example.com" in manifest_text:
+        raise RuntimeError("Suppression manifest leaked raw subject identity")
+    manifest_file = owned / "suppression-manifest.json"
+    manifest_file.write_text(manifest_text, encoding="utf-8")
+    call_command("reconcile_privacy_suppressions", manifest=str(manifest_file))
+    subject.refresh_from_db()
+    if (subject.is_active or subject.email or subject.has_usable_password()
+            or not subject.username.startswith("erased-")
+            or UserNote.objects.filter(user_id=subject.pk).exists()
+            or not Concept.objects.filter(pk=concept.pk).exists()):
+        raise RuntimeError("Post-restore privacy suppression failed to re-anonymize pre-erase data")
+    return True
+
+
 def main():
     if os.name != "nt":
         raise SystemExit("This local acceptance script is for the existing Windows venv.")
@@ -261,6 +319,17 @@ def main():
         if inspect(restored) != before:
             raise RuntimeError("Restore smoke changed persisted rows")
 
+        # Post-restore W14 suppression drill on the disposable restored DB only.
+        connection.close()
+        connection.settings_dict["NAME"] = str(restored)
+        if Path(connection.settings_dict["NAME"]).resolve() != restored:
+            raise RuntimeError("Suppression drill escaped the disposable database")
+        try:
+            with override_settings(CMS_ARTIFACT_ROOT=restored_storage):
+                suppression_verified = verify_restore_privacy_suppression(owned)
+        finally:
+            connection.close()
+
         report = {
             "status": "PASS", "scope": "synthetic_fresh_sqlite_only",
             "canonical_database_opened": False, "original_generated_under_temp": True,
@@ -278,6 +347,7 @@ def main():
             "artifact_bytes_verified": True,
             "corrupt_missing_and_manifest_mismatch_denied_before_restore": True,
             "restored_canonical_download_scope_and_revocation_verified": True,
+            "privacy_suppression_reconciled_on_restore": suppression_verified,
             "backup_copy_seconds_local": backup_s,
             "restore_copy_seconds_local": restore_s,
             "total_seconds_local": round(monotonic() - start, 3),

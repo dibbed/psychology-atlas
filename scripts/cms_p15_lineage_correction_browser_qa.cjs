@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,".."),realFront=path.join(root,"frontend");
 let chromium;try{({chromium}=require("playwright"))}catch(e){if(e.code!=="MODULE_NOT_FOUND")throw e;({chromium}=require(path.join(os.tmpdir(),"atlas-p07-browser-tools/node_modules/playwright")))}
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"atlas-p14-browser-lineage-correction-"));
 const out=process.env.CMS_QA_OUTPUT||path.join(root,"qa","p15-lineage-correction-browser","evidence");fs.mkdirSync(out,{recursive:true});
-const front=path.join(tmp,"frontend"),backend=path.join(root,"backend"),py=path.join(backend,".venv/Scripts/python.exe");
+const front=path.join(tmp,"frontend"),backend=path.join(root,"backend"),py=process.env.CMS_QA_PYTHON||(process.platform==="win32"?path.join(backend,".venv/Scripts/python.exe"):"python3");
 const report={stage:"P15.04/W15-03",status:"RUNNING",checks:[],screenshots:[],errors:[],canonical_db_opened:false,synthetic_only:true};
 let env,origin,browser,children=[];
 function check(condition,label){assert(condition,label);report.checks.push(label);console.log("PASS",label)}
@@ -18,11 +18,11 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
 (async()=>{try{
  const [a,b]=await Promise.all([port(),port()]);const api="http://127.0.0.1:"+a;origin="http://127.0.0.1:"+b;
  env={...process.env,CMS_QA_PHASE:"p14",CMS_QA_LINEAGE_TEST:"1",SQLITE_PATH:path.join(tmp,"cms-journey.sqlite3"),SQLITE_TEST_PATH:path.join(tmp,"tests.sqlite3"),CMS_ARTIFACT_ROOT:path.join(tmp,"private"),DB_ENGINE:"sqlite",DEBUG:"1",NEXT_PUBLIC_API_URL:api+"/api",CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1",CMS_PUBLICATION_TARGET:"isolated-test",PYTHONDONTWRITEBYTECODE:"1"};
- const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);fs.cpSync(realFront,front,{recursive:true,filter:s=>!path.relative(realFront,s).split(path.sep).some(x=>excluded.has(x)||x.startsWith(".env"))});fs.symlinkSync(path.join(realFront,"node_modules"),path.join(front,"node_modules"),"junction");const next=path.join(front,"node_modules/next/dist/bin/next");
+ const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);fs.cpSync(realFront,front,{recursive:true,filter:s=>!path.relative(realFront,s).split(path.sep).some(x=>excluded.has(x)||x.startsWith(".env"))});fs.symlinkSync(path.join(realFront,"node_modules"),path.join(front,"node_modules"),process.platform==="win32"?"junction":"dir");const next=path.join(front,"node_modules/next/dist/bin/next");
  console.log("BUILD_START");exec(process.execPath,[next,"build","--webpack"],front,540000);check(fs.existsSync(path.join(front,".next","BUILD_ID")),"Isolated production build");
  const fixture=JSON.parse(exec(py,[path.join(__dirname,"cms_browser_fixture.py")],backend,180000));
  const d=start(py,["manage.py","runserver","127.0.0.1:"+a,"--noreload"],backend,"django");await ready(api+"/api/admin/auth/csrf/",d);const site=start(process.execPath,[next,"start","-H","127.0.0.1","-p",String(b)],front,"next");await ready(origin+"/admin-console",site);
- browser=await chromium.launch({headless:true,channel:"chrome"});
+ browser=await chromium.launch({headless:true,...(process.platform==="win32"?{channel:"chrome"}:{})});
  const page=await login(fixture.users.study_operator),subject=fixture.p14.subject_id,username=fixture.p14.subject_username;
  await page.goto(origin+"/admin-console/accounts");await page.getByLabel("نام کاربری یا شناسه",{exact:true}).fill(username);await page.getByRole("button",{name:"جست‌وجو",exact:true}).click();
  await page.locator("li").filter({has:page.getByText(username,{exact:true})}).getByRole("button",{name:"جزئیات مجاز",exact:true}).click();
@@ -54,6 +54,15 @@ async function shot(page,name){await page.screenshot({path:path.join(out,name+".
  await page.reload();const freshFeedback=await read(tokens[9],"recommendation_feedback",feedback.id);check(!freshFeedback.operations.eligible&&freshFeedback.value===feedback.value,"Moderation does not fabricate feedback");
  await page.reload();const bookmark=await read(tokens[10],"disorder_bookmarks",fixture.p15.orphan_bookmark_id);const removed=await operate("remove_orphan",tokens[11],bookmark.id);check(removed.before_state.disorder_id===bookmark.disorder_id&&removed.after_state.removed,"Orphan removal has precise before/after receipt");
  await page.reload();check(await read(tokens[12],"disorder_bookmarks",bookmark.id)===undefined,"Orphan no longer exists in fresh read");
+ for(const [scope,id,field,offset] of [
+   ["concept_bookmarks",fixture.p15.orphan_concept_bookmark_id,"concept_id",13],
+   ["therapy_bookmarks",fixture.p15.orphan_therapy_bookmark_id,"therapy_id",16]
+ ]){
+   await page.reload();const row=await read(tokens[offset],scope,id);check(row.operations.actions.includes("remove_orphan"),scope+" actionable only for inactive target");
+   const result=await operate("remove_orphan",tokens[offset+1],id);
+   check(result.before_state[field]===row[field]&&result.after_state.removed===true,scope+" exact removal receipt");
+   await page.reload();check(await read(tokens[offset+2],scope,id)===undefined,scope+" absent on fresh read");
+ }
  await page.setViewportSize({width:320,height:790});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"320px RTL moderation fits");await shot(page,"01-lineage-correction");
  check(report.errors.length===0,"No unhandled browser errors");report.status="PASS";
  }catch(e){report.status="FAIL";report.error=String(e);console.error(String(e));process.exitCode=1}
