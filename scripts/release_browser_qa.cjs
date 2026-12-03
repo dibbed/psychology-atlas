@@ -17,6 +17,7 @@ let browser;
 let backend;
 let page;
 let phase = "startup";
+let outageExpected = false;
 const check = (ok, label) => { assert(ok, label); report.checks.push(label); };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const canonical = value => { const url = new URL(value); url.searchParams.delete("_rsc"); url.hash = ""; return url.href; };
@@ -85,11 +86,11 @@ async function newPage() {
   });
   page.on("pageerror", error => report.diagnostics.push({ phase, kind: "pageerror", text: error.message }));
   page.on("console", message => {
-    if (["warning", "error"].includes(message.type())) report.diagnostics.push({ phase, kind: "console", text: message.text(), url: message.location().url });
+    if (["warning", "error"].includes(message.type())) report.diagnostics.push({ phase, kind: "console", text: message.text(), url: message.location().url, expectedOutage: outageExpected });
   });
   page.on("requestfailed", request => {
     const attempt = requestNavigation.get(request);
-    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, response: requestResponses.get(request), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
+    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, expectedOutage: outageExpected, response: requestResponses.get(request), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
     pageFailures.push(failure);
     report.diagnostics.push(failure);
   });
@@ -212,9 +213,14 @@ async function main() {
       check(true, domain + " real server loading state");
     } finally { process.kill(backend.pid, "SIGCONT"); }
     await page.locator("." + (domain === "brain" ? "brain" : "assessment") + "-card").first().waitFor();
-    await stop(backend);
-    await goto("/" + domain, 'main:visible [role="alert"]');
-    check(await page.getByRole("link", { name: "تلاش دوباره", exact: true }).count() === 1, domain + " server outage has retry");
+    outageExpected = true;
+    try {
+      await stop(backend);
+      await goto("/" + domain, 'main:visible [role="alert"]');
+      check(await page.getByRole("link", { name: "تلاش دوباره", exact: true }).count() === 1, domain + " server outage has retry");
+    } finally {
+      outageExpected = false;
+    }
     await startBackend();
     await page.getByRole("link", { name: "تلاش دوباره", exact: true }).click();
     await page.locator("." + (domain === "brain" ? "brain" : "assessment") + "-card").first().waitFor();
@@ -238,6 +244,7 @@ async function main() {
   check(finalGraph.nodes.some(node => node.type === "brain_anatomy") && finalGraph.nodes.some(node => node.type === "assessment"), "final Graph discovery");
   const unexpected = report.diagnostics.filter(item => {
     if (item.phase === "atlas_browser_resilience_checks" && /127\.0\.0\.1:8015\/api\/(search|concept-map)\//.test(item.url || "") && (item.kind === "requestfailed" && /ERR_FAILED|ERR_CONNECTION_REFUSED/.test(item.text) || item.kind === "console" && /net::ERR_|Failed to load resource/.test(item.text))) return false;
+    if (item.phase === "supplemental-server-states" && item.expectedOutage && /^http:\/\/127\.0\.0\.1:8015\/api\/system-notice\/?$/.test(item.url || "") && ((item.kind === "requestfailed" && /ERR_CONNECTION_REFUSED/.test(item.text)) || (item.kind === "console" && /Failed to load resource: net::ERR_CONNECTION_REFUSED/.test(item.text)))) return false;
     if (item.kind === "requestfailed" && /ERR_ABORTED/.test(item.text) && (item.prefetch || item.flight && item.committedRoute && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component")) && new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc")) return false;
     if (item.kind === "http" && item.status === 404 && /not-an-approved-entity|v095-unknown-slug/.test(item.url)) return false;
     if (item.kind === "console" && /404 \(Not Found\)/.test(item.text) && /not-an-approved-entity|v095-unknown-slug/.test(item.url || "")) return false;

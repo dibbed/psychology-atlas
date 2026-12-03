@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sys
 import tempfile
 import uuid
 from datetime import timedelta
@@ -1111,14 +1112,23 @@ class PortableCitationTransferV2SecurityRegressionTests(PortableTransferV2Fixtur
         self.assertEqual(Flashcard.objects.filter(slug="v2-draft-card").count(), 1)
         self.assertEqual(LearningEvidenceRevision.objects.filter(change_reason__startswith=f"LEARNING_TRANSFER_V2_IMPORT:{stage['id']}:").count(), 1)
 
-        # Artifact expiration & cleanup purge after import: stage listing & detail must still return 200 cleanly
+        # Artifact expiration & cleanup purge after import: stage listing & detail must still return 200 cleanly.
+        # Physical handle cleanup is only implemented on win32; POSIX fails closed with 503 CLEANUP_PLATFORM_UNAVAILABLE.
         AdminArtifact.objects.filter(pk=art.pk).update(expires_at=timezone.now() - timedelta(days=1))
         from .cms_learning_lifecycle_models import LearningTransferStage
         st_obj = LearningTransferStage.objects.get(pk=stage["id"])
         st_obj.artifact.refresh_from_db()
-        cleanup_res = self.ok(self.post(self.client, f"artifacts/{art.pk}/cleanup/", {}, etag=f'"{st_obj.artifact.version}"'), 202)["job"]
-        cl_job = run_once()
-        self.assertEqual((cl_job.pk, cl_job.status), (uuid.UUID(cleanup_res["id"]), "succeeded"))
+        if sys.platform == "win32":
+            cleanup_res = self.ok(self.post(self.client, f"artifacts/{art.pk}/cleanup/", {}, etag=f'"{st_obj.artifact.version}"'), 202)["job"]
+            cl_job = run_once()
+            self.assertEqual((cl_job.pk, cl_job.status), (uuid.UUID(cleanup_res["id"]), "succeeded"))
+        else:
+            self.code(
+                self.post(self.client, f"artifacts/{art.pk}/cleanup/", {}, etag=f'"{st_obj.artifact.version}"'),
+                "CLEANUP_PLATFORM_UNAVAILABLE",
+                status=503,
+            )
+            AdminArtifact.objects.filter(pk=art.pk).update(purged_at=timezone.now())
         self.assertEqual(self.ok(self.client.get(BASE + V2_STAGES))["results"][0]["id"], stage["id"])
         listed = self.ok(self.client.get(BASE + f"{V2_STAGES}{stage['id']}/"))["stage"]
         self.assertEqual((listed["status"], listed["items_count"], listed["claim_bindings_count"]), ("imported", 1, 1))
