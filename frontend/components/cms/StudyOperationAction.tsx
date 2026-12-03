@@ -12,7 +12,50 @@ type Configuration=Settings|{availability:Availability[];scopes:Scope[]}|{progre
 export type StudyOperation={kind:"plan"|"block"|"session"|"settings"|"disorder_progress"|"concept_progress"|"flashcard_srs"|"activity"|"quiz_attempt"|"case_attempt"|"feedback"|"disorder_bookmark"|"concept_bookmark"|"therapy_bookmark";eligible?:boolean;etag:string;actions:string[];configuration?:Configuration};
 type Intent={kind:StudyOperation["kind"];target_id:number;action:string;etag:string;purpose:"SUPPORT_REQUEST";
   case_ref:string;reason:"STUDY_SUPPORT";request_key:string;scheduled_date?:string;configuration?:Settings|{availability:Availability[]}|{scopes:Scope[]}|{progress_percent:number}};
+type Receipt={receipt_id:number;before_state?:Record<string,unknown>;after_state?:Record<string,unknown>};
 const labels:Record<string,string>={pause:"توقف برنامه",resume:"ادامهٔ برنامهٔ متوقف",archive:"بایگانی برنامه",settings_update:"اصلاح تنظیمات مطالعه",availability:"اصلاح ظرفیت هفتگی",scopes:"اصلاح دامنهٔ برنامه",generate:"ساخت یا بازسازی زمان‌بندی برنامه",reschedule:"جابه‌جایی بلوک",skip:"ردکردن بلوک",unlock:"آزادکردن زمان بلوک",repair_stuck:"رفع وضعیت گیرکردهٔ بلوک",abandon:"رهاکردن نشست",reduce_progress:"کاهش پیشرفت ثبت‌شده",reset_srs:"بازنشانی مرور فاصله‌دار",invalidate:"بی‌اعتبارسازی جبرانی رکورد",remove_orphan:"حذف نشانک محتوای غیرفعال",repair_cursor:"ترمیم مرحلهٔ جاری پرونده"};
+
+const receiptFields:Record<string,string>={
+  status:"وضعیت",generation_version:"نسخهٔ زمان‌بندی",availability:"ظرفیت هفتگی",
+  scope_count:"تعداد موضوع‌ها",scope_digest:"اثرانگشت دامنه",study_timezone:"منطقهٔ زمانی",
+  default_daily_minutes:"دقیقهٔ روزانه",default_session_minutes:"دقیقهٔ نشست",week_starts_on:"آغاز هفته",
+  scheduled_date:"روز بلوک",locked_by_user:"قفل کاربر",started_at:"زمان شروع",
+  completed_at:"زمان تکمیل",abandoned_at:"زمان رهاسازی",progress_percent:"درصد پیشرفت",
+  state:"وضعیت مرور",due_at:"زمان مرور بعدی",interval_days:"فاصلهٔ مرور",ease_factor:"ضریب سهولت",
+  repetitions:"تکرارها",lapses:"لغزش‌ها",last_rating:"ارزیابی اخیر",last_reviewed_at:"آخرین مرور",
+  eligible:"اعتبار شواهد",score:"امتیاز",max_score:"حداکثر امتیاز",revision_id:"شناسهٔ نسخه",
+  state_version:"نسخهٔ وضعیت",current_step_id:"شناسهٔ مرحلهٔ جاری",quiz_id:"شناسهٔ آزمون",
+  case_id:"شناسهٔ پرونده",disorder_id:"شناسهٔ اختلال",concept_id:"شناسهٔ مفهوم",therapy_id:"شناسهٔ درمان",
+  created_at:"زمان ایجاد",removed:"حذف نشانک",
+};
+const receiptStatuses:Record<string,string>={active:"فعال",paused:"متوقف",archived:"بایگانی",draft:"پیش‌نویس",pending:"در انتظار",in_progress:"در حال انجام",skipped:"ردشده",completed:"تکمیل‌شده",abandoned:"رهاشده",new:"جدید",learning:"در حال یادگیری",review:"مرور",relearning:"یادگیری مجدد"};
+function ReceiptValue({field,value}:{field:string;value:unknown}){
+  if(value===null)return <>ثبت نشده</>;
+  if(typeof value==="boolean")return <>{value?"بله":"خیر"}</>;
+  if(typeof value==="number")return <>{value.toLocaleString("fa-IR")}</>;
+  if(field==="availability"&&Array.isArray(value)){
+    const days=["دوشنبه","سه‌شنبه","چهارشنبه","پنج‌شنبه","جمعه","شنبه","یکشنبه"];
+    return <ul>{value.slice(0,7).map((row,i)=>typeof row==="object"&&row!==null&&Number.isInteger(row.weekday)&&row.weekday>=0&&row.weekday<7&&Number.isInteger(row.available_minutes)?<li key={i}>{days[row.weekday]}: {row.available_minutes.toLocaleString("fa-IR")} دقیقه</li>:null)}</ul>;
+  }
+  if(typeof value==="string")return <bdi style={{overflowWrap:"anywhere"}}>{receiptStatuses[value]??value.slice(0,128)}</bdi>;
+  return <>نامشخص</>;
+}
+function ReceiptChanges({receipt}:{receipt:Receipt}){
+  if(!receipt.before_state||!receipt.after_state)return null;
+  const before=receipt.before_state,after=receipt.after_state;
+  const keys=Object.keys(receiptFields).filter(key=>Object.hasOwn(before,key)||Object.hasOwn(after,key));
+  if(!keys.length)return null;
+  return <section className="card stack" aria-label="تغییر ثبت‌شده در رسید">
+    <h4>وضعیت قبل و بعد در رسید</h4>
+    <p className="muted">این مقادیر نتیجهٔ ثبت‌شدهٔ همین عملیات هستند، نه وضعیت لحظه‌ای حساب. برای بررسی تازه، اطلاعات کاربر را دوباره بخوانید.</p>
+    <div className="cms-table-wrap" role="region" aria-label="جدول تغییرات رسید؛ پیمایش افقی" tabIndex={0}>
+      <table className="cms-table"><thead><tr><th scope="col">مقدار</th><th scope="col">قبل</th><th scope="col">بعد</th></tr></thead>
+      <tbody>{keys.map(key=><tr key={key}><th scope="row">{receiptFields[key]}</th>
+        <td><ReceiptValue field={key} value={before[key]??null}/></td>
+        <td><ReceiptValue field={key} value={after[key]??null}/></td></tr>)}</tbody></table>
+    </div>
+  </section>;
+}
 
 export default function StudyOperationAction({userId,targetId,operation,caseRef,onDirty}:{userId:number;targetId:number;
   operation:StudyOperation;caseRef:string;onDirty:(id:string,value:boolean)=>void}){
@@ -25,7 +68,7 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
   const [availability,setAvailability]=useState<Availability[]>(initial&&"availability" in initial?initial.availability:[]);
   const [scopes,setScopes]=useState<Scope[]>(initial&&"scopes" in initial?initial.scopes:[]);
   const [method,setMethod]=useState("totp"),[token,setToken]=useState(""),[ack,setAck]=useState(false);
-  const [intent,setIntent]=useState<Intent>(),[receipt,setReceipt]=useState<number>(),[error,setError]=useState<unknown>(),[busy,setBusy]=useState(false);
+  const [intent,setIntent]=useState<Intent>(),[receipt,setReceipt]=useState<Receipt>(),[error,setError]=useState<unknown>(),[busy,setBusy]=useState(false);
   const lock=useRef(false),id=operation.kind+"-"+targetId;
   const allowed=can("cms_user_view")&&can("cms_study_view")&&can("cms_study_correct");
   const replay=!!intent&&error instanceof CmsError&&error.code==="UNKNOWN_OUTCOME";
@@ -46,8 +89,8 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
     try{
       if(!replay)await request("/auth/step-up/",{method:"POST",body:JSON.stringify({action:"study_correct",target_id:userId,payload:body,method,token:token.trim()})});
       if(!current())return;setToken("");submitted=true;
-      const response=await request<{receipt_id:number}>(`/users/${userId}/study/operate/`,{method:"POST",headers:{"If-Match":body.etag},body:JSON.stringify(body)});
-      if(current())setReceipt(response.data.receipt_id);
+      const response=await request<Receipt>(`/users/${userId}/study/operate/`,{method:"POST",headers:{"If-Match":body.etag},body:JSON.stringify(body)});
+      if(current())setReceipt(response.data);
     }catch(failure){if(current()){setError(failure);setToken("");if(!submitted)setIntent(undefined);}}
     finally{lock.current=false;if(current())setBusy(false);}
   }
@@ -58,7 +101,7 @@ export default function StudyOperationAction({userId,targetId,operation,caseRef,
     <p className="muted">فقط طبق درخواست ثبت‌شدهٔ همین کاربر اقدام کنید. این عمل امتیاز، تسلط یا تکمیل آموزشی ایجاد نمی‌کند. وضعیت نمایش‌داده‌شده متعلق به زمان خواندن است؛ بررسی نتیجه به خواندن تازه نیاز دارد.</p>
     {error!=null&&<CmsState error={error}/>}
     {blocked&&<p role="alert">پیش از اقدام تازه، نتیجه را پاک کرده و وضعیت جاری را با تأیید تازه بخوانید.</p>}
-    {receipt?<p role="status">اقدام ثبت شد؛ رسید {receipt.toLocaleString("fa-IR")}. برای عمل بعدی وضعیت جاری را دوباره بخوانید.</p>:
+    {receipt?<><p role="status">اقدام ثبت شد؛ رسید {receipt.receipt_id.toLocaleString("fa-IR")}. برای عمل بعدی وضعیت جاری را دوباره بخوانید.</p><ReceiptChanges receipt={receipt}/></>:
       <form className="stack" onSubmit={submit}><fieldset className="cms-fieldset stack" disabled={busy||blocked}>
         <label>عملیات پشتیبانی مطالعه<select value={action} disabled={!!intent} onChange={event=>setAction(event.target.value)}>
           {operation.actions.map(value=><option key={value} value={value}>{labels[value]??value}</option>)}

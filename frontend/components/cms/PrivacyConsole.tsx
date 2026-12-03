@@ -6,6 +6,7 @@ import {StructuredValue} from "@/components/DSMRecordView";
 import {CmsState} from "./CmsShell";
 import {usePrivateCms} from "./CmsJobsShared";
 import PrivacyExportAction from "./PrivacyExportAction";
+import PrivacyEraseAction from "./PrivacyEraseAction";
 import StudyOperationAction,{type StudyOperation} from "./StudyOperationAction";
 
 type Schema={scopes:{key:string;label:string}[];page_size:number;max_page:number};
@@ -43,8 +44,9 @@ function AccountSummary({row}:{row:Record<string,unknown>}){
 export default function PrivacyConsole({userId,initialScope="disorder_notes"}:{userId:number;initialScope?:"disorder_notes"|"account_summary"}){
   const {can,request,current,setDirty}=usePrivateCms();
   const canRead=can("cms_user_view")&&can("cms_privacy_sensitive_read");
-  const allowed=canRead||can("cms_user_view")&&can("cms_privacy_export");
+  const allowed=canRead||can("cms_user_view")&&(can("cms_privacy_export")||can("cms_privacy_erase"));
   const [exportDirty,setExportDirty]=useState(false);
+  const [eraseDirty,setEraseDirty]=useState(false);
   const [studyDirty,setStudyDirty]=useState<Record<string,boolean>>({});
   const setOperationDirty=useCallback((id:string,value:boolean)=>setStudyDirty(previous=>previous[id]===value?previous:{...previous,[id]:value}),[]);
   const [subject,setSubject]=useState<{id:number;username:string}>(),[schema,setSchema]=useState<Schema>();
@@ -54,7 +56,7 @@ export default function PrivacyConsole({userId,initialScope="disorder_notes"}:{u
   const [busy,setBusy]=useState(false),[reload,setReload]=useState(0);const lock=useRef(false);
   const generation=useRef(0),pending=useRef<AbortController|null>(null);
   const clearPrivate=useCallback(()=>{generation.current++;pending.current?.abort();setData(undefined);setToken("");},[]);
-  useEffect(()=>{setDirty(busy||!!token||exportDirty||Object.values(studyDirty).some(Boolean));return()=>setDirty(false);},[busy,token,exportDirty,studyDirty,setDirty]);
+  useEffect(()=>{setDirty(busy||!!token||exportDirty||eraseDirty||Object.values(studyDirty).some(Boolean));return()=>setDirty(false);},[busy,token,exportDirty,eraseDirty,studyDirty,setDirty]);
   useEffect(()=>{
     if(!allowed)return;let active=true;const abort=new AbortController();setSubject(undefined);setSchema(undefined);setReadError(undefined);setData(undefined);
     const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(15000)]);
@@ -93,6 +95,7 @@ export default function PrivacyConsole({userId,initialScope="disorder_notes"}:{u
   return <div className="stack" dir="rtl"><a className="cms-link" href="/admin-console/accounts">بازگشت به حساب‌ها</a>
     <h1>دسترسی هدفمند به اطلاعات شخصی</h1><p>کاربر: <bdi>{subject.username}</bdi> · شناسهٔ {faNumber(subject.id)}</p>
     <PrivacyExportAction key={userId} userId={userId} onDirty={setExportDirty}/>
+    <PrivacyEraseAction key={`erase-${userId}`} userId={userId} onDirty={setEraseDirty}/>
     {canRead&&schema&&<><p className="cms-notice">فقط برای درخواست پشتیبانی ثبت‌شده و همین کاربر بخوانید. هر خواندن با مجوز جاری، MFA تازه و ثبت دسترسی بررسی می‌شود؛ هیچ یادداشت، پاسخ یا پیشرفتی در این صفحه تغییر نمی‌کند.</p>
     {error!=null&&<CmsState error={error}/>}
     <form className="card stack" onSubmit={read}><h2>درخواست مشاهدهٔ محدود</h2>

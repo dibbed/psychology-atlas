@@ -65,6 +65,11 @@ type Health={
   runtime:{build_sha:string|null;build_sha_source:string;build_proven:false;graph_generation:string|null;graph_generation_source:string;last_audit_outcome:string|null;last_audit_at:string|null};
   editorial_receipts:{scope:string;receipts:number;withdrawal_decisions:number;receipt_binding_mismatches:number;withdrawal_binding_mismatches:number;total_observed_mismatches:number;full_publication_integrity_proven:false};
   backup:{state:string;reason:string};
+  privacy_retention?:{
+    scope:string;active_legal_holds:number;erase_receipts_total:number;
+    active_restore_suppressions:number;erase_enabled:boolean;
+    retention_enforcement_enabled:boolean;retention_legal_hold_approved:false;notice:string;
+  };
   source_plan_receipts:{
     scope:"source_plan_receipt_history_and_bounded_result_sample";
     source_plans_total:number;source_plans_without_receipt:number;
@@ -246,6 +251,15 @@ export default function OperationsHealth(){
           {data.source_plan_receipts.sample_complete?" همهٔ رسیدهای فعلی در سقف نمونه قرار داشتند.":" سقف ۲۰۰ رسید اخیر؛ بخشی از رسیدها بررسی نشده‌اند."}</p>
         <p className="muted">شمار مغایرت‌ها جمع نشانه‌هاست و ممکن است یک رکورد چند بار شمرده شود. هیچ شناسه یا محتوای خصوصی نشان داده نمی‌شود؛ تطبیق شناسه‌ها اثبات سلامت Apply، حق انتشار، بازبینی علمی یا کامل بودن Backup نیست. Repair و تغییر داده وجود ندارد.</p>
       </section>
+      {data.privacy_retention&&<section className="card stack" aria-label="نگهداری حریم خصوصی و سرکوب بازیابی">
+        <h2>نگهداری حریم خصوصی و سرکوب بازیابی</h2>
+        <p>Legal Hold فعال: {data.privacy_retention.active_legal_holds.toLocaleString("fa-IR")}؛
+          رسید پاک‌سازی: {data.privacy_retention.erase_receipts_total.toLocaleString("fa-IR")}؛
+          سرکوب بازیابی فعال: {data.privacy_retention.active_restore_suppressions.toLocaleString("fa-IR")}</p>
+        <p>کلید اجرای Erase: {data.privacy_retention.erase_enabled?"فعال":"غیرفعال"}؛
+          کلید اجرای Retention: {data.privacy_retention.retention_enforcement_enabled?"فعال":"غیرفعال"}</p>
+        <p className="muted">شمارش تجمیعی بدون دادهٔ شخصی؛ مجوز حقوقی یا اجرای خودکار پاک‌سازی محسوب نمی‌شود.</p>
+      </section>}
       <section className="card stack"><h2>Backup</h2>
         <p><strong>Adapter پشتیبان‌گیری از این پنل متصل نیست.</strong></p>
         <p className="muted">وضعیت: {data.backup.state} | این موضوع به معنای فقدان backup در کل محیط نیست، فقط این مسیر CMS قابلیت اجرای آن را ندارد.</p>

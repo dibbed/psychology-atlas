@@ -57,6 +57,16 @@ export default function SettingsCatalog(){
       <p>مصرف‌کنندهٔ واقعی: پوستهٔ عمومی اطلس. فقط نمایش پیام، بدون توقف سرویس یا تغییر محتوای مرجع.</p>
       <a className="button secondary" href="/admin-console/settings/system-notice">مدیریت اطلاعیه با MFA</a>
     </section>
+    <section className="card stack" aria-label="محدودیت‌های ورود و خروج داده">
+      <h2>محدودیت‌های ورود و خروج داده</h2>
+      <p>مصرف‌کنندهٔ واقعی: پذیرش بارگذاری فایل، خروجی پژوهشی و خروجی آموزشی جدید. فایل‌ها و کارهای پذیرفته‌شده محفوظ می‌مانند.</p>
+      <a className="button secondary" href="/admin-console/settings/transfer-limits">مدیریت محدودیت‌ها با MFA</a>
+    </section>
+    <section className="card stack" aria-label="نگهداری دادهٔ شخصی و سرکوب بازیابی">
+      <h2>سیاست نگهداری دادهٔ شخصی و سرکوب بازیابی</h2>
+      <p>مصرف‌کنندهٔ واقعی: پیش‌نمایش و اجرای پاک‌سازی حریم خصوصی و پنجرهٔ مسدودسازی بازگشت حساب در بازیابی بکاپ، با رعایت Legal Hold.</p>
+      <a className="button secondary" href="/admin-console/settings/retention">مدیریت نگهداری و سرکوب با MFA</a>
+    </section>
     <section className="card stack">
       <h2>تنظیمات دیگر</h2>
       <p className="muted">برای سایر حوزه‌ها هنوز تنظیم نسخه‌دار با مصرف‌کننده و اثر Preview و Rollback کامل تأیید نشده است؛ بنابراین تنظیم ساختگی در کاتالوگ نمایش داده نمی‌شود. این وضعیت به معنی آمادگی کامل P19 نیست.</p>
