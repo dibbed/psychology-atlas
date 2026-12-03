@@ -73,6 +73,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         value = value.strip().lower()
+        from .cms_privacy_erase import is_identity_suppressed
+        if is_identity_suppressed(value):
+            raise serializers.ValidationError("ثبت‌نام با این مشخصات در حال حاضر مجاز نیست.")
         if User.objects.filter(Q(username__iexact=value) | Q(email__iexact=value)).exists():
             raise serializers.ValidationError("قبلاً با این ایمیل حساب ساخته شده است.")
         return value
@@ -109,7 +112,8 @@ class SymptomLinkSerializer(serializers.ModelSerializer):
         fields = ("slug", "name_en", "name_fa", "description", "domain", "prominence", "note")
 
     def to_representation(self, instance):
-        return public_text(instance.symptom, super().to_representation(instance), fields={"description"})
+        data = public_text(instance.symptom, super().to_representation(instance), fields={"description"})
+        return public_text(instance, data, fields={"note"})
 
 
 class RelatedDisorderSerializer(serializers.ModelSerializer):
@@ -189,7 +193,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "name_en": other.name_en,
                 "name_fa": other.name_fa,
                 "relationship_type": relation.relationship_type,
-                "explanation": relation.explanation,
+                "explanation": public_summary(relation, relation.explanation),
             })
         for relation in obj.incoming_relationships.all():
             other = relation.disorder
@@ -204,7 +208,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "name_en": other.name_en,
                 "name_fa": other.name_fa,
                 "relationship_type": relation.relationship_type,
-                "explanation": relation.explanation,
+                "explanation": public_summary(relation, relation.explanation),
             })
         return rows
 
@@ -236,7 +240,7 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "name_fa": link.concept.name_fa,
                 "kind": link.concept.kind,
                 "role": link.role,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
             }
             for link in obj.concept_links.all()
             if (link.concept.is_active and public_visible(link.concept) and public_visible(link))
@@ -262,8 +266,8 @@ class DisorderDetailSerializer(DisorderListSerializer):
                 "clinical_role_label": link.get_clinical_role_display(),
                 "evidence_basis": link.evidence_basis,
                 "evidence_basis_label": link.get_evidence_basis_display(),
-                "explanation": link.explanation,
-                "evidence_note": link.evidence_note,
+                "explanation": public_summary(link, link.explanation),
+                "evidence_note": public_summary(link, link.evidence_note),
                 "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
         return rows
@@ -630,7 +634,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "name_fa": other.name_fa,
                 "relationship_type": relation.relationship_type,
                 "direction": "outgoing",
-                "explanation": relation.explanation,
+                "explanation": public_summary(relation, relation.explanation),
                 "sources": SourceSerializer([link.source for link in relation.source_links.all() if public_visible(link)], many=True).data,
             })
         for relation in obj.incoming_concept_relationships.all():
@@ -647,7 +651,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "name_fa": other.name_fa,
                 "relationship_type": relation.relationship_type,
                 "direction": "incoming",
-                "explanation": relation.explanation,
+                "explanation": public_summary(relation, relation.explanation),
                 "sources": SourceSerializer([link.source for link in relation.source_links.all() if public_visible(link)], many=True).data,
             })
         return rows
@@ -656,7 +660,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
         return [
             {
                 "role": link.role,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "disorder": DisorderListSerializer(link.disorder).data,
             }
             for link in obj.disorder_links.all()
@@ -671,7 +675,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 "name_fa": link.symptom.name_fa,
                 "domain": link.symptom.domain,
                 "relationship_type": link.relationship_type,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
             }
             for link in obj.symptom_links.all() if public_visible(link) and public_visible(link.symptom)
         ]
@@ -684,7 +688,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "therapy": {
                     "slug": therapy.slug,
                     "name_en": therapy.name_en,
@@ -708,7 +712,7 @@ class ConceptDetailSerializer(ConceptCatalogSerializer):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "technique": {
                     "slug": technique.slug,
                     "name_en": technique.name_en,
@@ -939,7 +943,7 @@ class TherapyDetailSerializer(TherapyListSerializer):
                 continue
             rows.append({
                 "role": link.role,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "technique": TechniqueListSerializer(link.technique).data,
                 "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
@@ -955,8 +959,8 @@ class TherapyDetailSerializer(TherapyListSerializer):
                 "clinical_role_label": link.get_clinical_role_display(),
                 "evidence_basis": link.evidence_basis,
                 "evidence_basis_label": link.get_evidence_basis_display(),
-                "explanation": link.explanation,
-                "evidence_note": link.evidence_note,
+                "explanation": public_summary(link, link.explanation),
+                "evidence_note": public_summary(link, link.evidence_note),
                 "disorder": DisorderListSerializer(link.disorder).data,
                 "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
@@ -969,7 +973,7 @@ class TherapyDetailSerializer(TherapyListSerializer):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "concept": ConceptListSerializer(link.concept).data,
                 "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
@@ -997,7 +1001,7 @@ class TechniqueDetailSerializer(TechniqueListSerializer):
                 continue
             rows.append({
                 "role": link.role,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "therapy": {
                     "slug": link.therapy.slug,
                     "name_en": link.therapy.name_en,
@@ -1015,7 +1019,7 @@ class TechniqueDetailSerializer(TechniqueListSerializer):
                 continue
             rows.append({
                 "relationship_type": link.relationship_type,
-                "explanation": link.explanation,
+                "explanation": public_summary(link, link.explanation),
                 "concept": ConceptListSerializer(link.concept).data,
                 "sources": SourceSerializer([row.source for row in link.source_links.all() if public_visible(row)], many=True).data,
             })
@@ -1203,8 +1207,8 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "theory": _theory_brief(link.theory),
                 "sources": _relation_sources(link),
@@ -1218,8 +1222,8 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "concept": _concept_brief(link.concept),
                 "sources": _relation_sources(link),
@@ -1233,8 +1237,8 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "therapy": _therapy_brief(link.therapy),
                 "sources": _relation_sources(link),
@@ -1251,8 +1255,8 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                     "direction": "outgoing",
                     "relationship_type": link.relationship_type,
                     "relationship_label": link.get_relationship_type_display(),
-                    "explanation_en": link.explanation_en,
-                    "explanation_fa": link.explanation_fa,
+                    "explanation_en": public_summary(link, link.explanation_en),
+                    "explanation_fa": public_summary(link, "", link.explanation_fa),
                     "review_status": link.review_status,
                     "psychologist": _psychologist_brief(link.related_psychologist),
                     "sources": _relation_sources(link),
@@ -1263,8 +1267,8 @@ class PsychologistDetailSerializer(PsychologistListSerializer):
                     "direction": "incoming",
                     "relationship_type": link.relationship_type,
                     "relationship_label": link.get_relationship_type_display(),
-                    "explanation_en": link.explanation_en,
-                    "explanation_fa": link.explanation_fa,
+                    "explanation_en": public_summary(link, link.explanation_en),
+                    "explanation_fa": public_summary(link, "", link.explanation_fa),
                     "review_status": link.review_status,
                     "psychologist": _psychologist_brief(link.psychologist),
                     "sources": _relation_sources(link),
@@ -1360,8 +1364,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "psychologist": _psychologist_brief(link.psychologist),
                 "sources": _relation_sources(link),
@@ -1375,8 +1379,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "concept": _concept_brief(link.concept),
                 "sources": _relation_sources(link),
@@ -1390,8 +1394,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "therapy": _therapy_brief(link.therapy),
                 "sources": _relation_sources(link),
@@ -1405,8 +1409,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
             {
                 "relationship_type": link.relationship_type,
                 "relationship_label": link.get_relationship_type_display(),
-                "explanation_en": link.explanation_en,
-                "explanation_fa": link.explanation_fa,
+                "explanation_en": public_summary(link, link.explanation_en),
+                "explanation_fa": public_summary(link, "", link.explanation_fa),
                 "review_status": link.review_status,
                 "technique": _technique_brief(link.technique),
                 "sources": _relation_sources(link),
@@ -1423,8 +1427,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
                     "direction": "outgoing",
                     "relationship_type": link.relationship_type,
                     "relationship_label": link.get_relationship_type_display(),
-                    "explanation_en": link.explanation_en,
-                    "explanation_fa": link.explanation_fa,
+                    "explanation_en": public_summary(link, link.explanation_en),
+                    "explanation_fa": public_summary(link, "", link.explanation_fa),
                     "review_status": link.review_status,
                     "theory": _theory_brief(link.related_theory),
                     "sources": _relation_sources(link),
@@ -1435,8 +1439,8 @@ class TheoryDetailSerializer(TheoryListSerializer):
                     "direction": "incoming",
                     "relationship_type": link.relationship_type,
                     "relationship_label": link.get_relationship_type_display(),
-                    "explanation_en": link.explanation_en,
-                    "explanation_fa": link.explanation_fa,
+                    "explanation_en": public_summary(link, link.explanation_en),
+                    "explanation_fa": public_summary(link, "", link.explanation_fa),
                     "review_status": link.review_status,
                     "theory": _theory_brief(link.theory),
                     "sources": _relation_sources(link),

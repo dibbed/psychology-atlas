@@ -50,8 +50,18 @@ class ArtifactListView(AdminAPIView):
                 allowed |= research_files
             learning, _ = service.learning_artifact_filter(held)
             allowed |= learning
-            if {"cms_user_view", "cms_privacy_export"} <= held:
-                allowed |= Q(kind__in=service.PRIVATE_KINDS, domain="privacy", resource_type="personal_data")
+            if "cms_user_view" in held:
+                if "cms_privacy_export" in held:
+                    allowed |= (
+                        Q(kind="privacy_export_json", domain="privacy", resource_type="personal_data")
+                        | Q(kind="privacy_request_json", domain="privacy", resource_type="personal_data",
+                            filename="personal-request.json")
+                    )
+                if "cms_privacy_erase" in held:
+                    allowed |= Q(
+                        kind="privacy_request_json", domain="privacy", resource_type="personal_data",
+                        filename=service.PRIVACY_ERASE_REQUEST_FILENAME,
+                    )
             from .cms_governance import REGISTRY, require_resource_scope, scoped_resource_rows
             for resource_type, (_, domain, *_) in REGISTRY.items():
                 if "cms_" + domain + "_view" in held:
@@ -166,6 +176,9 @@ class ArtifactDownloadView(AdminAPIView):
             current = service.get_artifact(actor, artifact_id, download=True, lock=True)
             if (current.version, current.sha256, current.size) != (artifact.version, artifact.sha256, artifact.size):
                 raise CMSFailure("ARTIFACT_CHANGED", 409)
+            if current.kind == "learning_export_json":
+                from .cms_learning_transfer_v2 import verify_v2_download_rights
+                verify_v2_download_rights(actor, current, raw)
             service.audit(actor, "artifact.download", "ARTIFACT_DOWNLOAD", self.request_id, artifact=current, policy=policy)
         response = HttpResponse(raw, content_type="application/json; charset=utf-8")
         response["Content-Disposition"] = content_disposition_header(True, artifact.filename)

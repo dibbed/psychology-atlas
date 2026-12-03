@@ -73,7 +73,9 @@ def notice_request(data):
 def target_scope(actor, subject):
     require(actor, "cms_user_view")
     require(actor, CAPABILITY)
+    from .cms_privacy_erase import is_user_suppressed
     if (subject.pk == actor.pk or not subject.is_active or not subject.has_usable_password()
+            or is_user_suppressed(subject)
             or owners().filter(pk=subject.pk).exists()
             or subject.is_superuser
             or (subject.is_staff and "cms_owner" not in effective_permissions(actor))):

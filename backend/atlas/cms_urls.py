@@ -3,11 +3,14 @@ from django.urls import include, path
 from . import cms_views as v
 from . import cms_privacy as privacy
 from . import cms_account_recovery as recovery
+from . import cms_privacy_erase as privacy_erase
 from . import cms_privacy_io as privacy_io
+from . import cms_privacy_retention as privacy_retention
 from . import cms_study_actions as study_actions
 from . import cms_content_views as content
 from . import cms_review_views as review
 from . import cms_system_notice_views as notices
+from . import cms_transfer_limits_views as transfer_limits
 from . import cms_source_views as sources
 from . import cms_governance_views as governance
 from . import cms_job_views as jobs
@@ -44,6 +47,10 @@ from . import cms_preferences as preferences
 from . import cms_learning_evidence_history as evidence_history
 
 urlpatterns = [
+    path("settings/transfer-limits/", transfer_limits.TransferLimitsView.as_view()),
+    path("settings/transfer-limits/preview/", transfer_limits.TransferLimitsPreviewView.as_view()),
+    path("settings/privacy-retention/", privacy_retention.PrivacyRetentionView.as_view()),
+    path("settings/privacy-retention/preview/", privacy_retention.PrivacyRetentionPreviewView.as_view()),
     path("settings/system-notice/", notices.SystemNoticeView.as_view()),
     path("settings/system-notice/preview/", notices.SystemNoticePreviewView.as_view()),
     path("me/preferences/", preferences.ListPreferenceView.as_view()),
@@ -168,6 +175,8 @@ urlpatterns = [
     path("users/<int:user_id>/recovery/", recovery.AccountRecoveryView.as_view()),
     path("users/<int:user_id>/recovery/notice/", recovery.AccountRecoveryNoticeView.as_view()),
     path("users/<int:user_id>/privacy/export/", privacy_io.PrivacyExportView.as_view()),
+    path("users/<int:user_id>/privacy/legal-hold/", privacy_erase.PrivacyLegalHoldView.as_view()),
+    path("users/<int:user_id>/privacy/erase/", privacy_erase.PrivacyEraseView.as_view()),
     path("users/<int:user_id>/study/operate/", study_actions.StudyOperationView.as_view()),
     path("roles/permissions/", v.PermissionsView.as_view()),
     path("roles/groups/", v.GroupsView.as_view()),

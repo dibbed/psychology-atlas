@@ -361,6 +361,78 @@ class LearningTransferTests(LearningTransferFixture, TransactionTestCase):
         self.assertEqual((job.status, job.error_code), ("failed", "STALE_REVISION"))
         self.assertIsNone(job.output_artifact_id)
 
+    def test_current_evidence_added_after_enqueue_blocks_worker_for_every_kind(self):
+        from .cms_learning_evidence_models import LearningEvidenceRevision, LearningEvidenceSource
+        from .models import SourceReference
+        # The real import creates a structurally valid new private draft of each kind.
+        self.assertEqual(self.import_job(self.ready_bundle()).status_code, 202)
+        imported = run_once()
+        self.assertEqual(imported.status, "succeeded", imported.error_code)
+        from .cms_learning_lifecycle import KINDS
+        models = {row["kind"]: KINDS[row["kind"]].objects.get(pk=row["resource_id"])
+                  for row in imported.result["created"]}
+        source = SourceReference.objects.create(title="Synthetic source for transfer race")
+        for kind, item in models.items():
+            with self.subTest(kind=kind):
+                queued = self.export_job([(kind, item)])
+                self.assertEqual(queued.status_code, 202, queued.content[:300])
+                evidence_kind = "quiz-question" if kind == "quiz" else kind
+                target = item.questions.first() if kind == "quiz" else item
+                route = f"learning/evidence/{evidence_kind}/{target.pk}/"
+                current = self.client.get(BASE + route)
+                self.assertEqual(current.status_code, 200, current.content[:300])
+                bound = self.post(self.client, route, {
+                    "sources": [{"source_id": source.pk, "locator": "Synthetic late claim"}]},
+                    etag=current["ETag"])
+                self.assertEqual(bound.status_code, 200, bound.content[:300])
+                job = run_once()
+                self.assertEqual((job.status, job.error_code),
+                    ("failed", "LEARNING_EVIDENCE_TRANSFER_UNSUPPORTED"))
+                self.assertEqual(str(job.pk), queued.json()["job"]["id"])
+                self.assertIsNone(job.output_artifact_id)
+        self.assertEqual(LearningEvidenceRevision.objects.count(), 4)
+        self.assertEqual(LearningEvidenceSource.objects.count(), 4)
+        self.assertEqual(AdminAuditEvent.objects.filter(action="learning.exported").count(), 0)
+        self.assertEqual(AdminArtifact.objects.filter(kind="learning_export_json").count(), 0)
+        self.assertEqual(self.history(), self.before)
+
+    def test_current_evidence_added_between_output_intent_and_ready_blocks_download(self):
+        from .cms_artifacts import _path
+        from .cms_jobs import checkpoint_job
+        from .models import SourceReference
+        card = Flashcard.objects.create(slug="io-evidence-late-output", front="Synthetic", back="Synthetic",
+            is_active=False, seed_managed=False)
+        source = SourceReference.objects.create(title="Synthetic source for late output")
+        self.assertEqual(self.export_job([("flashcard", card)]).status_code, 202)
+        staged = []
+
+        def bind_after_output_intent(job_id, token, effect):
+            result = checkpoint_job(job_id, token, effect)
+            current = AdminJob.objects.get(pk=job_id)
+            if current.output_artifact_id and not current.checkpoint.get("complete") and not staged:
+                staged.append(current.output_artifact_id)
+                route = f"learning/evidence/flashcard/{card.pk}/"
+                snapshot = self.client.get(BASE + route)
+                self.assertEqual(snapshot.status_code, 200, snapshot.content[:300])
+                bound = self.post(self.client, route, {
+                    "sources": [{"source_id": source.pk, "locator": "Synthetic late claim"}]},
+                    etag=snapshot["ETag"])
+                self.assertEqual(bound.status_code, 200, bound.content[:300])
+            return result
+
+        with patch("atlas.cms_learning_io.checkpoint_job", side_effect=bind_after_output_intent):
+            job = run_once()
+        self.assertEqual(len(staged), 1)
+        self.assertEqual((job.status, job.error_code),
+            ("failed", "LEARNING_EVIDENCE_TRANSFER_UNSUPPORTED"))
+        output = job.output_artifact
+        self.assertEqual(output.pk, staged[0])
+        self.assertEqual(output.state, "quarantine")
+        self.assertFalse(_path(output).exists())
+        self.assertEqual(self.download_learning(output.pk).status_code, 409)
+        self.assertEqual(AdminAuditEvent.objects.filter(action="learning.exported").count(), 0)
+        self.assertEqual(self.history(), self.before)
+
     def test_expired_lease_fences_old_worker_and_new_claim_imports_once(self):
         from .cms_learning_io import process_learning
         self.assertEqual(self.import_job(self.ready_bundle()).status_code, 202)

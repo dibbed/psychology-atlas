@@ -20,7 +20,7 @@ MAX_ATTEMPTS = 3
 JOB_INPUT_KINDS = {"research_intake": {"research_json", "dsm_json", "assessment_json", "brain_json"},
                    "research_export": {"research_request_json"},
                    "learning_import": {"learning_json"}, "learning_export": {"learning_json"},
-                   "privacy_export": {"privacy_request_json"}}
+                   "privacy_export": {"privacy_request_json"}, "privacy_erase": {"privacy_request_json"}}
 MANUAL_RETRY = {"TRANSIENT_DATABASE", "WORKER_INTERRUPTED", "UNAUTHENTICATED", "PERMISSION_DENIED", "POLICY_CHANGED", "INTERNAL_ERROR"}
 
 
@@ -35,21 +35,31 @@ def require_intake(actor):
         require(actor, cap)
 
 
-def action_scope(actor, artifact, kind):
-    from .cms_artifacts import _edit_scope
+def _verified_erase_completed(job):
+    if job is None or job.kind != "privacy_erase" or job.checkpoint.get("complete") is not True:
+        return False
+    from .cms_privacy_erase import reconcile_erase
+    return reconcile_erase(job) is not None
+
+
+def action_scope(actor, artifact, kind, *, verified_erase_job=None):
+    from .cms_artifacts import _edit_scope, is_erase_request_artifact
     if kind in {"learning_import", "learning_export"}:
         from .cms_learning_io import require_transfer
         require_transfer(actor, kind)
         expected_type = "learning_export_manifest" if kind == "learning_export" else ""
         if artifact.kind != "learning_json" or artifact.domain != "learning" or artifact.resource_type != expected_type:
             raise CMSFailure("INVALID_JOB_INPUT", 409)
-    elif kind == "privacy_export":
+    elif kind in {"privacy_export", "privacy_erase"}:
         from .cms_privacy import require_privacy
         from .cms_privacy_io import artifact_binding
-        require_privacy(actor, "export")
+        require_privacy(actor, "export" if kind == "privacy_export" else "erase")
         if artifact.kind != "privacy_request_json" or artifact.domain != "privacy" or artifact.resource_type != "personal_data":
             raise CMSFailure("INVALID_JOB_INPUT", 409)
-        artifact_binding(artifact)
+        if (kind == "privacy_erase") != is_erase_request_artifact(artifact):
+            raise CMSFailure("INVALID_JOB_INPUT", 409)
+        if not (kind == "privacy_erase" and _verified_erase_completed(verified_erase_job)):
+            artifact_binding(artifact)
     elif kind == "research_intake":
         require_intake(actor)
         _edit_scope(actor, artifact)
@@ -79,21 +89,30 @@ def job_scope(actor, job):
     if job.actor_id != actor.pk and "cms_owner" not in effective_permissions(actor):
         raise CMSFailure("NOT_FOUND", 404)
     from .cms_artifacts import get_artifact
-    action_scope(actor, get_artifact(actor, job.artifact_id), job.kind)
+    action_scope(actor, get_artifact(actor, job.artifact_id), job.kind, verified_erase_job=job)
 
 
 def visible_jobs(actor, rows):
-    from .cms_artifacts import KINDS, learning_artifact_filter
+    from .cms_artifacts import KINDS, PRIVACY_ERASE_REQUEST_FILENAME, learning_artifact_filter
     require(actor, "cms_enter")
     held = effective_permissions(actor)
     scope = Q(pk__in=[])
     allowed = False
     if {"cms_user_view", "cms_privacy_export"} <= held:
-        private = Q(artifact__domain="privacy", artifact__kind__in=("privacy_request_json", "privacy_export_json"),
-                    artifact__resource_type="personal_data")
-        scope |= private & Q(kind="privacy_export", artifact__kind="privacy_request_json")
+        private_req = Q(artifact__domain="privacy", artifact__kind="privacy_request_json",
+                        artifact__resource_type="personal_data", artifact__filename="personal-request.json")
+        private_out = Q(artifact__domain="privacy", artifact__kind="privacy_export_json",
+                        artifact__resource_type="personal_data")
+        scope |= private_req & Q(kind="privacy_export")
         if "cms_artifact_upload" in held:
-            scope |= private & Q(kind="artifact_cleanup")
+            scope |= (private_req | private_out) & Q(kind="artifact_cleanup")
+        allowed = True
+    if {"cms_user_view", "cms_privacy_erase"} <= held:
+        erase_private = Q(artifact__domain="privacy", artifact__kind="privacy_request_json",
+                          artifact__resource_type="personal_data", artifact__filename=PRIVACY_ERASE_REQUEST_FILENAME)
+        scope |= erase_private & Q(kind="privacy_erase")
+        if "cms_artifact_upload" in held:
+            scope |= erase_private & Q(kind="artifact_cleanup")
         allowed = True
     if {"cms_research_view", "cms_research_export"} <= held:
         from .cms_artifacts import scoped_datasets
@@ -150,7 +169,10 @@ def get_job(actor, job_id, lock=False):
 
 
 def job_data(job):
-    allowed = {"dataset_id", "records", "duplicate", "artifact_id", "cleaned", "items", "created"}
+    allowed = {
+        "dataset_id", "records", "duplicate", "artifact_id", "cleaned", "items", "created",
+        "receipt_id", "deleted_total", "preserved_total", "suppress_until",
+    }
     return {"id": str(job.pk), "kind": job.kind, "status": job.status, "version": job.version,
         "attempt": job.attempt, "progress_done": job.progress_done, "progress_total": job.progress_total,
         "cancel_requested": job.cancel_requested, "error_code": job.error_code,
@@ -205,7 +227,7 @@ def _authority(job, policy):
     if job.policy_version != policy.version:
         raise CMSFailure("POLICY_CHANGED", 409)
     artifact = get_artifact(actor, job.artifact_id, lock=True)
-    action_scope(actor, artifact, job.kind)
+    action_scope(actor, artifact, job.kind, verified_erase_job=job)
     if job.kind == "artifact_cleanup":
         from .cms_artifacts import cleanup_eligible
         cleanup_eligible(artifact)
@@ -292,6 +314,9 @@ def claim_job():
                 elif job.kind == "privacy_export":
                     from .cms_privacy_io import reconcile_export
                     result = reconcile_export(job)
+                elif job.kind == "privacy_erase":
+                    from .cms_privacy_erase import reconcile_erase
+                    result = reconcile_erase(job)
                 elif job.kind == "research_export":
                     from .cms_research_export import reconcile_export
                     result = reconcile_export(job)
@@ -394,6 +419,9 @@ def run_once():
         elif job.kind == "privacy_export":
             from .cms_privacy_io import process_export
             result = process_export(job.pk, job.lease_token)
+        elif job.kind == "privacy_erase":
+            from .cms_privacy_erase import process_erase
+            result = process_erase(job.pk, job.lease_token)
         elif job.kind == "research_export":
             from .cms_research_export import process_export
             result = process_export(job.pk, job.lease_token)
@@ -440,7 +468,8 @@ def mutate_job(actor_id, session_id, job_id, expected, action, request_id):
                 job.status = "cancelled"
             audit(job, "job.cancelled" if job.status == "cancelled" else "job.cancel_requested", request_id, actor_id=actor.pk)
         elif action == "retry":
-            if job.actor_id != actor.pk or job.status != "failed" or job.attempt >= MAX_ATTEMPTS or job.error_code not in MANUAL_RETRY:
+            if (job.actor_id != actor.pk or job.status != "failed" or job.attempt >= MAX_ATTEMPTS
+                    or job.error_code not in MANUAL_RETRY or job.checkpoint.get("complete") is True):
                 raise CMSFailure("INVALID_TRANSITION", 409)
             if _import_paused(job.kind):
                 raise CMSFailure("IMPORT_PAUSED", 409)

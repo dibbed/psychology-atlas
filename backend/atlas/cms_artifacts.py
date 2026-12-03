@@ -40,6 +40,11 @@ KINDS = {"research_json": "research", "dsm_json": "dsm", "assessment_json": "ass
          "brain_json": "brain", "learning_json": "learning"}
 PURPOSES = {"research_review", "source_review", "rights_review", "intake_validation", "learning_authoring", "privacy_request"}
 PRIVATE_KINDS = {"privacy_request_json", "privacy_export_json"}
+PRIVACY_ERASE_REQUEST_FILENAME = "personal-erase-request.json"
+
+
+def is_erase_request_artifact(artifact):
+    return artifact.kind == "privacy_request_json" and artifact.filename == PRIVACY_ERASE_REQUEST_FILENAME
 
 
 def _uuid(value):
@@ -145,9 +150,14 @@ def artifact_scope(actor, artifact, download=False):
         from .cms_privacy_io import artifact_binding
         if artifact.domain != "privacy" or artifact.resource_type != "personal_data":
             raise CMSFailure("NOT_FOUND", 404)
-        require_privacy(actor, "export")
-        if download:
-            artifact_binding(artifact)
+        if is_erase_request_artifact(artifact):
+            require_privacy(actor, "erase")
+            if download:
+                raise CMSFailure("NOT_FOUND", 404)
+        else:
+            require_privacy(actor, "export")
+            if download:
+                artifact_binding(artifact)
     elif research_export:
         if download and artifact.kind == "research_request_json":
             raise CMSFailure("NOT_FOUND", 404)
@@ -301,11 +311,15 @@ def upload_artifact(actor_id, session_id, upload, kind, resource_type, resource_
                 or not 0 < len(resource_version) <= 500):
             raise CMSFailure("INVALID_SCOPE", 400)
     artifact.owner_id = actor_id
+    from .cms_transfer_limits import current_limits
     with policy_lock():
         _edit_scope(_write_authority(actor_id, session_id), artifact)
+        admission_limit = current_limits().upload_max_bytes
     if (upload is None or not hasattr(upload, "chunks") or type(upload.size) is not int
             or not 0 < upload.size <= MAX_BYTES or upload.content_type not in {"application/json", "text/json"}):
         raise CMSFailure("INVALID_UPLOAD", 400)
+    if upload.size > admission_limit:
+        raise CMSFailure("TRANSFER_LIMIT", 400)
     filename = str(upload.name).replace("\\", "/").split("/")[-1]
     filename = "".join(c for c in filename if not unicodedata.category(c).startswith("C"))[:120]
     if not filename.lower().endswith(".json"):
@@ -323,6 +337,8 @@ def upload_artifact(actor_id, session_id, upload, kind, resource_type, resource_
                 total += len(chunk)
                 if total > MAX_BYTES:
                     raise CMSFailure("UPLOAD_TOO_LARGE", 400)
+                if total > admission_limit:
+                    raise CMSFailure("TRANSFER_LIMIT", 400)
                 stream.write(chunk)
                 checksum.update(chunk)
             stream.flush()
@@ -332,6 +348,8 @@ def upload_artifact(actor_id, session_id, upload, kind, resource_type, resource_
         with policy_lock() as policy:
             actor = _write_authority(actor_id, session_id)
             _edit_scope(actor, artifact)
+            if total > current_limits().upload_max_bytes:
+                raise CMSFailure("TRANSFER_LIMIT", 400)
             artifact.owner_ref = attribution(actor_id)
             artifact.sha256, artifact.size = checksum.hexdigest(), total
             # Access expiry is separate from explicit, dependency-aware byte cleanup.
@@ -483,9 +501,12 @@ def cleanup_eligible(artifact):
             or AdminJob.objects.filter(kind="research_intake", artifact__sha256=artifact.sha256,
                 status__in=("queued", "running", "reconciling", "succeeded")).exists()):
         raise CMSFailure("ARTIFACT_RETENTION_HOLD", 409)
-    if AdminJob.objects.filter(kind__in=("learning_import", "learning_export", "privacy_export", "research_export"),
+    if AdminJob.objects.filter(kind__in=("learning_import", "learning_export", "privacy_export", "privacy_erase", "research_export"),
             status__in=("queued", "running", "reconciling")).filter(
                 Q(artifact_id=artifact.pk) | Q(output_artifact_id=artifact.pk)).exists():
+        raise CMSFailure("ARTIFACT_RETENTION_HOLD", 409)
+    from .cms_learning_lifecycle_models import LearningTransferStage
+    if LearningTransferStage.objects.filter(artifact_id=artifact.pk, status__in=("pending_mapping", "resolved")).exists():
         raise CMSFailure("ARTIFACT_RETENTION_HOLD", 409)
     from .cms_governance_models import GovernanceRevision
     # SQLite has no JSON containment; inspect both fields in every immutable revision.
@@ -708,8 +729,8 @@ def _assessment(text, document):
 
 def prepare_document(kind, raw):
     if kind == "learning_json":
-        from .cms_learning_io import parse_bundle
-        document, entries = parse_bundle(raw)
+        from .cms_learning_io import parse_learning_upload
+        document, entries = parse_learning_upload(raw)
         return raw.decode("utf-8"), document, {}, [], {"cms_domain": "learning", "list_record_total": len(entries)}
     text, document = bounded_json(raw)
     importer = ResearchImporter()
@@ -1021,7 +1042,7 @@ def reconcile_intake(job):
 def scoped_datasets(actor):
     require(actor, "cms_research_view")
     held = effective_permissions(actor)
-    domains, sections = ["research"], list(LIST_SECTIONS)
+    domains, sections = ["research"], [*LIST_SECTIONS, "categories"]
     if "cms_dsm_view" in held:
         domains.append("dsm")
         sections.append("dsm_record")

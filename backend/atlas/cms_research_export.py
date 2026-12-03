@@ -147,6 +147,11 @@ def enqueue_export(actor_id, session_id, data, request_id):
         identifier = uuid.uuid5(key, attribution(actor.pk) + ":research-export-request")
         artifact = AdminArtifact.objects.select_for_update().filter(pk=identifier).first()
         if artifact is None:
+            from .cms_transfer_limits import current_limits
+            limits = current_limits()
+            if (len(manifest["snapshot"]["records"]) > limits.research_export_max_records
+                    or len(raw) > limits.research_export_max_bytes):
+                raise CMSFailure("TRANSFER_LIMIT", 400)
             bound_type = SENSITIVE_RESOURCE if set(data["projection"]) & SENSITIVE_FIELDS else EXPORT_RESOURCE
             artifact = _artifact(actor, identifier, "research_request_json", raw, dataset,
                                  bound_type, key)

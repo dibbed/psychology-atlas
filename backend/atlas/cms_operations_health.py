@@ -253,9 +253,29 @@ class OperationsHealthView(AdminAPIView):
                 },
                 "publication_receipts": receipt_status,
                 "source_plan_receipts": source_plan_receipts,
+                "privacy_retention": _privacy_retention_observation(),
                 "backup": {
                     "state": "unavailable",
                     "reason": "NO_APPROVED_BACKUP_ADAPTER_CONNECTED_TO_THIS_CMS_ENDPOINT",
                 },
                 "notice": "READ_ONLY_HEALTH_NO_ENV_SHELL_SQL_EDITOR_OR_RESTORE",
             })
+
+
+def _privacy_retention_observation():
+    from django.conf import settings as django_settings
+    from .cms_privacy_models import (
+        PrivacyEraseReceipt,
+        PrivacyLegalHold,
+        PrivacyRestoreSuppression,
+    )
+    return {
+        "scope": "owner_operational_counts_only",
+        "active_legal_holds": PrivacyLegalHold.objects.filter(status="active").count(),
+        "erase_receipts_total": PrivacyEraseReceipt.objects.count(),
+        "active_restore_suppressions": PrivacyRestoreSuppression.objects.filter(active=True).count(),
+        "erase_enabled": bool(getattr(django_settings, "CMS_PRIVACY_ERASE_ENABLED", False)),
+        "retention_enforcement_enabled": bool(getattr(django_settings, "CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED", False)),
+        "retention_legal_hold_approved": False,
+        "notice": "OPERATIONAL_COUNTS_ONLY_NOT_LEGAL_RETENTION_APPROVAL",
+    }

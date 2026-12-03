@@ -19,7 +19,10 @@ class VersionedJWTAuthentication(JWTAuthentication):
         except KeyError as exc:
             raise InvalidToken(_("Token contained no recognizable user identification")) from exc
         try:
-            user = self.user_model.objects.select_related("accountsecuritystate").get(**{api_settings.USER_ID_FIELD: user_id})
+            user = self.user_model.objects.select_related(
+                "accountsecuritystate",
+                "privacy_restore_suppression",
+            ).get(**{api_settings.USER_ID_FIELD: user_id})
         except self.user_model.DoesNotExist as exc:
             raise AuthenticationFailed(_("User not found"), code="user_not_found") from exc
         if api_settings.CHECK_USER_IS_ACTIVE and not user.is_active:
@@ -29,6 +32,9 @@ class VersionedJWTAuthentication(JWTAuthentication):
         state = getattr(user, "accountsecuritystate", None)
         if validated_token.get("security_version", 0) != (state.security_version if state else 0):
             raise InvalidToken("Token has been revoked")
+        suppression = getattr(user, "privacy_restore_suppression", None)
+        if suppression is not None and suppression.active:
+            raise InvalidToken("Account has been erased")
         return user
 
 
@@ -36,6 +42,9 @@ class VersionedRefreshToken(RefreshToken):
     @classmethod
     def for_user(cls, user):
         with policy_lock():
+            from .cms_privacy_erase import is_user_suppressed
+            if is_user_suppressed(user):
+                raise InvalidToken("Account has been erased")
             token = super().for_user(user)
             token["security_version"] = generation(user.pk)
             return token
@@ -44,11 +53,22 @@ class VersionedRefreshToken(RefreshToken):
 class VersionedTokenObtainPairSerializer(TokenObtainPairSerializer):
     token_class = VersionedRefreshToken
 
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        from .cms_privacy_erase import is_user_suppressed
+        if is_user_suppressed(self.user):
+            raise AuthenticationFailed(_("User is inactive"), code="user_inactive")
+        return data
+
 
 class VersionedTokenRefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         with policy_lock():
             token = self.token_class(attrs["refresh"])
-            if token.get("security_version", 0) != generation(token.get("user_id")):
+            user_id = token.get("user_id")
+            if token.get("security_version", 0) != generation(user_id):
                 raise InvalidToken("Token has been revoked")
+            from .cms_privacy_models import PrivacyRestoreSuppression
+            if user_id and PrivacyRestoreSuppression.objects.filter(subject_id=user_id, active=True).exists():
+                raise InvalidToken("Account has been erased")
             return super().validate(attrs)

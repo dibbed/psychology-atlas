@@ -83,9 +83,14 @@ def atlas_runtime_table_evidence():
     from .cms_incident_models import IncidentControlReceipt
     from .cms_publication_selection_models import PublicationCandidateSelection
     from .cms_review_models import ReviewDeadlineRevision, ReviewPolicyRevision, ReviewTask
-    from .cms_settings_models import SystemNoticeRevision
+    from .cms_settings_models import SystemNoticeRevision, TransferLimitRevision
+    from .cms_privacy_models import (
+        PrivacyEraseReceipt, PrivacyLegalHold, PrivacyRestoreSuppression, PrivacyRetentionRevision,
+    )
     from .cms_study_operation_models import StudyOperationReceipt
-    from .cms_learning_lifecycle_models import LearningArchiveReceipt, LearningPublicationBinding
+    from .cms_learning_lifecycle_models import (
+        LearningArchiveReceipt, LearningPublicationBinding, LearningTransferMappingDecision, LearningTransferStage,
+    )
 
     models = tuple(model for model in apps.get_models(include_auto_created=True)
                    if model._meta.can_migrate(connection))
@@ -111,10 +116,17 @@ def atlas_runtime_table_evidence():
         ReviewPolicyRevision: (("version",),),
         ReviewDeadlineRevision: (("version",),),
         SystemNoticeRevision: (("version",),),
+        TransferLimitRevision: (("version",),),
+        PrivacyRetentionRevision: (("version",),),
+        PrivacyLegalHold: (("request_key",),),
+        PrivacyEraseReceipt: (("subject_ref",), ("request_key",)),
+        PrivacyRestoreSuppression: (("subject_ref",), ("erased_username",)),
         ReviewTask: (("subject_id", "review_type"),),
         StudyOperationReceipt: (("request_key",),),
         LearningArchiveReceipt: (("idempotency_key",), ("kind", "resource_id")),
         LearningPublicationBinding: (("kind", "resource_id"),),
+        LearningTransferStage: (("request_key",),),
+        LearningTransferMappingDecision: (("stage_id", "sequence"),),
         CasePublicationReceipt: (("idempotency_key",), ("plan_id", "event_type")),
         PublicationManifestAttestation: (("request_key",),),
         SourcePlanReceipt: (("plan_id",),),

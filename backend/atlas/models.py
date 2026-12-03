@@ -4238,7 +4238,7 @@ from .cms_models import (  # noqa: E402,F401
 )
 from .cms_content_models import ContentRevision, ContentState  # noqa: E402,F401
 from .cms_review_models import ReviewPolicy, ReviewPolicyRevision, ReviewTask, ReviewDecision, ReviewDeadlinePolicy, ReviewDeadlineRevision  # noqa: E402,F401
-from .cms_settings_models import SystemNotice, SystemNoticeRevision  # noqa: E402,F401
+from .cms_settings_models import SystemNotice, SystemNoticeRevision, TransferLimitPolicy, TransferLimitRevision  # noqa: E402,F401
 from .cms_governance_models import GovernanceRecord, GovernanceRevision, GovernanceDecision  # noqa: E402,F401
 from .cms_source_models import SourceState, SourcePlan, SourcePlanReceipt, SourceHistory, SourceSuccessor  # noqa: E402,F401
 from .cms_job_models import AdminArtifact, AdminJob, ResearchRecordDecision, ResearchPromotionBinding  # noqa: E402,F401
@@ -4246,9 +4246,18 @@ from .cms_case_publication_models import (  # noqa: E402,F401
     CasePublicationReview, CasePublicationPlan, CasePublicationReceipt,
 )
 
-from .cms_learning_lifecycle_models import LearningArchiveReceipt, LearningPublicationBinding  # noqa: E402,F401
+from .cms_learning_lifecycle_models import (  # noqa: E402,F401
+    LearningArchiveReceipt, LearningPublicationBinding, LearningTransferMappingDecision, LearningTransferStage,
+)
 from .cms_learning_evidence_models import LearningEvidenceRevision, LearningEvidenceSource  # noqa: E402,F401
 from .cms_study_operation_models import StudyOperationReceipt  # noqa: E402,F401
+from .cms_privacy_models import (  # noqa: E402,F401
+    PrivacyEraseReceipt,
+    PrivacyLegalHold,
+    PrivacyRestoreSuppression,
+    PrivacyRetentionPolicy,
+    PrivacyRetentionRevision,
+)
 from .cms_publication_selection_models import PublicationCandidateSelection  # noqa: E402,F401
 from .cms_publication_preparation_models import PublicationPreparationDossier  # noqa: E402,F401
 from .cms_publication_plan_models import (PublicationApproval, PublicationFrozenManifest,  # noqa: E402,F401
