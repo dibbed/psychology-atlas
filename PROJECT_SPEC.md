@@ -1,16 +1,16 @@
 # Psychology Atlas Product Spec
 
-## Current implementation: v0.9 — Brain Atlas + Assessments Atlas
+## Current implementation: v1.0.0 — Admin CMS, Scientific Governance & Hardening
 
-The v0.7 Clinical Case line remains frozen through v0.7.5. v0.8.1–v0.8.4 completed personal study planning, scheduling, recommendations, focused Sessions and read-only Today orchestration. v0.9.1–v0.9.5 implement the Brain and Assessment atlases plus public Search/Graph discovery. The final version is v0.9.0; validation is recorded in `docs/Psychology_Atlas_v0.9_Final_Release_Audit_2026-10-09.md`, and published tag/release status is maintained on [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases).
+The v0.7 Clinical Case line, v0.8 Study Planning/Blocks/Recommendations V2/Sessions/Today orchestration, and v0.9 Brain and Assessments atlases are integrated with the v1.0.0 capability-based Admin CMS, revision-bound scientific and source/rights governance, multi-domain publication workflows, portable citation transfer v2, purpose-bound privacy/erasure/retention controls, and schema/release hardening (through migration `0087_w14_privacy_erase_retention`). Validation and release preparation are recorded in [v1.0.0 release notes](docs/RELEASE_NOTES_v1.0.0.md) and [P22 release handoff](docs/v1.0-p22-release-handoff.md); published tag/release status is maintained on [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases).
 
-### v0.9 implemented boundaries
+### v0.9–v1.0.0 implemented boundaries
 
 - Brain: 87 reviewed anatomical identities, 70 sourced primary hierarchy links, seven separate network definitions, 50 aliases and 94 external identifiers. Zero network memberships or functional associations are published. The hierarchy is partial; no coordinate, image, mesh, localization or Brain→Concept claim is fabricated.
 - Assessments: four instrument families, five exact versions, six language forms, two separate study contexts and two contextual findings. Six access records retain three unknown permissions, two official questionnaire public-domain scopes and one restricted scope. Display translations and validation publications do not establish translation authorization.
 - `/brain`, `/brain/[slug]`, `/assessments` and `/assessments/[slug]` provide Persian-first read-only browsing. Public API routes, Search and Graph reuse active/reviewed/provenance gates. The only new graph edges are sourced child-to-parent `brain_part_of`; Assessment nodes remain isolated.
-- Additive migrations 0033–0037 preserve the older domains. Controlled publication is explicit, hash-pinned, atomic, conflict-aware and verified on repeat. No protected test content, assessment scoring, user attempts, diagnosis or treatment behavior is added.
-- v1.0 is deferred: Admin CMS, Scientific Review Workflow, Research / Source Management, Full Cross-Domain Integration and final production hardening.
+- Additive migrations through `0087_w14_privacy_erase_retention` preserve existing domains and learner history. Controlled publication is explicit, hash-pinned, atomic, conflict-aware and verified on repeat.
+- Admin CMS (`/admin-console`, `/api/admin/`) enforces MFA, revocable `AdminSession` tokens, 188 ready capabilities across 90 content kinds and 104 governance resource types, explicit ETag/optimistic concurrency, source/rights decisions, frozen publication plans, and fail-closed privacy/erasure/retention gates (`CMS_PRIVACY_ERASE_ENABLED=0`, `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0` until external legal/DPO policy approval). Official release tagging and production deployment remain subject to external gates `G01–G12`.
 
 Psychology Atlas is an interactive educational system for psychology students. It should behave as a connected learning system, not as a psychology blog and not as a diagnostic product.
 
@@ -812,8 +812,8 @@ v0.8.2  Study Blocks + Deterministic Scheduler ✅
 v0.8.3  Advanced Recommendations V2 ✅
 v0.8.4  Today Study Mode + Study Sessions + UI ✅
 v0.8  Study Mode + Exam Planning + Advanced Recommendations ✅ COMPLETE
-v0.9  Brain Atlas + Assessments Atlas implemented; final release gates pending
-v1.0  Admin CMS + Scientific Review Workflow + Research / Source Management + Full Cross-Domain Integration + Final production hardening (deferred)
+v0.9  Brain Atlas + Assessments Atlas ✅ COMPLETE
+v1.0.0  Admin CMS + Scientific Review Workflow + Source/Rights Governance + Multi-Domain Publication + Privacy/Retention + Hardening ✅ ENGINEERING COMPLETE (external release and deployment gates open)
 ```
 
-The implemented product targets v0.9.0 Brain Atlas + Assessments Atlas. Publication remains pending the final release gates; v0.8.4 is still the latest published tag.
+The implemented product reaches engineering completion for v1.0.0 while respecting external scientific, privacy, infrastructure and release authorization gates before tagging an official GitHub Release or deploying to production; see [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases) for published release status.

@@ -4,6 +4,10 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased] — v1.0.0 (Admin CMS)
 
+### Changed
+
+- 2026-12-04 — Finalized `v1.0.0` application metadata (`frontend/package.json`, `frontend/package-lock.json`, `PROJECT_SPEC.md`, `BUILD_MANIFEST.json`), added [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md), removed stale `v0.8.1` UI version text in `frontend/app/study/plans/page.tsx`, aligned `backend/.env.example` with `CSRF_TRUSTED_ORIGINS`, `DRF_NOTICE_RATE`, and fail-closed privacy flags, redesigned `README.md`, refreshed public showcase screenshots in `docs/images/`, and reconciled `docs/README.md`, `docs/README-history.md`, and `docs/v1.0-p22-release-handoff.md` with `origin/main` (`#63`) while preserving original commit ancestry (`no tag/release/deploy`).
+
 ### Fixed
 
 - 2026-12-04 — Removed stale `"بخش‌های بعدی"` / `"رابط آماده نشده"` sidebar placeholders from `frontend/components/cms/CmsShell.tsx` and unused `.cms-future` rules from `frontend/app/admin-console/cms.css` now that Brain, Assessment, Cases, and Publication Preflight workspaces are implemented; added the capability-gated `"صف انتشار"` (`/admin-console/publication-preflight`) sidebar link for users with both `cms_<domain>_view` and `cms_publication_validate_<domain>` (even without `cms_dashboard`), and added live Chromium sidebar assertions in `scripts/cms_p14_browser_qa.cjs`.
