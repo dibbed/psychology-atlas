@@ -1284,7 +1284,7 @@ def verify_v2_download_rights(actor, artifact, raw):
     lock_brain_curation(connection.alias)
 
     document, _ = parse_bundle_v2(raw, lock_references=True)
-    originating = AdminJob.objects.select_related("artifact").filter(
+    originating = AdminJob.objects.filter(
         output_artifact_id=artifact.pk, kind="learning_export", status="succeeded",
     ).first()
     if originating is None or originating.checkpoint.get("sha256") != hashlib.sha256(raw).hexdigest():
@@ -1296,11 +1296,14 @@ def verify_v2_download_rights(actor, artifact, raw):
             or not isinstance(export_binding.get("sources"), dict)):
         raise CMSFailure("LEARNING_REDISTRIBUTION_DENIED", 409)
 
-    from .cms_learning_io import KINDS, _build_export_items, _json, candidates, selection_items
-    manifest = _json(artifact_bytes(originating.artifact))
-    if manifest.get("schema_version") != MANIFEST_SCHEMA_V2:
-        raise CMSFailure("LEARNING_REDISTRIBUTION_DENIED", 409)
-    sel_items = selection_items([{**row, "etag": '"' + row["etag"] + '"'} for row in manifest["items"]])
+    from .cms_learning_io import KINDS, _build_export_items, candidates, selection_items
+    try:
+        sel_items = selection_items([
+            {"kind": row["kind"], "resource_id": row["resource_id"], "etag": '"' + str(row["etag"]) + '"'}
+            for row in export_binding["items"]
+        ])
+    except (TypeError, KeyError, CMSFailure):
+        raise CMSFailure("LEARNING_REDISTRIBUTION_DENIED", 409) from None
     if len(sel_items) != len(export_binding["items"]) or len(sel_items) != len(document["items"]):
         raise CMSFailure("LEARNING_REDISTRIBUTION_DENIED", 409)
 

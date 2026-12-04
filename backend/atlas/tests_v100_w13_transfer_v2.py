@@ -1132,3 +1132,45 @@ class PortableCitationTransferV2SecurityRegressionTests(PortableTransferV2Fixtur
         self.assertEqual(self.ok(self.client.get(BASE + V2_STAGES))["results"][0]["id"], stage["id"])
         listed = self.ok(self.client.get(BASE + f"{V2_STAGES}{stage['id']}/"))["stage"]
         self.assertEqual((listed["status"], listed["items_count"], listed["claim_bindings_count"]), ("imported", 1, 1))
+
+    def test_v2_export_download_succeeds_and_stays_rights_gated_after_input_manifest_cleanup(self):
+        self.approve_all_redistribution()
+        self.bind_all_four()
+        _, out_id = self._export_v2_items([
+            {"kind": "flashcard", "resource_id": self.card.pk, "etag": self.etag_for("flashcard", self.card.pk)},
+        ])
+        export_job = AdminJob.objects.select_related("artifact", "output_artifact").get(
+            output_artifact_id=out_id, kind="learning_export", status="succeeded",
+        )
+        manifest = export_job.artifact
+        self.assertGreater(export_job.output_artifact.expires_at, timezone.now())
+
+        # Simulate input selection manifest expiring before the exported output bundle and being purged.
+        AdminArtifact.objects.filter(pk=manifest.pk).update(expires_at=timezone.now() - timedelta(days=1))
+        manifest.refresh_from_db()
+        if sys.platform == "win32":
+            cleanup_res = self.ok(self.post(self.client, f"artifacts/{manifest.pk}/cleanup/", {}, etag=f'"{manifest.version}"'), 202)["job"]
+            cl_job = run_once()
+            self.assertEqual((cl_job.pk, cl_job.status), (uuid.UUID(cleanup_res["id"]), "succeeded"))
+        else:
+            self.code(
+                self.post(self.client, f"artifacts/{manifest.pk}/cleanup/", {}, etag=f'"{manifest.version}"'),
+                "CLEANUP_PLATFORM_UNAVAILABLE",
+                status=503,
+            )
+            from .cms_artifacts import _path
+            _path(manifest).unlink(missing_ok=True)
+            AdminArtifact.objects.filter(pk=manifest.pk).update(purged_at=timezone.now())
+
+        ok_resp = self.client.get(BASE + f"artifacts/{out_id}/download/?purpose=learning_authoring")
+        self.assertEqual(ok_resp.status_code, 200, ok_resp.content[:400])
+        downloaded = json.loads(ok_resp.content)
+        self.assertEqual(downloaded["items"][0]["fields"]["slug"], self.card.slug)
+
+        # Live download-time redistribution enforcement still fails closed without the input manifest.
+        self.approve_redistribution("source_reference", self.source.pk, status="restricted", use_artifact=False)
+        self.code(
+            self.client.get(BASE + f"artifacts/{out_id}/download/?purpose=learning_authoring"),
+            "LEARNING_REDISTRIBUTION_DENIED",
+            status=409,
+        )
