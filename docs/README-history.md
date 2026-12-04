@@ -1,3 +1,7 @@
+# Archived public README
+
+Historical reference from the public main branch before the portfolio documentation revision. Current status belongs in the root README and release records.
+
 # Psychology Atlas — v0.9 · Brain Atlas + Assessments Atlas
 
 [![CI](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml)
@@ -1170,7 +1174,7 @@ Routes:
 
 The DSM explorer supports Persian/English full-text search, chapter and classification filters, hierarchy navigation, source registry links, audited quality metadata, official-update notes, targeted assessment, differential review, course, educational management, safety flags, self-test questions, and a lazy-loaded view of remaining file-level metadata/indexes. Every canonical formal diagnosis is synchronized into the main Disorder Atlas with Persian and English names, and each Disorder page links back to its matching MASTER profile.
 
-For legacy bootstrap without a configured CMS publication target or a prior publication receipt, import or validate the bundle from the backend directory:
+For legacy bootstrap without a configured CMS publication target or a prior publication receipt, import or refresh the bundle idempotently from the backend directory:
 
 ```powershell
 python manage.py import_dsm_master

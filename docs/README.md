@@ -22,6 +22,13 @@ Set `SQLITE_PATH` and `SQLITE_TEST_PATH` to separate disposable locations. Never
 
 From `frontend`: `npm ci`, `npm run typecheck`, `npm run build`. The CI workflow is the authority for exact additional checks.
 
+## Documentation map
+
+- [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md): summary of implemented v1.0.0 features, migrations, and external release boundaries.
+- [P22 release handoff and rollback runbook](v1.0-p22-release-handoff.md): operator runbook, rollback procedure, and verification evidence.
+- [Account recovery architecture](cms-account-recovery.md): target-account recovery adapter contract and fail-closed defaults.
+- [Acceptance evidence ledger](v1.0-p20-acceptance-evidence-ledger.md): scenario and operations acceptance matrix (`A01–A48` / `OP01–OP34`).
+
 ## Local canonical runtime, migrations and admin access (PowerShell)
 
 When running against an existing local SQLite database (`backend/data/psychology_atlas.sqlite3`), verify pending migrations first instead of deleting, flushing, or recreating the database (outdated schemas return HTTP `503 DATABASE_SCHEMA_OUTDATED` on unmigrated tables instead of auto-migrating):
