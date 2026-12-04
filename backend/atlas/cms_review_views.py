@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.utils import timezone
 from rest_framework.response import Response
 
 from .cms_audit import POLICY_REASONS, REVIEW_REASONS
@@ -7,8 +8,10 @@ from .cms_domains import required_reference_capabilities
 from .cms_content_models import ContentRevision, ContentState
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
 from .cms_review import (assign_review, change_review_policy, current_policy, decide_review, latest_tasks,
-    policy_data, reopen_review, review_capability, review_data, reviewer_conflict, submit_review)
-from .cms_review_models import ReviewDecision, ReviewPolicyRevision, ReviewTask
+    policy_data, preview_review_policy, reopen_review, review_capability, review_data, reviewer_conflict, submit_review)
+from .cms_review_models import ReviewDecision, ReviewPolicyRevision, ReviewTask, ReviewDeadlineRevision
+from .cms_review_deadlines import (FIELDS as DEADLINE_FIELDS, current_deadline_policy, policy_snapshot,
+    preview_change, change_deadline_policy)
 from .cms_views import AdminAPIView, expected_version, page, payload, versioned
 from .models import SourceReference
 from .search_utils import icontains_any
@@ -39,9 +42,10 @@ class ReviewQueueView(AdminAPIView):
                     revisions__review_tasks__status="assigned", current_revision__status="in_review").distinct()
             meta, items = page(request, rows, extra=("kind", "status", "q", "mine"))
             results = []
+            deadline_policy, now = current_deadline_policy(), timezone.now()
             for item in items:
                 _, obj = resolve(request.user, item.kind, str(item.pk))
-                results.append(review_data(item, obj))
+                results.append(review_data(item, obj, deadline_policy, now))
             return Response({**meta, "results": results, "policy": policy_data(current_policy())})
 
 
@@ -156,9 +160,54 @@ class ReviewPolicyView(AdminAPIView):
             policy = current_policy()
             return versioned({**policy_data(policy), "reason_codes": sorted(POLICY_REASONS),
                 "history": {**meta, "results": [{"version": item.version, "previous_mode": item.previous_mode,
-                    "mode": item.mode, "reason": item.reason, "created_at": item.created_at} for item in history]}}, policy.version)
+                    "mode": item.mode, "reason": item.reason, "restores_version": item.restores_version, "created_at": item.created_at} for item in history]}}, policy.version)
 
     def post(self, request):
-        data = payload(request, {"mode", "reason"})
+        data = payload(request, {"mode", "reason", "restores_version"})
         policy = change_review_policy(request.user.pk, request.cms_session.pk, expected_version(request), data, self.request_id)
         return versioned(policy_data(policy), policy.version)
+
+
+class ReviewDeadlinePolicyView(AdminAPIView):
+    capability = "cms_owner"
+
+    def get(self, request):
+        with policy_lock():
+            require(request.user, "cms_owner")
+            policy = current_deadline_policy()
+            meta, rows = page(request, ReviewDeadlineRevision.objects.order_by("-version"))
+            return versioned({**policy_snapshot(policy), "reason_codes": sorted(POLICY_REASONS),
+                "history": {**meta, "results": [{"version": row.version, "days": row.days,
+                    "previous_days": row.previous_days, "reason": row.reason,
+                    "restores_version": row.restores_version, "created_at": row.created_at}
+                    for row in rows]}}, policy.version)
+
+    def post(self, request):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        data = payload(request, DEADLINE_FIELDS)
+        policy = change_deadline_policy(request.user.pk, request.cms_session.pk,
+            expected_version(request), data, self.request_id)
+        return versioned(policy_snapshot(policy), policy.version)
+
+
+class ReviewDeadlinePreviewView(AdminAPIView):
+    capability = "cms_owner"
+
+    def post(self, request):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        data = payload(request, DEADLINE_FIELDS)
+        expected = expected_version(request)
+        return versioned(preview_change(request.user.pk, request.cms_session.pk, expected, data), expected)
+
+
+class ReviewPolicyPreviewView(AdminAPIView):
+    capability = "cms_owner"
+
+    def post(self, request):
+        if request.query_params:
+            raise CMSFailure("INVALID_QUERY", 400)
+        data = payload(request, {"mode", "reason", "restores_version"})
+        expected = expected_version(request)
+        return versioned(preview_review_policy(request.user.pk, request.cms_session.pk, expected, data), expected)

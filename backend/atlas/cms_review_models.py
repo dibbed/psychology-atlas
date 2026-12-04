@@ -16,11 +16,47 @@ class ReviewPolicy(models.Model):
 
 class ReviewPolicyRevision(AppendOnlyModel):
     version = models.PositiveBigIntegerField(unique=True)
+    restores_version = models.PositiveBigIntegerField(null=True, blank=True)
     previous_mode = models.CharField(max_length=16)
     mode = models.CharField(max_length=16)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     reason = models.CharField(max_length=32)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReviewDeadlinePolicy(models.Model):
+    """Advisory queue timing, independent of scientific policy versions."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    days = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    version = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="ck_review_deadline_singleton"),
+            models.CheckConstraint(condition=models.Q(days__isnull=True) | models.Q(days__gte=1, days__lte=90),
+                                   name="ck_review_deadline_days"),
+        ]
+
+
+class ReviewDeadlineRevision(AppendOnlyModel):
+    version = models.PositiveBigIntegerField(unique=True)
+    previous_days = models.PositiveSmallIntegerField(null=True)
+    days = models.PositiveSmallIntegerField(null=True)
+    restores_version = models.PositiveBigIntegerField(null=True, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    reason = models.CharField(max_length=32)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        base_manager_name = "retained"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(days__isnull=True) | models.Q(days__gte=1, days__lte=90),
+                                   name="ck_review_deadline_rev_days"),
+            models.CheckConstraint(condition=models.Q(previous_days__isnull=True) | models.Q(previous_days__gte=1, previous_days__lte=90),
+                                   name="ck_review_deadline_prev_days"),
+        ]
 
 
 class ReviewTask(models.Model):

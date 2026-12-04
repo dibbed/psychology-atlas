@@ -17,9 +17,9 @@ ACTIONS = frozenset({
 })
 ACTIONS |= frozenset({"artifact.upload", "artifact.validate", "artifact.revoke", "artifact.download",
     "artifact.cleanup",
-    "research.intake", "research.raw", "research.decision", "job.enqueued", "job.claimed", "job.reconciled",
+    "research.intake", "research.raw", "research.decision", "research.promotion_bound", "job.enqueued", "job.claimed", "job.reconciled",
     "job.succeeded", "job.failed", "job.cancelled", "job.cancel_requested", "job.retried"})
-ACTIONS |= frozenset({"learning.evidence_revised"})
+ACTIONS |= frozenset({"learning.evidence_revised", "audit.exported", "operations.control", "operations.diagnostic", "job.paused", "preferences.saved", "review.deadline_policy", "settings.system_notice", "settings.transfer_limits"})
 CONTENT_REASONS = frozenset({"DRAFT_CREATION", "CONTENT_UPDATE", "EDITORIAL_CORRECTION"})
 REVIEW_REASONS = frozenset({"EVIDENCE_INSUFFICIENT", "LOCATOR_INVALID", "CLAIM_UNSUPPORTED", "CORRECTION_REQUIRED"})
 POLICY_REASONS = frozenset({"TEAM_POLICY", "SENSITIVE_DOMAIN", "OWNER_OPERATION"})
@@ -32,7 +32,8 @@ REASONS |= frozenset({"ARTIFACT_UPLOAD", "ARTIFACT_VALIDATE", "ARTIFACT_REVOKE",
 SAFE_FIELDS = frozenset({
     "name_en", "name_fa", "description", "short_description", "overview",
     "permissions", "groups", "is_active", "is_staff", "is_superuser",
-    "mode",
+    "mode", "days", "message", "upload_max_bytes", "research_export_max_records",
+    "research_export_max_bytes", "learning_export_max_items",
     "title", "organization", "citation", "url", "publication_year", "source_type", "authors", "doi", "pmid",
     "verification_status", "resource_version",
 })
@@ -77,6 +78,8 @@ TARGET_KINDS |= frozenset({"clinical-case"})
 # P16 private review selection and sealed preparation evidence only.
 # Neither operation is a rights/science approval or canonical publication.
 ACTIONS |= frozenset({"publication.selection_created", "publication.preparation_created", "publication.review_manifest_frozen", "publication.attestation_recorded"})
+ACTIONS |= frozenset({"publication.approved", "publication.approval_revoked", "publication.applied", "publication.withdrawn", "publication.emergency_withdrawn"})
+REASONS |= frozenset({"PUBLICATION_SAFETY", "PUBLICATION_RIGHTS", "PUBLICATION_INTEGRITY"})
 TARGET_KINDS |= frozenset({"publication-selection", "publication-preparation", "publication-frozen-manifest", "publication-manifest-attestation"})
 
 # P13 private quiz drafts; never audit question prompts or answer text.
@@ -88,7 +91,8 @@ ACTIONS |= frozenset({"flashcard.draft_created", "flashcard.draft_updated"})
 TARGET_KINDS |= frozenset({"flashcard"})
 
 ACTIONS |= frozenset({"practice.draft_created", "practice.draft_updated"})
-TARGET_KINDS |= frozenset({"learning-practice"})
+TARGET_KINDS |= frozenset({"learning-practice", "audit-export", "incident-control", "diagnostic"})
+REASONS |= frozenset({"INCIDENT_SAFETY", "INCIDENT_INTEGRITY", "INCIDENT_MAINTENANCE"})
 
 
 def attribution(actor_id):
@@ -128,19 +132,22 @@ def failure_response(request, exc):
 
 ACTIONS |= frozenset({"learning.archived"})
 ACTIONS |= frozenset({"learning.imported", "learning.exported", "learning.transfer_prepared",
+    "learning.transfer_v2_staged", "learning.transfer_v2_resolved", "learning.transfer_v2_rejected",
     "research.export_requested", "research.exported"})
 ACTIONS |= frozenset("privacy.read." + scope for scope in (
     "disorder_notes", "concept_notes", "therapy_notes", "disorder_progress", "concept_progress", "flashcard_srs",
     "quiz_attempts", "quiz_answers", "case_attempts", "case_events", "daily_attempts", "distortion_attempts",
     "study_plans", "study_scopes", "study_blocks", "study_sessions", "study_availability",
     "recommendations", "activities", "recommendation_feedback",
-    "disorder_bookmarks", "concept_bookmarks", "therapy_bookmarks", "study_settings"))
+    "disorder_bookmarks", "concept_bookmarks", "therapy_bookmarks", "study_settings", "account_summary"))
 REASONS |= frozenset({"PRIVACY_SUPPORT"})
-ACTIONS |= frozenset({"privacy.export_requested", "privacy.exported"})
-REASONS |= frozenset({"PRIVACY_REQUEST"})
+ACTIONS |= frozenset({"privacy.export_requested", "privacy.exported", "privacy.legal_hold_placed", "privacy.legal_hold_released", "privacy.erase_requested", "privacy.erased", "privacy.restore_reconciled", "privacy.retention_applied", "settings.privacy_retention"})
+REASONS |= frozenset({"PRIVACY_REQUEST", "PRIVACY_LEGAL_HOLD", "PRIVACY_ERASURE"})
+ACTIONS |= frozenset({"account.recovery_requested", "account.recovery_delivered", "account.recovery_delivery_failed", "account.recovery_completed", "account.recovery_notified", "account.recovery_notice_failed"})
+REASONS |= frozenset({"ACCOUNT_RECOVERY"})
 ACTIONS |= frozenset({"study.operated"})
 REASONS |= frozenset({"STUDY_SUPPORT"})
 REASONS |= frozenset({"LEARNING_TRANSFER", "RESEARCH_EXPORT"})
 REASONS |= frozenset({"CONTENT_ARCHIVE"})
-TARGET_KINDS |= frozenset({"daily", "distortions"})
-SAFE_FIELDS |= frozenset({"archived_at"})
+TARGET_KINDS |= frozenset({"daily", "distortions", "learning-transfer-stage", "privacy-retention", "privacy-legal-hold", "privacy-erase"})
+SAFE_FIELDS |= frozenset({"archived_at", "source_mappings", "stage_status", "note_retention_days", "activity_retention_days", "erased_suppression_days", "legal_hold", "suppressed"})

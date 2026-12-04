@@ -169,7 +169,7 @@ export default function StudyPlansPage() {
     <main className="shell page stack study-plan-page">
       <header className="study-plan-head">
         <div>
-          <div className="meta">Study Planning · v0.8.1</div>
+          <div className="meta">Study Planning</div>
           <h1 className="section-title">قصد مطالعه‌ات را قبل از زمان‌بندی مشخص کن.</h1>
           <p className="section-copy">
             این بخش هدف، محدوده و ظرفیت هفتگی را نگه می‌دارد. زمان‌بندی خودکار و بلوک‌های روزانه در مرحله بعد ساخته می‌شوند.
@@ -341,7 +341,7 @@ export default function StudyPlansPage() {
       <aside className="study-plan-boundary">
         <strong>این مرحله چه چیزی را انجام نمی‌دهد؟</strong>
         <p>
-          در v0.8.1 هیچ کارت فلش، Quiz، Case یا تاریخ مرور دوباره زمان‌بندی نمی‌شود. این صفحه فقط ورودی برنامه‌ریز آینده را به‌صورت امن و قابل ویرایش نگه می‌دارد.
+          تنظیم یا ویرایش برنامهٔ مطالعه هیچ کارت فلش، Quiz، Case یا تاریخ مروری را تغییر نمی‌دهد و صرفاً هدف، محدوده و ظرفیت مطالعه را ثبت می‌کند.
         </p>
       </aside>
     </main>

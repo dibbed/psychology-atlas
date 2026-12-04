@@ -17,11 +17,29 @@ from atlas.models import (
 class Command(BaseCommand):
     help = "Audit branching Clinical Case revision graphs and attempt-state integrity without mutating data."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--case-id", type=int)
+
     def handle(self, *args, **options):
         failures = []
+        case_id = options.get("case_id")
+        cases = ClinicalCase.objects.all()
         revisions = CaseRevision.objects.select_related("case", "entry_step").order_by("case__slug", "version")
+        attempts = CaseAttempt.objects.all()
+        event_rows = CaseAttemptEvent.objects.all()
+        answers = CaseAttemptAnswer.objects.all()
+        dimensions = CaseScoringDimension.objects.all()
+        if case_id is not None:
+            cases = cases.filter(pk=case_id)
+            if not cases.exists():
+                raise CommandError("Selected case does not exist.")
+            revisions = revisions.filter(case_id=case_id)
+            attempts = attempts.filter(case_id=case_id)
+            event_rows = event_rows.filter(attempt__case_id=case_id)
+            answers = answers.filter(attempt__case_id=case_id)
+            dimensions = dimensions.filter(revision__case_id=case_id)
 
-        for case in ClinicalCase.objects.filter(is_active=True).select_related("current_revision"):
+        for case in cases.filter(is_active=True).select_related("current_revision"):
             if case.current_revision_id is None:
                 failures.append(f"case:{case.slug}:current_revision_missing")
                 continue
@@ -41,7 +59,7 @@ class Command(BaseCommand):
                 failures.extend(f"revision:{revision.case.slug}:v{revision.version}:{issue}" for issue in issues)
 
         duplicate_active = (
-            CaseAttempt.objects.filter(status=CaseAttempt.Status.IN_PROGRESS)
+            attempts.filter(status=CaseAttempt.Status.IN_PROGRESS)
             .values("user_id", "case_id")
             .annotate(total=Count("id"))
             .filter(total__gt=1)
@@ -51,7 +69,7 @@ class Command(BaseCommand):
                 f"attempts:user={row['user_id']}:case={row['case_id']}:in_progress_count={row['total']}"
             )
 
-        attempts = CaseAttempt.objects.select_related("case", "revision", "current_step")
+        attempts = attempts.select_related("case", "revision", "current_step")
         for attempt in attempts:
             if attempt.revision.case_id != attempt.case_id:
                 failures.append(f"attempt:{attempt.id}:revision_case_mismatch")
@@ -119,7 +137,7 @@ class Command(BaseCommand):
             CaseAttemptEvent.EventType.ADVANCE: CaseStep.NodeKind.INFORMATION,
             CaseAttemptEvent.EventType.TERMINAL_COMPLETE: CaseStep.NodeKind.TERMINAL,
         }
-        for event in CaseAttemptEvent.objects.select_related(
+        for event in event_rows.select_related(
             "attempt__revision",
             "step__revision",
             "question__step",
@@ -185,7 +203,7 @@ class Command(BaseCommand):
             if event.next_step_id and event.next_step.revision_id != event.attempt.revision_id:
                 failures.append(f"event:{event.id}:next_step_revision_mismatch")
 
-        for answer in CaseAttemptAnswer.objects.select_related(
+        for answer in answers.select_related(
             "attempt__revision",
             "question__step__revision",
             "question__scoring_dimension",
@@ -205,10 +223,10 @@ class Command(BaseCommand):
                 failures.append(f"answer:{answer.id}:scoring_dimension_missing")
 
         self.stdout.write(
-            f"Clinical case graph audit: cases={ClinicalCase.objects.count()} "
-            f"revisions={revisions.count()} dimensions={CaseScoringDimension.objects.count()} "
-            f"attempts={CaseAttempt.objects.count()} events={CaseAttemptEvent.objects.count()} "
-            f"answers={CaseAttemptAnswer.objects.count()} "
+            f"Clinical case graph audit: cases={cases.count()} "
+            f"revisions={revisions.count()} dimensions={dimensions.count()} "
+            f"attempts={attempts.count()} events={event_rows.count()} "
+            f"answers={answers.count()} "
             f"failures={len(failures)}"
         )
         if failures:

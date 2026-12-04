@@ -7,6 +7,10 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .study_evidence import eligible_evidence
+
+from .cms_policy import policy_lock
+
 from .models import (
     Concept,
     DailyChallenge,
@@ -19,8 +23,12 @@ from .models import (
 )
 
 
-def available_flashcards():
-    return Flashcard.objects.filter(is_active=True, archived_at__isnull=True).filter(
+def available_flashcards(*, include_restricted_metadata=False):
+    from .cms_public_rights import public_items, public_rights
+    cards = Flashcard.objects.filter(is_active=True, archived_at__isnull=True)
+    # The catalog retains redacted legacy item metadata; learner operations do not.
+    visible = public_rights(cards, "flashcard") if include_restricted_metadata else public_items(cards)
+    return visible.filter(
         Q(concept__isnull=True) | Q(concept__is_active=True),
         Q(disorder__isnull=True) | Q(disorder__is_active=True),
     )
@@ -44,7 +52,7 @@ def record_activity(user, activity_type, **links):
 
     if activity_type in {StudyActivity.Kind.DISORDER_VIEW, StudyActivity.Kind.CONCEPT_VIEW}:
         since = timezone.now() - timedelta(minutes=5)
-        qs = StudyActivity.objects.filter(user=user, activity_type=activity_type, occurred_at__gte=since)
+        qs = eligible_evidence(StudyActivity.objects.filter(user=user, activity_type=activity_type, occurred_at__gte=since), "activity")
         for key in ("disorder", "concept"):
             if key in payload:
                 qs = qs.filter(**{key: payload[key]})
@@ -55,9 +63,10 @@ def record_activity(user, activity_type, **links):
     return StudyActivity.objects.create(user=user, activity_type=activity_type, **payload)
 
 
+@transaction.atomic
 def mark_concept_viewed(user, concept: Concept):
     now = timezone.now()
-    progress, _ = UserConceptProgress.objects.get_or_create(user=user, concept=concept)
+    progress, _ = UserConceptProgress.objects.select_for_update().get_or_create(user=user, concept=concept)
     progress.progress_percent = max(progress.progress_percent, 20)
     progress.last_viewed_at = now
     progress.save(update_fields=("progress_percent", "last_viewed_at", "updated_at"))
@@ -69,7 +78,7 @@ def _update_concept_from_review(user, flashcard: Flashcard, rating: str):
     if not flashcard.concept_id:
         return
     now = timezone.now()
-    progress, _ = UserConceptProgress.objects.get_or_create(user=user, concept=flashcard.concept)
+    progress, _ = UserConceptProgress.objects.select_for_update().get_or_create(user=user, concept=flashcard.concept)
     minimum = {
         UserFlashcardProgress.Rating.AGAIN: 30,
         UserFlashcardProgress.Rating.HARD: 45,
@@ -94,13 +103,15 @@ def _update_concept_from_review(user, flashcard: Flashcard, rating: str):
     )
 
 
-@transaction.atomic
+@policy_lock()
 def review_flashcard(*, user, flashcard: Flashcard, rating: str):
     valid = {choice for choice, _ in UserFlashcardProgress.Rating.choices}
     if rating not in valid:
         raise ValueError("invalid_rating")
     flashcard = Flashcard.objects.select_for_update().get(pk=flashcard.pk)
-    if flashcard.archived_at is not None or not flashcard.is_active:
+    from .cms_public_rights import public_visible
+    if (flashcard.archived_at is not None or not flashcard.is_active
+            or not public_visible(flashcard) or not public_visible(flashcard, "item")):
         raise ValueError("inactive_flashcard")
     if flashcard.concept_id and not flashcard.concept.is_active:
         raise ValueError("inactive_concept")
@@ -214,13 +225,13 @@ def get_review_queue(user, *, limit=20, concept_slug=None, disorder_slug=None):
 def current_streak(user):
     today = timezone.localdate()
     dates = set(
-        StudyActivity.objects.filter(user=user, occurred_at__date__lte=today)
+        eligible_evidence(StudyActivity.objects.filter(user=user, occurred_at__date__lte=today), "activity")
         .values_list("occurred_at__date", flat=True)
         .distinct()
     )
-    for value in user.quiz_attempts.filter(completed_at__isnull=False).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.quiz_attempts.filter(completed_at__isnull=False), "quiz_attempt").values_list("completed_at", flat=True):
         dates.add(timezone.localtime(value).date())
-    for value in user.case_attempts.filter(completed_at__isnull=False).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.case_attempts.filter(completed_at__isnull=False), "case_attempt").values_list("completed_at", flat=True):
         dates.add(timezone.localtime(value).date())
     for value in user.learning_progress.filter(last_viewed_at__isnull=False).values_list("last_viewed_at", flat=True):
         dates.add(timezone.localtime(value).date())
@@ -244,19 +255,19 @@ def activity_heatmap(user, *, days=42):
     counts = {}
     activity_kinds_by_day = {}
 
-    for day, kind in StudyActivity.objects.filter(
+    for day, kind in eligible_evidence(StudyActivity.objects.filter(
         user=user,
         occurred_at__date__gte=start,
-    ).values_list("occurred_at__date", "activity_type"):
+    ), "activity").values_list("occurred_at__date", "activity_type"):
         counts[day] = counts.get(day, 0) + 1
         activity_kinds_by_day.setdefault(day, set()).add(kind)
 
-    for value in user.quiz_attempts.filter(completed_at__date__gte=start).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.quiz_attempts.filter(completed_at__date__gte=start), "quiz_attempt").values_list("completed_at", flat=True):
         day = timezone.localtime(value).date()
         if StudyActivity.Kind.QUIZ_COMPLETED not in activity_kinds_by_day.get(day, set()):
             counts[day] = counts.get(day, 0) + 1
 
-    for value in user.case_attempts.filter(completed_at__date__gte=start).values_list("completed_at", flat=True):
+    for value in eligible_evidence(user.case_attempts.filter(completed_at__date__gte=start), "case_attempt").values_list("completed_at", flat=True):
         day = timezone.localtime(value).date()
         if StudyActivity.Kind.CASE_COMPLETED not in activity_kinds_by_day.get(day, set()):
             counts[day] = counts.get(day, 0) + 1
@@ -326,7 +337,9 @@ def challenge_public_eligible(challenge, *, allow_archived=False):
     """Historical archived attempts remain readable; revoked linked rights never do."""
     if challenge is None:
         return False
-    from .cms_public_rights import learning_archived, scope_visible
+    from .cms_public_rights import learning_archived, scope_visible, publication_visible
+    if not publication_visible("daily_challenge", challenge.pk):
+        return False
     if not allow_archived and (
         not challenge.is_active or challenge.archived_at is not None
         or learning_archived("daily", challenge.pk)

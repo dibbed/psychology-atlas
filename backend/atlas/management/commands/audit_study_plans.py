@@ -2,6 +2,7 @@ from collections import Counter
 
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Q
 
 from atlas import models
 from atlas.study_scheduler import _block_target_active
@@ -11,12 +12,18 @@ from atlas.study_planning import _scope_target, _target_active
 class Command(BaseCommand):
     help = "Read-only integrity audit for v0.8 Study Plans and Study Blocks. Never repairs data."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--user-id", type=int)
+
     def handle(self, *args, **options):
+        user_id = options.get("user_id")
         failures = []
         warnings = []
         counters = Counter()
 
         settings_rows = models.UserStudySettings.objects.select_related("user").order_by("id")
+        if user_id is not None:
+            settings_rows = settings_rows.filter(user_id=user_id)
         for row in settings_rows.iterator():
             counters["settings"] += 1
             try:
@@ -29,6 +36,8 @@ class Command(BaseCommand):
             .prefetch_related("availability", "scopes")
             .order_by("id")
         )
+        if user_id is not None:
+            plans = plans.filter(user_id=user_id)
         for plan in plans:
             counters["plans"] += 1
             availability = list(plan.availability.all())
@@ -92,6 +101,8 @@ class Command(BaseCommand):
             )
             .order_by("id")
         )
+        if user_id is not None:
+            blocks = blocks.filter(plan__user_id=user_id)
         for block in blocks.iterator():
             counters["blocks"] += 1
             try:
@@ -130,6 +141,8 @@ class Command(BaseCommand):
         sessions = models.StudySession.objects.select_related(
             "plan", "primary_block", "primary_block__plan"
         ).order_by("id")
+        if user_id is not None:
+            sessions = sessions.filter(Q(user_id=user_id) | Q(plan__user_id=user_id))
         for session in sessions.iterator():
             counters["sessions"] += 1
             if session.status == models.StudySession.Status.IN_PROGRESS:

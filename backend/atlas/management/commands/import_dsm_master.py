@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from django.core.cache import cache
+from atlas.signals import invalidate_graph_caches
 from django.core.management.base import BaseCommand, CommandError
 
 from atlas.dsm_import import import_master_json
@@ -17,6 +17,7 @@ class Command(BaseCommand):
     help = "Import the audited DSM-5-TR Persian MASTER JSON into the normalized DSM reference layer."
 
     def add_arguments(self, parser):
+        parser.add_argument("--stage", action="store_true", help="Stage an inactive version and prepare a CMS draft.")
         parser.add_argument(
             "--path",
             default=str(DEFAULT_RELATIVE_PATH),
@@ -34,12 +35,12 @@ class Command(BaseCommand):
             raise CommandError(f"MASTER JSON not found: {json_path}")
 
         try:
-            result = import_master_json(json_path, dry_run=options["dry_run"])
+            result = import_master_json(json_path, dry_run=options["dry_run"], stage=options["stage"])
         except (ValueError, OSError) as exc:
             raise CommandError(str(exc)) from exc
 
         if not options["dry_run"]:
-            cache.delete("atlas_graph")
+            invalidate_graph_caches()
 
         prefix = "DRY RUN · " if options["dry_run"] else ""
         self.stdout.write(
@@ -50,6 +51,9 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"Corpus: {result['key']}")
         self.stdout.write(f"SHA256: {result['sha256']}")
+        if options["stage"]:
+            self.stdout.write(f"Inactive corpus proposal: {result['proposal_id']}")
+            return
         catalog = result["diagnosis_catalog"]
         self.stdout.write(
             f"Diagnosis catalog: {catalog['diagnosis_records']} formal records -> "

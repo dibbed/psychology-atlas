@@ -7,11 +7,11 @@ from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import connection
-from django.db.models import BinaryField, Prefetch, Sum, Value, prefetch_related_objects
+from django.db.models import BinaryField, OuterRef, Prefetch, Subquery, Sum, Value, prefetch_related_objects
 from django.db.models.functions import Cast, Coalesce, Length
 from django.utils import timezone
 
-from .cms_artifacts import artifact_bytes, bounded_json, store_generated as _store
+from .cms_artifacts import artifact_bytes, artifact_scope, bounded_json, get_artifact, store_generated as _store
 from .cms_audit import attribution
 from .cms_case_editor import revision_etag
 from .cms_job_models import AdminArtifact, AdminJob
@@ -73,17 +73,15 @@ def _reference(model, slug, *, nullable=True, lock=False):
     return row.pk
 
 
-def parse_bundle(raw, *, lock_references=False):
+def parse_bundle_items(raw_items, *, lock_references=False):
     from .cms_quiz_editor import _SLUG, _metadata_values, _questions
     from .cms_flashcard_editor import _check_fields, _check_references
     from .cms_practice_editor import _validate_creation, _validate_edit
-    document = _json(raw)
-    if (set(document) != {"schema_version", "items"} or document["schema_version"] != SCHEMA
-            or type(document["items"]) is not list or not 1 <= len(document["items"]) <= MAX_ITEMS):
-        raise CMSFailure("UNSUPPORTED_SCHEMA", 400)
+    if type(raw_items) is not list or not 1 <= len(raw_items) <= MAX_ITEMS:
+        raise CMSFailure("INVALID_LEARNING_BUNDLE", 400)
     keys, identities, entries = set(), set(), []
     question_total = choice_total = 0
-    for row in document["items"]:
+    for row in raw_items:
         if (type(row) is not dict or set(row) != {"kind", "key", "fields"}
                 or type(row["kind"]) is not str or row["kind"] not in KINDS
                 or type(row["key"]) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,199}", row["key"])
@@ -104,7 +102,7 @@ def parse_bundle(raw, *, lock_references=False):
             if slug_key in fields:
                 fields[name + "_id"] = _reference(model, fields.pop(slug_key),
                     nullable=name != "target_concept", lock=lock_references)
-        entry = {"kind": kind}
+        entry = {"kind": kind, "key": row["key"]}
         if kind == "quiz":
             questions = _questions({"questions": fields.pop("questions")})
             slug = fields["slug"]
@@ -140,7 +138,23 @@ def parse_bundle(raw, *, lock_references=False):
             raise CMSFailure("JSON_LIMIT", 400)
         entry["creation"] = fields
         entries.append(entry)
-    return document, entries
+    return entries
+
+
+def parse_bundle(raw, *, lock_references=False):
+    document = _json(raw)
+    if (set(document) != {"schema_version", "items"} or document["schema_version"] != SCHEMA
+            or type(document["items"]) is not list or not 1 <= len(document["items"]) <= MAX_ITEMS):
+        raise CMSFailure("UNSUPPORTED_SCHEMA", 400)
+    return document, parse_bundle_items(document["items"], lock_references=lock_references)
+
+
+def parse_learning_upload(raw, *, lock_references=False):
+    from .cms_learning_transfer_v2 import SCHEMA_V2, parse_bundle_v2
+    document = _json(raw)
+    if document.get("schema_version") == SCHEMA_V2:
+        return parse_bundle_v2(raw, lock_references=lock_references)
+    return parse_bundle(raw, lock_references=lock_references)
 
 
 def candidates(kind):
@@ -176,37 +190,40 @@ def selection_items(value):
     return sorted(result, key=lambda row: (row["kind"], row["resource_id"]))
 
 
-def _guard_evidence_export(rows):
-    """Version-1 content bundles cannot carry claim-level citation evidence.
+def _evidence_bound_parents(kind):
+    """SQL-only current evidence selection, shared by the picker and worker.
 
-    Fail closed rather than silently dropping source locators or suggesting the
-    imported draft retained independent scientific review or provenance.
+    Historical detached links are retained but no longer block a v1 export.
+    A quiz is blocked if any of its current question identities is bound.
     """
-    from .cms_learning_evidence_models import LearningEvidenceRevision, LearningEvidenceSource
+    from .cms_learning_evidence_models import LearningEvidenceRevision
 
-    targets = {"quiz-question": [], "flashcard": [], "daily": [], "distortions": []}
-    for kind, item in rows:
-        if kind == "quiz":
-            targets["quiz-question"].extend(
-                QuizQuestion.objects.filter(quiz_id=item.pk).values_list("pk", flat=True)
-            )
-        else:
-            targets[kind].append(item.pk)
-    for kind, identifiers in targets.items():
-        if not identifiers:
-            continue
-        latest = {}
-        for pk, revision_pk in (LearningEvidenceRevision.objects
-                .filter(kind=kind, target_pk__in=identifiers)
-                .order_by("target_pk", "sequence")
-                .values_list("target_pk", "pk")):
-            latest[pk] = revision_pk
-        if latest and LearningEvidenceSource.objects.filter(
-                revision_id__in=latest.values()).exists():
+    evidence_kind = "quiz-question" if kind == "quiz" else kind
+    revisions = LearningEvidenceRevision.objects.filter(kind=evidence_kind)
+    latest = revisions.filter(target_pk=OuterRef("target_pk")).order_by("-sequence").values("pk")[:1]
+    bound = revisions.filter(pk=Subquery(latest), links__isnull=False).values("target_pk")
+    if kind == "quiz":
+        return QuizQuestion.objects.filter(pk__in=bound).values("quiz_id")
+    return bound
+
+
+def transfer_candidates(kind, *, fmt="v1"):
+    rows = candidates(kind)
+    if fmt == "v2":
+        return rows
+    return rows.exclude(pk__in=_evidence_bound_parents(kind))
+
+
+def _guard_evidence_export(rows):
+    """Reject current source bindings without loading unbounded revision history."""
+    for kind in KINDS:
+        identifiers = [item.pk for item_kind, item in rows if item_kind == kind]
+        if identifiers and KINDS[kind].objects.filter(pk__in=identifiers).filter(
+                pk__in=_evidence_bound_parents(kind)).exists():
             raise CMSFailure("LEARNING_EVIDENCE_TRANSFER_UNSUPPORTED", 409)
 
 
-def _selected_rows(items):
+def _selected_rows(items, *, allow_evidence=False):
     rows = []
     for entry in items:
         kind, identifier = entry["kind"], entry["resource_id"]
@@ -217,7 +234,8 @@ def _selected_rows(items):
         if revision_etag(item) != int(entry["etag"]):
             raise CMSFailure("STALE_REVISION", 412)
         rows.append((kind, item))
-    _guard_evidence_export(rows)
+    if not allow_evidence:
+        _guard_evidence_export(rows)
     return rows
 
 
@@ -250,8 +268,7 @@ def _guard_export(rows):
             raise CMSFailure("JSON_LIMIT", 400)
 
 
-def _export_document(rows):
-    _guard_evidence_export(rows)
+def _build_export_items(rows):
     _guard_export(rows)
     loaded = {}
     for kind in KINDS:
@@ -269,7 +286,7 @@ def _export_document(rows):
         }
         prefetch_related_objects(items, *relations[kind])
         loaded.update({(kind, item.pk): item for item in items})
-    document = {"schema_version": SCHEMA, "items": []}
+    export_items = []
     for index, (kind, selected) in enumerate(rows):
         item = loaded[(kind, selected.pk)]
         if kind == "quiz":
@@ -297,9 +314,26 @@ def _export_document(rows):
                               disorder_slug=item.disorder.slug if item.disorder_id else None)
             else:
                 fields.update(slug=item.slug, difficulty=item.difficulty, target_concept_slug=item.target_concept.slug)
-        document["items"].append({"kind": kind, "key": f"{kind}-{index + 1}", "fields": fields})
+        export_items.append({"kind": kind, "key": f"{kind}-{index + 1}", "fields": fields})
+    return export_items, loaded
+
+
+def _export_package(rows, *, fmt="v1", actor=None, exported_at=None):
+    if fmt == "v2":
+        from .cms_learning_transfer_v2 import build_export_v2_package
+        export_items, loaded = _build_export_items(rows)
+        parse_bundle_items(export_items, lock_references=True)
+        return build_export_v2_package(rows, export_items, loaded, actor, exported_at=exported_at)
+    _guard_evidence_export(rows)
+    export_items, _ = _build_export_items(rows)
+    document = {"schema_version": SCHEMA, "items": export_items}
     raw = _encoded(document)
     parse_bundle(raw, lock_references=True)
+    return raw, None
+
+
+def _export_document(rows, *, fmt="v1", actor=None, exported_at=None):
+    raw, _ = _export_package(rows, fmt=fmt, actor=actor, exported_at=exported_at)
     return raw
 
 
@@ -323,15 +357,55 @@ def _artifact(actor, identifier, raw, resource_type, version):
 
 
 
+def enqueue_import(actor_id, session_id, data, request_id):
+    if (type(data) is not dict or not ({"artifact_id", "request_key"} <= set(data) <= {"artifact_id", "request_key", "stage_id"})
+            or any(type(value) is not str for value in data.values())):
+        raise CMSFailure("INVALID_FIELDS", 400)
+    try:
+        art_uuid = uuid.UUID(data["artifact_id"])
+        req_key = uuid.UUID(data["request_key"])
+    except ValueError:
+        raise CMSFailure("INVALID_FIELDS", 400) from None
+    with policy_lock():
+        actor = User.objects.get(pk=actor_id)
+        current_session(session_id, actor)
+        require_transfer(actor, "learning_import")
+        existing_job = AdminJob.objects.filter(actor_ref=attribution(actor.pk), request_key=req_key).first()
+        if existing_job is not None:
+            if existing_job.kind != "learning_import" or existing_job.artifact_id != art_uuid:
+                raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
+            if existing_job.checkpoint.get("format") == "v2" or "stage_id" in data:
+                from .cms_learning_transfer_v2 import enqueue_import_v2
+                return enqueue_import_v2(actor_id, session_id, data, request_id)
+            return enqueue_job(actor_id, session_id, data["artifact_id"], data["request_key"], request_id, kind="learning_import")
+        artifact = get_artifact(actor, art_uuid)
+        if (artifact.kind == "learning_json" and artifact.domain == "learning"
+                and artifact.resource_type == "" and artifact.state == "ready" and artifact.purged_at is None):
+            raw = artifact_bytes(artifact)
+            doc = _json(raw)
+            from .cms_learning_transfer_v2 import SCHEMA_V2, enqueue_import_v2
+            if doc.get("schema_version") == SCHEMA_V2:
+                return enqueue_import_v2(actor_id, session_id, data, request_id)
+    if "stage_id" in data:
+        raise CMSFailure("INVALID_JOB_INPUT", 409)
+    return enqueue_job(actor_id, session_id, data["artifact_id"], data["request_key"], request_id, kind="learning_import")
+
+
 def enqueue_export(actor_id, session_id, data, request_id):
-    if type(data) is not dict or set(data) != {"items", "request_key"} or type(data["request_key"]) is not str:
+    if (type(data) is not dict or not ({"items", "request_key"} <= set(data) <= {"items", "request_key", "format"})
+            or type(data.get("request_key")) is not str):
+        raise CMSFailure("INVALID_FIELDS", 400)
+    fmt = data.get("format", "v1")
+    if fmt not in {"v1", "v2"}:
         raise CMSFailure("INVALID_FIELDS", 400)
     try:
         key = uuid.UUID(data["request_key"])
     except ValueError:
-        raise CMSFailure("INVALID_FIELDS", 400)
+        raise CMSFailure("INVALID_FIELDS", 400) from None
     items = selection_items(data["items"])
-    raw = _encoded({"schema_version": MANIFEST_SCHEMA, "items": items})
+    from .cms_learning_transfer_v2 import MANIFEST_SCHEMA_V2
+    manifest_schema = MANIFEST_SCHEMA_V2 if fmt == "v2" else MANIFEST_SCHEMA
+    raw = _encoded({"schema_version": manifest_schema, "items": items})
     checksum = hashlib.sha256(raw).hexdigest()
 
     def previous(actor):
@@ -346,14 +420,21 @@ def enqueue_export(actor_id, session_id, data, request_id):
         actor = User.objects.get(pk=actor_id)
         current_session(session_id, actor)
         require_transfer(actor, "learning_export")
+        if fmt == "v2":
+            require(actor, "cms_source_view")
         actor_ref = attribution(actor.pk)
         old = previous(actor)
         if old:
             return old
-        _selected_rows(items)
+        selected = _selected_rows(items, allow_evidence=(fmt == "v2"))
+        if fmt == "v2":
+            _export_document(selected, fmt="v2", actor=actor)
         identifier = uuid.uuid5(key, actor_ref + ":learning-export-manifest")
         artifact = AdminArtifact.objects.select_for_update().filter(pk=identifier).first()
         if artifact is None:
+            from .cms_transfer_limits import current_limits
+            if len(items) > current_limits().learning_export_max_items:
+                raise CMSFailure("TRANSFER_LIMIT", 400)
             artifact = _artifact(actor, identifier, raw, "learning_export_manifest", key)
             artifact.save(force_insert=True)
             AdminAuditEvent.objects.create(actor=actor, action="learning.transfer_prepared", outcome="success",
@@ -366,19 +447,30 @@ def enqueue_export(actor_id, session_id, data, request_id):
         actor = User.objects.get(pk=actor_id)
         current_session(session_id, actor)
         require_transfer(actor, "learning_export")
+        if fmt == "v2":
+            require(actor, "cms_source_view")
         old = previous(actor)
         if old:
             return old
         artifact = AdminArtifact.objects.select_for_update().get(pk=identifier)
         if artifact.state not in {"quarantine", "ready"} or artifact.expires_at <= timezone.now():
             raise CMSFailure("ARTIFACT_NOT_READY", 409)
-        _selected_rows(items)
+        selected = _selected_rows(items, allow_evidence=(fmt == "v2"))
+        export_binding = None
+        if fmt == "v2":
+            _, export_binding = _export_package(
+                selected, fmt="v2", actor=actor, exported_at=artifact.created_at.replace(microsecond=0).isoformat(),
+            )
         _store(artifact, raw)
         current_session(session_id, actor)
         require_transfer(actor, "learning_export")
         artifact.state, artifact.validation_code = "ready", "LEARNING_SELECTION"
         artifact.save(update_fields=["state", "validation_code"])
-        return enqueue_job(actor.pk, session_id, artifact.pk, key, request_id, kind="learning_export")
+        job = enqueue_job(actor.pk, session_id, artifact.pk, key, request_id, kind="learning_export")
+        if fmt == "v2" and export_binding is not None and not job.checkpoint:
+            job.checkpoint = {"format": "v2", "v2_export_binding": export_binding}
+            job.save(update_fields=["checkpoint", "updated_at"])
+        return job
 
 
 def _effect_authority(job):
@@ -408,6 +500,13 @@ def process_learning(job_id, token):
             return
         raw = artifact_bytes(job.artifact)
         if job.kind == "learning_import":
+            if job.checkpoint.get("format") == "v2" or _json(raw).get("schema_version") != SCHEMA:
+                from .cms_learning_transfer_v2 import execute_v2_import_job
+                result.update(execute_v2_import_job(
+                    job, raw, create_quiz, replace_questions, create_card, create_item, update_item, revision_etag,
+                ))
+                _complete(job, dict(result))
+                return
             _, entries = parse_bundle(raw, lock_references=True)
             created = []
             for entry in entries:
@@ -427,12 +526,18 @@ def process_learning(job_id, token):
             _complete(job, dict(result))
             return
         manifest = _json(raw)
-        if set(manifest) != {"schema_version", "items"} or manifest["schema_version"] != MANIFEST_SCHEMA:
+        from .cms_learning_transfer_v2 import MANIFEST_SCHEMA_V2
+        if set(manifest) != {"schema_version", "items"} or manifest["schema_version"] not in {MANIFEST_SCHEMA, MANIFEST_SCHEMA_V2}:
             raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
+        fmt = "v2" if manifest["schema_version"] == MANIFEST_SCHEMA_V2 else "v1"
         items = [{**row, "etag": '"' + row["etag"] + '"'} for row in manifest["items"]]
         items = selection_items(items)
-        exported = _export_document(_selected_rows(items))
         actor = User.objects.get(pk=job.actor_id)
+        exported_at = job.artifact.created_at.replace(microsecond=0).isoformat()
+        exported, export_binding = _export_package(_selected_rows(items, allow_evidence=(fmt == "v2")), fmt=fmt, actor=actor, exported_at=exported_at)
+        if fmt == "v2" and isinstance(job.checkpoint, dict) and job.checkpoint.get("v2_export_binding"):
+            if export_binding != job.checkpoint["v2_export_binding"]:
+                raise CMSFailure("RESOURCE_VERSION_CHANGED", 409)
         if job.output_artifact_id:
             output = AdminArtifact.objects.select_for_update().get(pk=job.output_artifact_id)
             if (output.kind != "learning_export_json" or output.domain != "learning" or output.owner_id != actor.pk
@@ -446,7 +551,13 @@ def process_learning(job_id, token):
             AdminAuditEvent.objects.create(actor=actor, action="learning.transfer_prepared", outcome="success",
                 target_key=str(output.pk), reason="LEARNING_TRANSFER", request_id=uuid.uuid4())
         _effect_authority(job)
-        job.checkpoint = {"output_prepared": True, "sha256": output.sha256, "size": output.size}
+        job.checkpoint = {
+            "output_prepared": True,
+            "sha256": output.sha256,
+            "size": output.size,
+            "format": fmt,
+            **({"v2_export_binding": export_binding} if fmt == "v2" else {}),
+        }
         result.update(items=len(items), artifact_id=str(output.pk))
 
     checkpoint_job(job_id, token, apply)
@@ -456,8 +567,14 @@ def process_learning(job_id, token):
 
     def publish_output(current):
         manifest = _json(artifact_bytes(current.artifact))
+        from .cms_learning_transfer_v2 import MANIFEST_SCHEMA_V2
+        fmt = "v2" if manifest.get("schema_version") == MANIFEST_SCHEMA_V2 else "v1"
         items = selection_items([{**row, "etag": '"' + row["etag"] + '"'} for row in manifest["items"]])
-        raw = _export_document(_selected_rows(items))
+        actor = User.objects.get(pk=current.actor_id)
+        exported_at = current.artifact.created_at.replace(microsecond=0).isoformat()
+        raw, pub_binding = _export_package(_selected_rows(items, allow_evidence=(fmt == "v2")), fmt=fmt, actor=actor, exported_at=exported_at)
+        if fmt == "v2" and pub_binding != current.checkpoint.get("v2_export_binding"):
+            raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
         output = AdminArtifact.objects.select_for_update().get(pk=current.output_artifact_id)
         if (output.state != "quarantine" or output.sha256 != hashlib.sha256(raw).hexdigest()
                 or output.size != len(raw) or output.expires_at <= timezone.now()):
@@ -488,7 +605,24 @@ def reconcile_learning(job):
             if (type(row) is not dict or set(row) != {"kind", "resource_id"} or type(row["kind"]) is not str or row["kind"] not in KINDS
                     or type(row["resource_id"]) is not int or not KINDS[row["kind"]].objects.filter(pk=row["resource_id"]).exists()):
                 raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
+        if checkpoint.get("format") == "v2" or result.get("format") == "v2":
+            from .cms_learning_evidence_models import LearningEvidenceRevision
+            from .cms_learning_lifecycle_models import LearningTransferStage
+            stage_id = result.get("stage_id")
+            if (type(stage_id) is not str or stage_id != checkpoint.get("stage_id")
+                    or result.get("scientific_review") != "unreviewed"
+                    or type(result.get("evidence_revisions")) is not int or result["evidence_revisions"] < 0):
+                raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
+            stage = LearningTransferStage.objects.filter(pk=stage_id).first()
+            if (stage is None or stage.status != "imported" or stage.import_job_id != job.pk
+                    or stage.artifact_sha256 != job.artifact.sha256
+                    or LearningEvidenceRevision.objects.filter(
+                        change_reason__startswith=f"LEARNING_TRANSFER_V2_IMPORT:{stage.pk}:",
+                    ).count() != result["evidence_revisions"]):
+                raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
     else:
+        if checkpoint.get("format") == "v2" and not isinstance(checkpoint.get("v2_export_binding"), dict):
+            raise CMSFailure("CHECKPOINT_INTEGRITY", 409)
         output = job.output_artifact
         if (output is None or str(output.pk) != result.get("artifact_id")
                 or output.kind != "learning_export_json" or output.resource_version != str(job.pk)

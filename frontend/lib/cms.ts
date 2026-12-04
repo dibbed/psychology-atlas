@@ -25,7 +25,9 @@ export type ReviewRecord = Omit<CmsRecord, "kind" | "payload" | "current_revisio
   kind: ReviewKind; payload: DomainPayload; domain?: string; intent?: 'edit' | 'archive'; current_revision: number | null;
   revision_status: string | null; payload_digest: string; dependency_digest: string;
 };
+export type EditorialDeadline = { policy_version: number; status: "not_applicable" | "disabled" | "unknown" | "overdue" | "due_soon" | "on_track"; submitted_at: string | null; due_at: string | null };
 export type ReviewSummary = {
+  editorial_deadline: EditorialDeadline;
   record: ReviewRecord; policy: ReviewPolicy; scientific_status: "unreviewed" | "source_checked" | "reviewed";
   approval: { eligible: boolean; blockers: string[] }; canonical_public_eligible: boolean; public_gate: string;
   evidence: ReviewEvidence[]; tasks: ReviewTask[];
@@ -38,7 +40,7 @@ export type ReviewDecision = {
   revision_hash: string; dependency_digest: string; policy_version: number; policy_mode: ReviewPolicy["mode"];
   self_review: boolean; supersedes: number | null; created_at: string;
 };
-export type ReviewPolicyHistory = { version: number; previous_mode: ReviewPolicy["mode"]; mode: ReviewPolicy["mode"]; reason: string; created_at: string };
+export type ReviewPolicyHistory = { version: number; previous_mode: ReviewPolicy["mode"]; mode: ReviewPolicy["mode"]; reason: string; created_at: string; restores_version?: number | null };
 export type ReviewPolicyDetail = ReviewPolicy & { reason_codes: string[]; history: CmsPage<ReviewPolicyHistory> };
 export const reviewKindLabels: Record<ReviewKind, string> = { category: "دسته‌بندی", disorder: "اختلال" };
 export const reviewFieldLabels: Record<string, string> = {
@@ -107,6 +109,7 @@ const errorMessages: Record<string, string> = {
   INVALID_TRANSITION: "وضعیت محتوا تغییر کرده و این نسخه قابل‌ویرایش نیست؛ نسخهٔ سرور را بررسی کنید.",
   PRECONDITION_REQUIRED: "نسخهٔ پایهٔ ذخیره موجود نیست؛ نسخهٔ سرور را دوباره دریافت کنید.",
   INVALID_PRECONDITION: "نسخهٔ پایهٔ ذخیره معتبر نیست؛ نسخهٔ سرور را دوباره دریافت کنید.",
+  GRAPH_CYCLE: "گراف دارای چرخه است؛ اتصال برگشتی را اصلاح کنید. پیش‌نویس سرور تغییر نکرده است.",
   STALE_REVISION: "نسخهٔ محتوا تغییر کرده است؛ پیش از هر اقدام، نسخهٔ سرور را صریحاً دوباره دریافت کنید.",
   STALE_DECISION: "وظیفه یا شرایط بررسی تغییر کرده است؛ نسخهٔ سرور و علت‌های عدم اعتبار را دوباره بررسی کنید.",
   EVIDENCE_REQUIRED: "بین یک تا بیست شاهد ثبت کنید.",
@@ -127,6 +130,13 @@ const errorMessages: Record<string, string> = {
   INVALID_DECISION: "نتیجهٔ تصمیم معتبر نیست.", INVALID_REASON: "دلیل با نتیجهٔ بررسی سازگار نیست.",
   INVALID_POLICY: "سیاست یا دلیل انتخاب‌شده معتبر نیست.", POLICY_UNCHANGED: "سیاست انتخاب‌شده با سیاست فعلی یکسان است.",
   STEP_UP_REQUIRED: "این تغییر به تأیید دومرحله‌ای تازه و متصل به همین سیاست نیاز دارد.",
+  RECOVERY_UNAVAILABLE: "کانال مستقل بازیابی در این محیط در دسترس نیست.",
+  RECOVERY_TARGET_DENIED: "بازیابی این حساب از مسیر مدیریت مجاز نیست.",
+  RECOVERY_ALREADY_PENDING: "درخواست بازیابی معتبر دیگری وجود دارد.",
+  RECOVERY_DELIVERY_FAILED: "ارسال رمز تأیید نشد؛ این درخواست قابل استفاده نیست.",
+  RECOVERY_REQUEST_CONFLICT: "شناسهٔ درخواست با پرونده یا حساب دیگری مرتبط است.",
+  RECOVERY_INVALID: "درخواست بازیابی معتبر نیست یا منقضی شده است.",
+  PASSWORD_REJECTED: "گذرواژهٔ تازه شرایط امنیتی لازم را ندارد.",
   PRIVACY_LIMIT: "متن این صفحه از سقف امن بیشتر است؛ برای بررسی دادهٔ بزرگ به مدیر مجاز مراجعه کنید.",
   CANONICAL_RECONCILIATION_REQUIRED: "محتوای اصلی تغییر کرده؛ ابتدا پیشنهاد را با نسخهٔ فعلی تطبیق دهید.",
 };

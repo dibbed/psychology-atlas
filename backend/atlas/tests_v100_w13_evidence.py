@@ -170,6 +170,42 @@ class LearningEvidenceContractTests(SecurityFixture, TestCase):
         self.assertEqual(LearningEvidenceRevision.objects.count(), 4)
         self.assertEqual(LearningEvidenceSource.objects.count(), 4)
 
+    def test_transfer_selection_matches_current_source_binding_for_all_four_families(self):
+        cases = (
+            ("quiz", self.quiz, "quiz-question", self.question),
+            ("flashcard", self.card, "flashcard", self.card),
+            ("daily", self.daily, "daily", self.daily),
+            ("distortions", self.distortion, "distortions", self.distortion),
+        )
+        def selection(kind):
+            response = self.admin.get(BASE + f"learning/transfer/selection/?kind={kind}")
+            self.assertEqual(response.status_code, 200, response.content[:300])
+            return {row["resource_id"] for row in response.json()["results"]}
+
+        for kind, item, evidence_kind, target in cases:
+            with self.subTest(kind=kind):
+                self.assertIn(item.pk, selection(kind))
+                self.assertEqual(self.bind(evidence_kind, target.pk).status_code, 200)
+                # Same numeric target IDs in different families are independent.
+                self.assertNotIn(item.pk, selection(kind))
+                for other_kind, other, _, _ in cases:
+                    if other_kind != kind:
+                        self.assertIn(other.pk, selection(other_kind))
+                denied = self.post(self.admin, "learning/transfer/export/", {
+                    "items": [{"kind": kind, "resource_id": item.pk,
+                               "etag": f'"{revision_etag(item)}"'}],
+                    "request_key": "45fa5a0e-b620-4ad0-8544-313351f27107"})
+                self.assertEqual(denied.status_code, 409, denied.content[:300])
+                self.assertEqual(denied.json()["code"], "LEARNING_EVIDENCE_TRANSFER_UNSUPPORTED")
+                self.assertNotIn("Synthetic claim location", str(denied.json()))
+                detached = self.post(self.admin, f"learning/evidence/{evidence_kind}/{target.pk}/",
+                    {"sources": [], "change_reason": "Synthetic explicit withdrawal"},
+                    etag=self.admin.get(self.url(evidence_kind, target.pk))["ETag"])
+                self.assertEqual(detached.status_code, 200, detached.content[:300])
+                self.assertIn(item.pk, selection(kind))
+        self.assertEqual(LearningEvidenceRevision.objects.count(), 8)
+        self.assertEqual(LearningEvidenceSource.objects.count(), 4)
+
     def test_explicit_source_detachment_makes_content_transferable_without_deleting_history(self):
         self.assertEqual(self.bind("flashcard", self.card.pk).status_code, 200)
         etag = self.admin.get(self.url("flashcard", self.card.pk))["ETag"]

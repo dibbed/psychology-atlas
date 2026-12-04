@@ -9,6 +9,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import models
+from .cms_public_rights import public_items
 from .learning import (
     available_flashcards, challenge_attempt_for_today, due_flashcard_progress,
     new_flashcards, today_challenge,
@@ -54,14 +55,14 @@ def _actionable_target_filter(local_date, challenge_available):
     simple = (
         Q(block_kind=kind.CONCEPT_REVIEW, concept__is_active=True)
         | Q(block_kind=kind.DISTORTION_PRACTICE, concept__is_active=True,
-            concept_id__in=models.CognitiveDistortionPracticeItem.objects.filter(
+            concept_id__in=public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
                 is_active=True, archived_at__isnull=True).values("target_concept_id"))
         | Q(block_kind=kind.DISORDER_REVIEW, disorder__is_active=True)
         | Q(block_kind=kind.THEORY_READING, theory__is_active=True)
         | Q(block_kind=kind.PSYCHOLOGIST_READING, psychologist__is_active=True)
         | Q(block_kind=kind.TIMELINE_REVIEW, timeline_event__is_active=True)
         | Q(block_kind=kind.THERAPY_READING, therapy__is_active=True, therapy__family__is_active=True)
-        | (Q(block_kind=kind.QUIZ_PRACTICE, quiz__is_active=True, quiz__archived_at__isnull=True)
+        | (Q(block_kind=kind.QUIZ_PRACTICE, quiz__in=public_items(models.Quiz.objects.filter(is_active=True)))
            & (Q(quiz__disorder__isnull=True) | Q(quiz__disorder__is_active=True)))
     )
     runnable_case = (

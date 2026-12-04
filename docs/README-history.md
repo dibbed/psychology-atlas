@@ -1174,12 +1174,14 @@ Routes:
 
 The DSM explorer supports Persian/English full-text search, chapter and classification filters, hierarchy navigation, source registry links, audited quality metadata, official-update notes, targeted assessment, differential review, course, educational management, safety flags, self-test questions, and a lazy-loaded view of remaining file-level metadata/indexes. Every canonical formal diagnosis is synchronized into the main Disorder Atlas with Persian and English names, and each Disorder page links back to its matching MASTER profile.
 
-Import or refresh the bundle idempotently from the backend directory:
+For legacy bootstrap without a configured CMS publication target or a prior publication receipt, import or refresh the bundle idempotently from the backend directory:
 
 ```powershell
 python manage.py import_dsm_master
 python manage.py import_dsm_master --dry-run
 ```
+
+For a CMS-reviewed replacement, run `python manage.py import_dsm_master --stage` against the intended environment. Staging preserves the current public version and creates an inactive corpus and editorial proposal. Compare the corpora in the DSM workspace. Review the staged proposal with a source locator `dsm-source:KEY` for each source key used by its records, then approve the exact revision's public-display rights for metadata, text and translation. Final approval and Apply in the publication workspace require `CMS_PUBLICATION_TARGET` to identify the environment and a fresh MFA confirmation for each action. The Apply receipt links the activated version and the previous corpus IDs.
 
 The bundle itself states that it is an educational/structural reference, not verbatim DSM diagnostic criteria, not an automated diagnostic tool, and not a substitute for current professional coding or individualized treatment guidance. Proposed/non-final changes remain distinct from approved updates.
 

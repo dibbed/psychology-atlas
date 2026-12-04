@@ -9,14 +9,19 @@ import {
 import { faNumber } from "@/lib/fa";
 
 type Snapshot = { data: ReviewPolicyDetail; etag: string | null };
+type PolicyImpact = { current_version: number; current_mode: Policy["mode"]; next_mode: Policy["mode"];
+  restores_version: number | null; affected_tasks: number; affected_records: number; public_write: false;
+  prior_approval_validity_proven: false };
 
 export default function ReviewPolicy() {
   const { me, can, setDirty, leave } = useCms();
-  const allowed = can("cms_core_view");
+  const allowed = me.ready_content_kinds.length > 0;
   const editable = allowed && can("cms_owner") && can("cms_settings_edit");
   const [base, setBase] = useState<Snapshot>();
   const [mode, setMode] = useState<Policy["mode"]>("solo_owner");
   const [reason, setReason] = useState("");
+  const [restoresVersion, setRestoresVersion] = useState<number>();
+  const [impact, setImpact] = useState<{ key: string; data: PolicyImpact }>();
   const [method, setMethod] = useState<"totp" | "recovery">("totp");
   const [token, setToken] = useState("");
   const [dirty, setFormDirty] = useState(false);
@@ -35,6 +40,9 @@ export default function ReviewPolicy() {
   const historySequence = useRef(0);
   const failure = saveError instanceof CmsError ? saveError : undefined;
   const fieldErrors = failure?.details.field_errors;
+  const policyBody = { mode, reason, ...(restoresVersion === undefined ? {} : { restores_version: restoresVersion }) };
+  const previewKey = JSON.stringify([base?.etag, policyBody]);
+  const previewCurrent = impact?.key === previewKey;
 
   useEffect(() => { setDirty(dirty || busy); return () => setDirty(false); }, [dirty, busy, setDirty]);
 
@@ -43,6 +51,7 @@ export default function ReviewPolicy() {
     setHistoryQuery(undefined); setHistoryLoading(false); setHistoryError(undefined);
     setHistory(snapshot.data.history); setBase(snapshot);
     setMode(snapshot.data.mode); setReason(""); setToken(""); setMethod("totp");
+    setRestoresVersion(undefined); setImpact(undefined);
     setFormDirty(false); setDirty(false); setLockMessage(undefined); setSaveError(undefined);
   }, [setDirty]);
 
@@ -87,15 +96,32 @@ export default function ReviewPolicy() {
     leave(() => {
       if (busyRef.current) return;
       setMode(base.data.mode); setReason(""); setToken(""); setMethod("totp");
+      setRestoresVersion(undefined); setImpact(undefined);
       setFormDirty(false); setDirty(false); setSaved(false); setSaveError(undefined);
     });
+  }
+
+  async function preview() {
+    if (busyRef.current || loading || loadError || lockMessage || !editable || !base?.etag ||
+        mode === base.data.mode || !base.data.reason_codes.includes(reason)) return;
+    busyRef.current = true; setBusy(true); setSaveError(undefined); setImpact(undefined);
+    try {
+      const result = await cms<PolicyImpact>("/reviews/policy/preview/", {
+        method: "POST", headers: { "If-Match": base.etag }, body: JSON.stringify(policyBody),
+      }, me.user.id);
+      if (result.data.current_version === base.data.version)
+        setImpact({ key: previewKey, data: result.data });
+    } catch (error) {
+      setSaveError(error);
+      if (error instanceof CmsError && error.status === 412)
+        setLockMessage("نسخهٔ سیاست تغییر کرده است. پیش از ادامه نسخهٔ تازه را دریافت کنید.");
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busyRef.current || loading || loadError || lockMessage || !editable || !base?.etag
-        || mode === base.data.mode || !base.data.reason_codes.includes(reason) || !token.trim()) return;
-    const policyBody = { mode, reason };
+        || mode === base.data.mode || !base.data.reason_codes.includes(reason) || !token.trim() || !previewCurrent) return;
     const etag = base.etag;
     const expectedUserId = me.user.id;
     busyRef.current = true; setBusy(true); setSaveError(undefined); edited();
@@ -129,7 +155,7 @@ export default function ReviewPolicy() {
     <a className="cms-link" href="/admin-console/reviews">بازگشت به صف بازبینی</a>
     <div className="cms-title">
       <h1>سیاست بازبینی محتوای مرجع</h1>
-      <p className="muted">این سیاست فقط بررسی پیشنهادهای محتوای مرجع (core) را کنترل می‌کند.</p>
+      <p className="muted">این سیاست مشترک، بررسی پیشنهادهای ثبت‌شده در حوزه‌های محتوای مرجع را کنترل می‌کند؛ تأیید انتشار مستقل است.</p>
     </div>
     <p className="cms-notice">مجوز تنظیمات در این بخش فقط برای تغییر سیاست بازبینی محتوای مرجع فعال است. تغییر به مالک دارای هر دو مجوز مالک و ویرایش تنظیمات، همراه با تأیید دومرحله‌ای متصل به همین تغییر، محدود است.</p>
     <p className="cms-notice">تصمیم‌های قبلی تغییر یا حذف نمی‌شوند. با تغییر سیاست، تصمیم‌های وابسته به سیاست قبلی با علت «{reviewReasonLabels.POLICY_CHANGED}» دیگر معتبر نیستند. واجد شرایط بودن برای تأیید، به معنای انتشار نیست؛ تغییر سیاست محتوای عمومی را منتشر نمی‌کند.</p>
@@ -144,7 +170,7 @@ export default function ReviewPolicy() {
       <section className="card stack" aria-labelledby="review-policy-current-title">
         <h2 id="review-policy-current-title">سیاست ذخیره‌شدهٔ سرور</h2>
         <dl className="cms-audit-detail">
-          <div><dt>محدوده</dt><dd>محتوای مرجع (core)</dd></div>
+          <div><dt>محدوده</dt><dd>همهٔ حوزه‌های ثبت‌شده در چرخهٔ بررسی محتوای مرجع</dd></div>
           <div><dt>سیاست فعلی</dt><dd>{reviewPolicyLabels[base.data.mode]}</dd></div>
           <div><dt>نسخهٔ سیاست</dt><dd>{faNumber(base.data.version)}</dd></div>
         </dl>
@@ -164,7 +190,7 @@ export default function ReviewPolicy() {
           <legend className="muted">سیاست و تأیید دومرحله‌ای</legend>
           <div className="cms-form-field">
             <label htmlFor="review-policy-mode">حالت بازبینی</label>
-            <select id="review-policy-mode" name="mode" required value={mode} aria-invalid={!!fieldErrors?.mode} aria-describedby="review-policy-mode-hint" onChange={event => { setMode(event.target.value as Policy["mode"]); edited(); }}>
+            <select id="review-policy-mode" name="mode" required value={mode} aria-invalid={!!fieldErrors?.mode} aria-describedby="review-policy-mode-hint" onChange={event => { setMode(event.target.value as Policy["mode"]); setRestoresVersion(undefined); edited(); }}>
               {Object.entries(reviewPolicyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             <small id="review-policy-mode-hint">حالت باید با سیاست فعلی متفاوت باشد. {fieldErrors?.mode?.join(" · ")}</small>
@@ -190,8 +216,17 @@ export default function ReviewPolicy() {
             <small id="review-policy-token-hint">کد تازه برای تأیید همین تغییر وارد کنید. {fieldErrors?.token?.join(" · ")}</small>
           </div>
         </fieldset>
+        {restoresVersion !== undefined && <p role="status">بازگشت به مقدار نسخهٔ {faNumber(restoresVersion)} با ایجاد نسخهٔ تازه؛ تصمیم‌های قبلی دوباره معتبر نمی‌شوند.</p>}
+        <button type="button" className="button secondary" data-testid="review-policy-preview"
+          disabled={busy || loading || !!loadError || !!lockMessage || !base.etag || mode === base.data.mode || !base.data.reason_codes.includes(reason)}
+          onClick={() => void preview()}>پیش‌نمایش اثر تغییر سیاست</button>
+        {previewCurrent && impact && <section className="cms-notice stack" aria-label="پیش‌نمایش اثر سیاست">
+          <h3>اثر ثبت‌شده در زمان پیش‌نمایش</h3>
+          <p>وظایف آخرین پیشنهاد با نسخهٔ فعلی: {faNumber(impact.data.affected_tasks)}؛ رکوردهای مرتبط: {faNumber(impact.data.affected_records)}</p>
+          <p>این شمارش لحظه‌ای است و اعتبار قبلی تصمیم‌ها را اثبات نمی‌کند. انتشار یا حذف تاریخچه انجام نمی‌شود.</p>
+        </section>}
         <div className="cms-actions">
-          <button type="submit" className="button primary" data-testid="review-policy-save" disabled={busy || loading || !!loadError || !!lockMessage || !base.etag || mode === base.data.mode || !base.data.reason_codes.includes(reason) || !token.trim()}>{busy ? "در حال تأیید و ذخیره…" : "تأیید دومرحله‌ای و ذخیرهٔ سیاست"}</button>
+          <button type="submit" className="button primary" data-testid="review-policy-save" disabled={busy || loading || !!loadError || !!lockMessage || !base.etag || mode === base.data.mode || !base.data.reason_codes.includes(reason) || !token.trim() || !previewCurrent}>{busy ? "در حال تأیید و ذخیره…" : "تأیید دومرحله‌ای و ذخیرهٔ سیاست"}</button>
           <button type="button" className="button secondary" disabled={busy || loading || !dirty} onClick={resetForm}>بازنشانی فرم به سیاست ذخیره‌شده</button>
         </div>
         {saved && <p className="cms-success" role="status">سیاست ذخیره شد و وضعیت تازهٔ سرور دریافت شد. انتشار عمومی انجام نشده است.</p>}
@@ -207,7 +242,12 @@ export default function ReviewPolicy() {
               <thead><tr><th scope="col">نسخه</th><th scope="col">سیاست قبلی</th><th scope="col">سیاست تازه</th><th scope="col">دلیل</th><th scope="col">زمان</th></tr></thead>
               <tbody>{history.results.map(row => <tr key={row.version}>
                 <th scope="row">{faNumber(row.version)}</th><td>{reviewPolicyLabels[row.previous_mode]}</td><td>{reviewPolicyLabels[row.mode]}</td>
-                <td>{reviewReasonLabels[row.reason] || row.reason}</td><td><time dateTime={row.created_at}>{cmsDate(row.created_at)}</time></td>
+                <td>{reviewReasonLabels[row.reason] || row.reason}
+                  {row.restores_version != null && <p>بازگشت از نسخهٔ {faNumber(row.restores_version)}</p>}
+                  {editable && row.previous_mode !== base.data.mode && <button type="button" className="button secondary"
+                    disabled={busy || loading || !!lockMessage} onClick={() => {setMode(row.previous_mode); setRestoresVersion(row.version - 1); setReason(""); setToken(""); setImpact(undefined); edited();}}>
+                    انتخاب بازگشت به نسخهٔ {faNumber(row.version - 1)}</button>}
+                </td><td><time dateTime={row.created_at}>{cmsDate(row.created_at)}</time></td>
               </tr>)}</tbody>
             </table>
           </div>}

@@ -1,6 +1,9 @@
 """P18 owner-only conservative health reader. No shell, secrets or backup writes."""
 from collections import defaultdict
 from datetime import timedelta
+import re
+
+from django.conf import settings
 
 from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
@@ -10,6 +13,11 @@ from rest_framework.response import Response
 
 from .cms_case_publication_models import CasePublicationPlan, CasePublicationReceipt
 from .cms_job_models import AdminArtifact, AdminJob
+from .cms_models import AdminAuditEvent
+from .cms_public_cache import graph_generation
+from .cms_publication_plan_models import PublicationApproval, PublicationReceipt
+from .cms_artifacts import MAX_BYTES
+from .cms_incident import IMPORT_KINDS, snapshot as incident_snapshot
 from .cms_source_models import SourceHistory, SourcePlan, SourcePlanReceipt, SourceSuccessor
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_views import AdminAPIView
@@ -74,8 +82,12 @@ class OperationsHealthView(AdminAPIView):
             jobs = dict(AdminJob.objects.values_list("status").annotate(total=Count("pk")))
             heartbeat = AdminJob.objects.aggregate(latest=Max("heartbeat_at"))["latest"]
             oldest = AdminJob.objects.filter(status="queued").aggregate(oldest=Min("created_at"))["oldest"]
-            ready_jobs = AdminJob.objects.filter(status="queued", available_at__lte=now)
-            scheduled_jobs = AdminJob.objects.filter(status="queued", available_at__gt=now)
+            control = incident_snapshot()
+            queued_jobs = AdminJob.objects.filter(status="queued")
+            paused_jobs = queued_jobs.filter(kind__in=IMPORT_KINDS) if control["import_paused"] else queued_jobs.none()
+            eligible_jobs = queued_jobs.exclude(kind__in=IMPORT_KINDS) if control["import_paused"] else queued_jobs
+            ready_jobs = eligible_jobs.filter(available_at__lte=now)
+            scheduled_jobs = eligible_jobs.filter(available_at__gt=now)
             oldest_ready = ready_jobs.aggregate(oldest=Min("available_at"))["oldest"]
             next_scheduled = scheduled_jobs.aggregate(next=Min("available_at"))["next"]
             # Both parts of a valid lease are essential. A token-less
@@ -148,7 +160,45 @@ class OperationsHealthView(AdminAPIView):
                 "repair_available": False,
                 "notice": "STRUCTURAL_AND_BOUNDED_RESULT_IDS_ONLY_NOT_FULL_OR_LIVE_SOURCE_RIGHTS_PROOF",
             }
+            # Approval/receipt contradictions, without exposing manifest data or IDs.
+            approvals = PublicationApproval.objects.all()
+            generic_receipts = PublicationReceipt.objects.all()
+            bad_receipts = generic_receipts.filter(
+                ~Q(approval__plan_id=F("plan_id")) | ~Q(approval__manifest_digest=F("plan__manifest_digest"))
+                | ~Q(approval__outcome="approved")
+            ).count()
+            bad_withdrawals = approvals.filter(supersedes_receipt__isnull=False).filter(
+                ~Q(plan_id=F("supersedes_receipt__plan_id"))
+                | ~Q(target=F("supersedes_receipt__approval__target"))
+                | ~Q(manifest_digest=F("supersedes_receipt__plan__manifest_digest"))
+            ).count()
+            latest_audit = AdminAuditEvent.objects.order_by("-pk").values("outcome", "created_at").first()
+            sha = getattr(settings, "ATLAS_BUILD_SHA", "")
+            build_sha = sha.lower() if isinstance(sha, str) and re.fullmatch(r"[a-fA-F0-9]{40}", sha) else None
+            generation = graph_generation()
+            if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{32}", generation):
+                generation = None
             return Response({
+                "incident_control": control,
+                "runtime": {
+                    "build_sha": build_sha,
+                    "build_sha_source": "configured_build_metadata" if build_sha else "unavailable",
+                    "build_proven": False,
+                    "graph_generation": generation,
+                    "graph_generation_source": "database" if generation else "unavailable",
+                    "last_audit_outcome": (latest_audit["outcome"] if latest_audit and
+                        latest_audit["outcome"] in {"success", "denied", "failed"} else None),
+                    "last_audit_at": latest_audit["created_at"] if latest_audit else None,
+                },
+                "editorial_receipts": {
+                    "scope": "generic_publication_structural_counts_only",
+                    "receipts": generic_receipts.count(),
+                    "withdrawal_decisions": approvals.filter(supersedes_receipt__isnull=False).count(),
+                    "receipt_binding_mismatches": bad_receipts,
+                    "withdrawal_binding_mismatches": bad_withdrawals,
+                    "total_observed_mismatches": bad_receipts + bad_withdrawals,
+                    "full_publication_integrity_proven": False,
+                },
                 "scope": "owner_operational_metadata",
                 "as_of": now.isoformat(),
                 "database": {
@@ -163,6 +213,7 @@ class OperationsHealthView(AdminAPIView):
                     "oldest_queued_at": oldest.isoformat() if oldest else None,
                     # Ready backlog and future scheduled retries are distinct.
                     # Times reflect persisted job metadata, not worker liveness.
+                    "queued_paused_count": paused_jobs.count(),
                     "queued_ready_count": ready_jobs.count(),
                     "queued_scheduled_count": scheduled_jobs.count(),
                     "oldest_ready_at": oldest_ready.isoformat() if oldest_ready else None,
@@ -196,12 +247,35 @@ class OperationsHealthView(AdminAPIView):
                     "total": AdminArtifact.objects.count(),
                     "unpurged_bytes": bytes_total,
                     "unpurged_count": artifacts.count(),
+                    "maximum_single_artifact_bytes": MAX_BYTES,
+                    "storage_quota_bytes": None,
+                    "quota_state": "NOT_CONFIGURED",
                 },
                 "publication_receipts": receipt_status,
                 "source_plan_receipts": source_plan_receipts,
+                "privacy_retention": _privacy_retention_observation(),
                 "backup": {
                     "state": "unavailable",
                     "reason": "NO_APPROVED_BACKUP_ADAPTER_CONNECTED_TO_THIS_CMS_ENDPOINT",
                 },
                 "notice": "READ_ONLY_HEALTH_NO_ENV_SHELL_SQL_EDITOR_OR_RESTORE",
             })
+
+
+def _privacy_retention_observation():
+    from django.conf import settings as django_settings
+    from .cms_privacy_models import (
+        PrivacyEraseReceipt,
+        PrivacyLegalHold,
+        PrivacyRestoreSuppression,
+    )
+    return {
+        "scope": "owner_operational_counts_only",
+        "active_legal_holds": PrivacyLegalHold.objects.filter(status="active").count(),
+        "erase_receipts_total": PrivacyEraseReceipt.objects.count(),
+        "active_restore_suppressions": PrivacyRestoreSuppression.objects.filter(active=True).count(),
+        "erase_enabled": bool(getattr(django_settings, "CMS_PRIVACY_ERASE_ENABLED", False)),
+        "retention_enforcement_enabled": bool(getattr(django_settings, "CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED", False)),
+        "retention_legal_hold_approved": False,
+        "notice": "OPERATIONAL_COUNTS_ONLY_NOT_LEGAL_RETENTION_APPROVAL",
+    }

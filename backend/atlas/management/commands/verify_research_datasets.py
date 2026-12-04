@@ -9,8 +9,14 @@ from atlas.models import ResearchDataset, ResearchRecord
 class Command(BaseCommand):
     help = "Verify archived research datasets without requiring the original JSON source files."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--dataset-id", type=int)
+
     def handle(self, *args, **options):
-        datasets = list(ResearchDataset.objects.filter(is_active=True).order_by("id"))
+        rows = ResearchDataset.objects.filter(is_active=True).order_by("id")
+        if options.get("dataset_id") is not None:
+            rows = rows.filter(pk=options["dataset_id"])
+        datasets = list(rows)
         if not datasets:
             raise CommandError("No active ResearchDataset rows are available to verify.")
 

@@ -244,7 +244,7 @@ CAPABILITIES = frozenset({
 DELEGATIONS = frozenset("cms_delegate_" + c[4:] for c in CAPABILITIES - {"cms_owner", "cms_roles_grant_owner"})
 KNOWN_PERMISSIONS = CAPABILITIES | DELEGATIONS
 READY_CAPABILITIES = frozenset({"cms_enter", "cms_catalog", "cms_dashboard", "cms_owner", "cms_roles_view", "cms_roles_edit", "cms_roles_grant_owner", "cms_user_revoke_sessions",
-    "cms_core_view", "cms_core_create", "cms_core_edit", "cms_audit_view", "cms_core_submit",
+    "cms_core_view", "cms_core_create", "cms_core_edit", "cms_audit_view", "cms_audit_export", "cms_core_submit",
     "cms_review_decide_core_source", "cms_review_decide_core_scientific", "cms_settings_edit"})
 
 # P05 domain permissions authorize governance proposals; canonical editors keep their own readiness.
@@ -255,14 +255,14 @@ READY_CAPABILITIES |= frozenset({"cms_rights_decide", "cms_rights_revoke", "cms_
 READY_CAPABILITIES |= frozenset(f"cms_{domain}_{operation}" for domain in GOVERNANCE_DOMAINS for operation in ("view", "edit"))
 READY_CAPABILITIES |= frozenset(f"cms_review_decide_{domain}_{kind}" for domain in GOVERNANCE_DOMAINS for kind in ("rights", "terminology"))
 READY_CAPABILITIES |= frozenset({"cms_artifact_upload", "cms_artifact_download", "cms_research_view",
-    "cms_research_intake", "cms_research_export", "cms_research_map", "cms_research_derive", "cms_research_reject", "cms_research_defer", "cms_research_raw_read"})
+    "cms_research_intake", "cms_research_export", "cms_research_map", "cms_research_derive", "cms_research_reject", "cms_research_defer", "cms_research_raw_read", "cms_research_promote"})
 READY_CAPABILITIES |= frozenset(f"cms_{domain}_{operation}" for domain in ("core", "dsm")
     for operation in ("view", "create", "edit", "submit", "validate", "preview", "archive"))
 READY_CAPABILITIES |= frozenset({"cms_review_decide_dsm_source", "cms_review_decide_dsm_scientific"})
 # P08 editorial only; publication, withdrawal and destructive delete stay unavailable until P16.
 READY_CAPABILITIES |= frozenset("cms_therapy_" + action for action in ("view", "create", "edit", "submit", "validate", "preview", "archive"))
 READY_CAPABILITIES |= frozenset({"cms_review_decide_therapy_source", "cms_review_decide_therapy_scientific"})
-# P09: history chronology and source-backed editorial drafts only, never P16 publication.
+# P09: chronology and source-backed editorial proposals.
 READY_CAPABILITIES |= frozenset("cms_history_" + action for action in ("view","create","edit","submit","validate","preview","archive"))
 READY_CAPABILITIES |= frozenset({"cms_review_decide_history_source","cms_review_decide_history_scientific"})
 
@@ -290,12 +290,18 @@ READY_CAPABILITIES |= frozenset({
     "cms_publication_validate_cases", "cms_publication_validate_learning",
     "cms_publication_validate_brain", "cms_publication_validate_assessment",
     "cms_publication_select_learning", "cms_publication_select_brain",
-    "cms_publication_select_assessment",
+    "cms_publication_select_assessment", "cms_publication_validate_core",
+    "cms_publication_validate_dsm", "cms_publication_select_core", "cms_publication_select_dsm",
+    "cms_publication_validate_therapy", "cms_publication_select_therapy",
+    "cms_publication_validate_history", "cms_publication_select_history",
 })
 
-# W16-02: safe frozen review manifests only; Approval and public Apply remain unready.
+# W16-02 immutable review manifests; target-bound release is enabled separately.
 READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
-    for domain in ("learning", "brain", "assessment") for operation in ("freeze", "verify"))
+    for domain in ("learning", "brain", "assessment", "core", "dsm", "therapy", "history") for operation in ("freeze", "verify"))
+READY_CAPABILITIES |= frozenset(f"cms_publication_{operation}_{domain}"
+    for domain in ("core", "dsm", "therapy", "history", "brain", "assessment", "learning") for operation in ("approve", "apply", "withdraw"))
+READY_CAPABILITIES |= frozenset({"cms_emergency_withdraw", "cms_emergency_lock_import"})
 
 # W16-03: review *attestation* recording is ready for authorized independent
 # reviewers. This capability does NOT unlock publication, legal clearance,
@@ -308,10 +314,11 @@ READY_CAPABILITIES |= frozenset(
 # P15 aggregate-only study telemetry; no private learner reads/corrections.
 READY_CAPABILITIES |= frozenset({"cms_study_view"})
 
-# P14 first redacted private account directory only. Sensitive reads/writes remain unready.
-READY_CAPABILITIES |= frozenset({"cms_user_view"})
+# P14 account directory and target recovery contract; recovery also requires a configured provider.
+READY_CAPABILITIES |= frozenset({"cms_user_view", "cms_user_recovery"})
 
-# P13 first bounded Quiz authoring/validation and write-free preview. No publication.
+# P13 bounded authoring/preview; independent W16-09 Learning publication review.
+READY_CAPABILITIES |= frozenset({"cms_review_decide_learning_source", "cms_review_decide_learning_scientific"})
 READY_CAPABILITIES |= frozenset({"cms_learning_view", "cms_learning_create", "cms_learning_edit", "cms_learning_validate", "cms_learning_preview"})
 
 # P11 metadata-only Assessment proposals. P16 publication, item banks and test
@@ -324,4 +331,5 @@ READY_CAPABILITIES |= frozenset({"cms_learning_archive"})
 READY_CAPABILITIES |= frozenset({"cms_learning_export"})
 READY_CAPABILITIES |= frozenset({"cms_privacy_sensitive_read"})
 READY_CAPABILITIES |= frozenset({"cms_privacy_export"})
+READY_CAPABILITIES |= frozenset({"cms_privacy_erase"})
 READY_CAPABILITIES |= frozenset({"cms_study_correct"})

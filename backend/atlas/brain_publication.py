@@ -10,8 +10,8 @@ from django.db.models import Q
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Length
 
-from .models import BrainAnatomicalEntity, BrainHierarchyLink, SourceReference
-from .cms_public_rights import public_rights
+from .models import BrainAnatomicalEntity, BrainAnatomicalEntitySource, BrainHierarchyLink, BrainHierarchyLinkSource, SourceReference
+from .cms_public_rights import public_rights, public_resources
 
 
 SOURCE_LENGTHS = {field.name: field.max_length for field in SourceReference._meta.concrete_fields if field.max_length}
@@ -85,13 +85,23 @@ def public_anatomy():
     UNION terminates safely even if database writes bypassed model validation.
     The CTE uses SQL supported by both configured engines (SQLite/PostgreSQL).
     """
+    # Preserve the indexed direct join when no link-specific restriction exists.
+    # If there is one, constrain the same source-link join, not a second relation.
+    entity_sources = public_resources(BrainAnatomicalEntitySource)
+    hierarchy_sources = public_resources(BrainHierarchyLinkSource)
+    entity_filters = {"source_links__source__in": public_sources()}
+    hierarchy_filters = {"source_links__source__in": public_sources(), "source_links__note__regex": NONBLANK_PATTERN}
+    if entity_sources.query.where:
+        entity_filters["source_links__pk__in"] = entity_sources.order_by().values("pk")
+    if hierarchy_sources.query.where:
+        hierarchy_filters["source_links__pk__in"] = hierarchy_sources.order_by().values("pk")
     entity_sql, entity_params = public_rights(BrainAnatomicalEntity.objects.filter(
         is_active=True, review_status="reviewed", kind__in=BrainAnatomicalEntity.Kind.values,
-        laterality__in=BrainAnatomicalEntity.Laterality.values, source_links__source__in=public_sources(),
+        laterality__in=BrainAnatomicalEntity.Laterality.values, **entity_filters,
     ), "brain_anatomical_entity").order_by().values("pk").distinct().query.sql_with_params()
-    link_sql, link_params = BrainHierarchyLink.objects.filter(
+    link_sql, link_params = public_resources(BrainHierarchyLink).filter(
         is_active=True, review_status="reviewed", source_version__regex=NONBLANK_PATTERN,
-        source_links__source__in=public_sources(), source_links__note__regex=NONBLANK_PATTERN,
+        **hierarchy_filters,
     ).order_by().values("pk").distinct().query.sql_with_params()
     entity_table = BrainAnatomicalEntity._meta.db_table
     hierarchy_table = BrainHierarchyLink._meta.db_table

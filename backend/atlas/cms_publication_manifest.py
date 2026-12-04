@@ -8,9 +8,10 @@ from django.contrib.auth import get_user_model
 
 from .cms_audit import attribution
 from .cms_content import digest
+from .cms_content_models import ContentState
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, policy_lock, require
-from .cms_publication_candidate_preview import private_candidate_projection
+from .cms_publication_candidate_preview import SUPPORTED_DOMAINS, private_candidate_projection
 from .cms_publication_plan_models import PublicationFrozenManifest
 from .cms_publication_preparation import _owned_dossier, verify_preparation
 from .cms_publication_selection import _uuid
@@ -25,6 +26,8 @@ def _access(actor, session_id, dossier_id, *, ability):
     # Independent W16-02 ability, not broader edit/publish permission.
     # Enforce before the dossier lookup, but never reveal foreign IDs.
     dossier, selection = _owned_dossier(actor, session_id, dossier_id)
+    if selection.domain not in SUPPORTED_DOMAINS:
+        raise CMSFailure("NOT_FOUND", 404)
     require(actor, "cms_publication_" + ability + "_" + selection.domain)
     return dossier, selection
 
@@ -75,6 +78,23 @@ def _manifest(actor_id, session_id, dossier_id):
             "public_reader_contract": row["public_reader_contract"],
             "post_apply_projection_available": False,
         })
+        if draft["kind"] == "dsm-corpus" and action == "update":
+            from .cms_dsm_publication import activation_snapshot
+            from .models import DSMCorpus
+            state = ContentState.objects.only("canonical_pk", "publication").get(pk=draft["resource_id"])
+            # A staged source archive is required before this action can change the selector.
+            corpora = DSMCorpus.objects.filter(pk=state.canonical_pk).exclude(raw_document={})
+            if state.publication != ContentState.Publication.WITHDRAWN:
+                corpora = corpora.filter(is_active=False)
+            if corpora.exists():
+                actions[-1]["action"] = "activate"
+                activation = activation_snapshot(state.canonical_pk)
+                actions[-1]["activation"] = {"digest": digest(activation),
+                    "record_count": activation["inventory"]["record_count"],
+                    "relation_count": activation["inventory"]["relation_count"]}
+        if actions[-1]["action"] == "update" and ContentState.objects.filter(
+                pk=draft["resource_id"], publication=ContentState.Publication.WITHDRAWN).exists():
+            actions[-1]["action"] = "restore"
 
     # Private content values, answer keys, protected source locators and any
     # arbitrary proposal properties are intentionally absent.
@@ -181,13 +201,19 @@ def _receipt(plan, *, recovered=False):
 
 
 def freeze_manifest(actor_id, session_id, dossier_id, data, request_id):
-    if type(data) is not dict or set(data) != {"request_key", "dossier_digest"}:
+    if type(data) is not dict or set(data) not in (
+            {"request_key", "dossier_digest"}, {"request_key", "dossier_digest", "manifest_digest"}):
         raise CMSFailure("INVALID_INPUT", 400)
     key = _uuid(data["request_key"])
     expected = data["dossier_digest"]
-    if (type(expected) is not str or len(expected) != 64
-            or any(c not in "0123456789abcdef" for c in expected)):
-        raise CMSFailure("INVALID_INPUT", 400)
+    expected_manifest = data.get("manifest_digest")
+    digests = [expected]
+    if "manifest_digest" in data:
+        digests.append(expected_manifest)
+    for value in digests:
+        if (type(value) is not str or len(value) != 64
+                or any(c not in "0123456789abcdef" for c in value)):
+            raise CMSFailure("INVALID_INPUT", 400)
     with policy_lock() as policy:
         actor = get_user_model().objects.get(pk=actor_id)
         dossier, selection = _access(actor, session_id, dossier_id, ability="freeze")
@@ -198,7 +224,8 @@ def freeze_manifest(actor_id, session_id, dossier_id, data, request_id):
         if original is not None:
             if original.actor_id != actor.pk:
                 raise CMSFailure("NOT_FOUND", 404)
-            if original.dossier_id != dossier.pk:
+            if (original.dossier_id != dossier.pk or
+                    expected_manifest is not None and original.manifest_digest != expected_manifest):
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             _owned_plan(actor, session_id, original.pk)
             return original, False
@@ -207,9 +234,12 @@ def freeze_manifest(actor_id, session_id, dossier_id, data, request_id):
         manifest = _manifest(actor_id, session_id, dossier.pk)
         if manifest["policy_version"] != policy.version:
             raise CMSFailure("MANIFEST_POLICY_STALE", 409)
+        manifest_digest = digest(manifest)
+        if expected_manifest is not None and expected_manifest != manifest_digest:
+            raise CMSFailure("MANIFEST_DRY_RUN_STALE", 412)
         row = PublicationFrozenManifest.objects.create(
             dossier=dossier, request_key=key, manifest=manifest,
-            manifest_digest=digest(manifest),
+            manifest_digest=manifest_digest,
             actor=actor, actor_ref=attribution(actor.pk),
         )
         AdminAuditEvent.objects.create(

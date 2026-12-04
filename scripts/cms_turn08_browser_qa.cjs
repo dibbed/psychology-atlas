@@ -11,12 +11,12 @@ const root=path.resolve(__dirname,".."),realFront=path.join(root,"frontend");
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),"atlas-p14-browser-turn08-"));
 const out=process.env.CMS_QA_OUTPUT||path.join(temp,"evidence");
 fs.mkdirSync(out,{recursive:true});
-const py=path.join(root,"backend",".venv","Scripts","python.exe");
+const py=process.env.CMS_QA_PYTHON||(process.platform==="win32"?path.join(root,"backend",".venv","Scripts","python.exe"):"python3");
 const isolatedFront=path.join(temp,"frontend");
 let origin,api,env,browser,children=[];
 const report={kind:"TURN08_CHROMIUM_ISOLATED",status:"INCOMPLETE",checks:[],screenshots:[],errors:[],
   backend:"real Django on guarded disposable SQLite",build:"isolated Next webpack production",
-  public_apply:false,scientific_rights_approved:false,canonical_db_opened:false};
+  isolated_public_apply:false,canonical_db_opened:false};
 function check(actual,label){assert(actual,label);report.checks.push(label);}
 function exec(executable,args,cwd,timeout=240000) {
   const p=spawnSync(executable,args,{cwd,env,encoding:"utf8",windowsHide:true,timeout,maxBuffer:4*1024*1024});
@@ -59,27 +59,29 @@ async function getPreview(page,dossierId){
 }
 (async()=>{
   try {
-    const [apiPort,frontPort]=await Promise.all([freePort(),freePort()]);
+    const [apiPort,frontPort,readerPort]=await Promise.all([freePort(),freePort(),freePort()]);
     api="http://127.0.0.1:"+apiPort; origin="http://127.0.0.1:"+frontPort;
+    const reader="http://127.0.0.1:"+readerPort;
     env={...process.env,DB_ENGINE:"sqlite",DEBUG:"1",
       SQLITE_PATH:path.join(temp,"cms-journey.sqlite3"),
       SQLITE_TEST_PATH:path.join(temp,"tests.sqlite3"),CMS_ARTIFACT_ROOT:path.join(temp,"private"),
       CMS_QA_PHASE:"p14",NEXT_PUBLIC_API_URL:api+"/api",CSRF_TRUSTED_ORIGINS:origin,
-      CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1"};
+      CORS_ALLOWED_ORIGINS:origin,NEXT_TELEMETRY_DISABLED:"1",CMS_PUBLICATION_TARGET:"isolated-turn08"};
     check(!fs.existsSync(env.SQLITE_PATH),"Fresh guarded synthetic DB only");
     const excluded=new Set(["node_modules",".next",".git",".turbo","tsconfig.tsbuildinfo"]);
     fs.cpSync(realFront,isolatedFront,{recursive:true,filter:(src)=>{
       const relative=path.relative(realFront,src).split(path.sep);
       return !relative.some(segment=>excluded.has(segment));
     }});
-    fs.symlinkSync(path.join(realFront,"node_modules"),path.join(isolatedFront,"node_modules"),"junction");
+    fs.symlinkSync(path.join(realFront,"node_modules"),path.join(isolatedFront,"node_modules"),process.platform==="win32"?"junction":"dir");
     const next=path.join(isolatedFront,"node_modules","next","dist","bin","next");
     exec(process.execPath,[next,"build","--webpack"],isolatedFront,540000);
     check(fs.existsSync(path.join(isolatedFront,".next","BUILD_ID")),
       "Isolated production Webpack build succeeded without touching original next-env.d.ts");
     const fixture=JSON.parse(exec(py,[path.join(root,"scripts","cms_browser_fixture.py")],path.join(root,"backend"),180000));
     const django=run(py,["manage.py","runserver","127.0.0.1:"+apiPort,"--noreload"],path.join(root,"backend"),"django");
-    await ready(api+"/api/admin/auth/csrf/",django);
+    const publicReader=run(py,["manage.py","runserver","127.0.0.1:"+readerPort,"--noreload"],path.join(root,"backend"),"public-reader");
+    await Promise.all([ready(api+"/api/admin/auth/csrf/",django),ready(reader+"/api/concept-map/",publicReader)]);
     const site=run(process.execPath,[next,"start","-H","127.0.0.1","-p",String(frontPort)],isolatedFront,"next");
     await ready(origin+"/admin-console",site);
     browser=await chromium.launch({headless:true,...(process.platform==="win32"?{channel:"chrome"}:{})});
@@ -88,6 +90,70 @@ async function getPreview(page,dossierId){
     page.on("pageerror",err=>report.errors.push(err.message));
     await login(page,fixture.users.owner);
     check(true,"Real owner MFA login through same-origin proxy");
+    await page.goto(origin+"/admin-console/publication-preflight");
+    await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
+    for(const key of ["core","dsm","therapy","history","brain_release","assessment_release"]){
+      const domain=key.replace(/_release$/,"");
+      await page.getByLabel("حوزهٔ مجاز").selectOption(domain);
+      const candidate=page.locator("li.card.stack").filter({hasText:fixture.p16[key]});
+      await candidate.getByRole("checkbox").check();
+      await page.getByRole("button",{name:"ثبت بستهٔ بازبینی بدون انتشار"}).click();
+      await page.getByRole("button",{name:"بررسی وضعیت فعلی بسته"}).click();
+      await page.getByRole("button",{name:"ثبت پروندهٔ آماده‌سازی بدون انتشار"}).click();
+      const dossier=page.getByRole("region",{name:"رسید پروندهٔ آماده‌سازی ثابت"});
+      await dossier.waitFor();
+      await dossier.getByRole("button",{name:"تطبیق پروندهٔ ثابت با وضعیت زنده"}).click();
+      await dossier.getByRole("status").filter({hasText:"با پروندهٔ ثابت مطابق‌اند"}).waitFor();
+      check(!(await dossier.innerText()).includes("P07 PRIVATE"),
+        `P07 ${domain} seals and rechecks the exact private dossier without displaying raw content`);
+      const panel=dossier.getByRole("region",{name:"مانیفست ثابت بررسی پیش از انتشار"});
+      await panel.getByRole("button",{name:"ساخت Dry-run با نسخهٔ فعلی پرونده"}).click();
+      await panel.getByRole("button",{name:"ثبت Immutable Frozen Review Manifest"}).click();
+      await panel.getByText("مانیفست بررسی منجمد شد.",{exact:false}).waitFor();
+      check(!(await panel.innerText()).includes("P07 PRIVATE")&&
+        await panel.getByRole("button",{name:/Apply|انتشار عمومی/}).count()===0,
+        `P07 ${domain} freezes a private manifest and shows its receipt before any Apply`);
+      if(["core","therapy","history","brain","assessment"].includes(domain)){
+        const slug={core:"p07-publication-review-only",therapy:"p08-publication-review-only",history:"p09-publication-review-only",brain:"p10-publication-review-only",assessment:"p11-publication-review-only"}[domain];
+        const path={core:"/api/concepts/",therapy:"/api/techniques/",history:"/api/timeline/",brain:"/api/brain-anatomy/",assessment:"/api/assessments/"}[domain]+slug+"/";
+        const tokenBase={core:2,therapy:5,history:8,brain:11,assessment:14}[domain];
+        const graphHasCore=async()=>{
+          const response=await fetch(reader+"/api/concept-map/");
+          assert(response.ok,"Second Django reader graph responds");
+          return (await response.json()).nodes.some(node=>node.slug===slug);
+        };
+        check((await fetch(api+path)).status===404&&!(await graphHasCore()),`${domain} stays private before Apply on both Django instances`);
+        const href=await panel.getByRole("link",{name:"پیوند مانیفست برای مسئول انتشار"}).getAttribute("href");
+        const releasePage=await ctx.newPage();
+        releasePage.on("pageerror",err=>report.errors.push(err.message));
+        await releasePage.goto(origin+href);
+        const release=releasePage.getByRole("region",{name:"انتشار نهایی محتوای نسخه‌مند"});
+        await release.getByText("اثرانگشت مانیفست",{exact:false}).waitFor();
+        async function confirmRelease(name,token){
+          await release.getByRole("button",{name,exact:true}).click();
+          await release.getByLabel("روش تأیید",{exact:true}).selectOption("recovery");
+          await release.getByLabel("کد تأیید همین عملیات").fill(token);
+          await release.getByRole("button",{name:"تأیید عملیات با MFA"}).click();
+        }
+        await confirmRelease("تأیید نهایی انتشار",fixture.users.owner.tokens[tokenBase]);
+        await confirmRelease("اعمال انتشار",fixture.users.owner.tokens[tokenBase+1]);
+        await release.getByText("رسید اعمال",{exact:false}).waitFor();
+        const visible=await fetch(api+path);
+        check(visible.ok&&(await visible.json()).slug===slug&&(await graphHasCore()),
+          `${domain} final approval and MFA Apply expose the exact synthetic candidate and persist a receipt`);
+        if(domain==="history"){
+          const detail=await (await fetch(reader+path)).json();
+          check(detail.date_precision==="year"&&detail.year_start===1950&&detail.exact_date===null,
+            "P09 exact year precision survives browser publication without invented dates");
+        }
+        report.isolated_public_apply=true;
+        await confirmRelease("لغو تأیید انتشار",fixture.users.owner.tokens[tokenBase+2]);
+        await release.getByRole("status").filter({hasText:"تأیید لغو شده"}).waitFor();
+        check((await fetch(reader+path)).status===404&&!(await graphHasCore()),
+          `${domain} withdrawal hides detail and a warmed graph in the second Django process`);
+        await releasePage.close();
+      }
+    }
     await page.goto(origin+"/admin-console/publication-preflight");
     await page.getByRole("heading",{name:"صف انتشار، فقط بررسی مقدماتی"}).waitFor();
     await page.getByLabel("حوزهٔ مجاز").selectOption("brain");
@@ -180,6 +246,20 @@ async function getPreview(page,dossierId){
       "W16-03 reviewer UI fits a 320px viewport");
     await page.screenshot({path:path.join(out,"turn08-attestation-review-320.png"),fullPage:true});
     report.screenshots.push("turn08-attestation-review-320.png");
+    const decision=page.getByRole("region",{name:"ثبت تصمیم بازبین مستقل"});
+    await decision.getByLabel("شناسه‌های منابع دقیق، با کاما جداشده").fill(String(fixture.p16_source_id));
+    await decision.getByLabel("ارجاع کوتاه به شواهد مستقل بازبینی (خصوصی)").fill("Synthetic browser evidence");
+    await decision.getByRole("checkbox").check();
+    const submitDecision=decision.getByRole("button",{name:"ثبت تصمیم با تأیید دومرحله‌ای"});
+    check(await submitDecision.isDisabled(),"W16-03 cannot submit the private decision without fresh MFA");
+    await decision.getByLabel("روش تأیید دومرحله‌ای").selectOption("recovery");
+    await decision.getByLabel("کد تأیید همین تصمیم").fill(fixture.users.owner.tokens[1]);
+    await submitDecision.click();
+    await decision.getByRole("status").filter({hasText:"رسید تصمیم"}).waitFor();
+    await page.getByRole("button",{name:"بازخوانی وضعیت فعلی"}).click();
+    await attestationRegion.getByText("ادعای بازبینی ثبت شده",{exact:false}).waitFor();
+    check(await attestationRegion.getByText("بازبینی ثبت نشده",{exact:false}).count()===2,
+      "W16-03 fresh MFA registers exactly one private decision through the browser");
     // W16-00: real Learning UI recheck after semantic subtype drift, using
     // synthetic records in the *same guarded disposable* browser database.
     const learningFixture=JSON.parse(exec(py,["-c",[

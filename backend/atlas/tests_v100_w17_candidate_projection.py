@@ -55,13 +55,14 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
 
     def test_public_surface_routes_are_real_and_missing_consumers_are_explicit(self):
         from django.urls import resolve, Resolver404
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
         from .cms_learning_fingerprint import KIND_MODELS
         from .cms_publication_candidate_preview import _PUBLIC_SURFACE_ROUTES
 
         kinds = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(set(_PUBLIC_SURFACE_ROUTES), kinds)
         self.assertIsNone(_PUBLIC_SURFACE_ROUTES["brain-network"]["detail"])
@@ -69,15 +70,25 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["flashcard"]["list"], "/api/flashcards/")
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["quiz"]["detail"], "/api/quizzes/{slug}/")
         self.assertEqual(_PUBLIC_SURFACE_ROUTES["assessment-instrument"]["graph"], "/api/concept-map/")
+        compared_as_disorder = {"disorder", "symptom", "disorder-symptom", "differential-relationship",
+                                "disorder-source", "disorder-concept"}
+        compared_as_therapy = {"therapy", "therapy-classification-link", "therapy-disorder", "therapy-technique",
+                               "therapy-concept", "therapy-alias", "therapy-source", "therapy-technique-source",
+                               "therapy-disorder-source", "therapy-concept-source"}
         for kind, routes in _PUBLIC_SURFACE_ROUTES.items():
-            self.assertIsNone(routes.get("compare"), kind)
+            expected_compare = None
+            if kind in compared_as_disorder:
+                expected_compare = "/api/disorders/compare/"
+            if kind in compared_as_therapy:
+                expected_compare = "/api/therapies/compare/"
+            self.assertEqual(routes["compare"], expected_compare)
             for surface, route in routes.items():
                 if route is None:
                     continue
                 with self.subTest(kind=kind, surface=surface, route=route):
                     self.assertTrue(route.startswith("/api/"))
                     self.assertNotIn("PRIVATE", route)
-                    concrete = route.replace("{slug}", "synthetic-qa")
+                    concrete = route.replace("{slug}", "synthetic-qa").replace("{master_id}", "synthetic-qa")
                     try:
                         match = resolve(concrete)
                     except Resolver404:
@@ -85,11 +96,12 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
                     self.assertIsNotNone(match.func)
 
     def test_public_root_paths_are_typed_and_cover_supported_editorial_kinds(self):
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
-        from .cms_publication_surface_parity import _PUBLIC_ROOT_PATHS
+        from .cms_publication_surface_parity import _EDITORIAL_ROOTS, _PUBLIC_ROOT_PATHS
         editorial = {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(editorial, set(_PUBLIC_ROOT_PATHS))
         for kind, paths in _PUBLIC_ROOT_PATHS.items():
@@ -102,20 +114,25 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
                         field = current._meta.get_field(field_name)
                         self.assertTrue(field.is_relation and field.many_to_one)
                         current = field.remote_field.model
-                    expected = ("BrainAnatomicalEntity" if kind.startswith("brain-")
-                                else "AssessmentInstrument")
-                    self.assertEqual(current.__name__, expected)
+                    if kind in _EDITORIAL_ROOTS:
+                        expected = _EDITORIAL_ROOTS[kind][0].replace("_", "-")
+                    else:
+                        expected = "brain-anatomical-entity" if kind.startswith("brain-") else "assessment-instrument"
+                    self.assertIs(current, DOMAIN_SPECS[expected]["model"])
 
     def test_private_reader_topology_covers_every_supported_selected_kind(self):
+        from .cms_content import canonical_snapshot
         from .cms_domains import DOMAIN_SPECS
         from .cms_learning_fingerprint import KIND_MODELS
         from .cms_publication_candidate_preview import _PUBLIC_READER_PATHS
         selected = set(KIND_MODELS) | {
             kind for kind, spec in DOMAIN_SPECS.items()
-            if spec["domain"] in ("brain", "assessment")
+            if spec["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
         }
         self.assertEqual(set(_PUBLIC_READER_PATHS), selected)
-        self.assertTrue(all("detail" in _PUBLIC_READER_PATHS[kind] for kind in selected))
+        self.assertEqual(_PUBLIC_READER_PATHS["category"], {})
+        list_only = {"category", "therapy-family", "therapy-classification"}
+        self.assertTrue(all("detail" in _PUBLIC_READER_PATHS[kind] for kind in selected - list_only))
         self.assertTrue(all(
             set(readers) <= {"detail", "search", "graph", "compare"}
             for readers in _PUBLIC_READER_PATHS.values()))
@@ -540,3 +557,59 @@ class ExactCandidateProjectionTests(SecurityFixture, TestCase):
         own = self.selection_and_dossier(denied)
         self.assertEqual(denied.get(BASE +
             f'publication/preparations/{own["id"]}/candidate-preview/').status_code, 403)
+
+    def test_graph_and_search_field_maps_cover_surface_routes_and_retargeted_cross_domain_roots(self):
+        from .cms_content import canonical_snapshot
+        from .cms_domains import DOMAIN_SPECS
+        from .cms_learning_fingerprint import KIND_MODELS
+        from .cms_publication_candidate_preview import (
+            _GRAPH_FIELDS, _PUBLIC_SURFACE_ROUTES, _SEARCH_FIELDS,
+        )
+        from .cms_publication_surface_parity import _root_candidates, public_root_witnesses
+        from .models import Category, Disorder, SourceReference, Therapy, TherapyDisorder, TherapyFamily
+
+        expected_kinds = set(KIND_MODELS) | {
+            k for k, s in DOMAIN_SPECS.items()
+            if s["domain"] in ("brain", "assessment", "core", "dsm", "therapy", "history")
+        }
+        for kind in expected_kinds:
+            routes = _PUBLIC_SURFACE_ROUTES[kind]
+            if routes["search"] is not None and not kind.endswith("-source"):
+                self.assertTrue(_SEARCH_FIELDS.get(kind), f"Missing _SEARCH_FIELDS for {kind}")
+            if routes["graph"] is not None and not kind.endswith("-source"):
+                self.assertTrue(_GRAPH_FIELDS.get(kind), f"Missing _GRAPH_FIELDS for {kind}")
+
+        cat = Category.objects.create(slug="w17-retarget-cat", name_en="Cat")
+        dis = Disorder.objects.create(slug="w17-retarget-dis", name_en="Dis", category=cat, is_active=True)
+        fam = TherapyFamily.objects.create(slug="w17-retarget-fam", name_en="Fam")
+        t_vis = Therapy.objects.create(
+            slug="w17-vis-therapy", name_en="Visible Therapy", family=fam,
+            is_active=True, review_status="reviewed",
+        )
+        t_hid = Therapy.objects.create(
+            slug="w17-hid-therapy", name_en="Hidden Therapy", family=fam,
+            is_active=False, review_status="unreviewed",
+        )
+        link = TherapyDisorder.objects.create(therapy=t_vis, disorder=dis, clinical_role="first_line")
+        base_digest = digest(canonical_snapshot("therapy-disorder", link))
+        t_state = ContentState.objects.create(
+            kind="therapy-disorder", canonical_pk=link.pk, canonical_digest=base_digest,
+        )
+        t_payload = {"therapy": t_hid.pk}
+        t_rev = ContentRevision.objects.create(
+            state=t_state, sequence=1, base_version=0, base_digest=base_digest,
+            payload=t_payload, payload_digest=digest(t_payload),
+            dependency_digest=digest({}), actor=self.owner, status="draft",
+        )
+        t_state.current_revision, t_state.version = t_rev, 1
+        t_state.save(update_fields=["current_revision", "version"])
+        ids, resolution = _root_candidates("therapy-disorder", t_state)
+        self.assertEqual(resolution, "resolved")
+        self.assertEqual(ids, tuple(sorted((t_vis.pk, t_hid.pk))))
+        witness = public_root_witnesses("therapy", [{"kind": "therapy-disorder"}], [t_state])[0]
+        self.assertEqual(witness["root_type"], "therapy")
+        self.assertEqual(witness["root_count"], 2)
+        self.assertEqual(witness["visible_count"], 1)
+        self.assertEqual(witness["status"], "mixed_public_roots")
+        self.assertFalse(witness["post_apply_projection_available"])
+        self.assertEqual(TherapyDisorder.objects.get(pk=link.pk).therapy_id, t_vis.pk)

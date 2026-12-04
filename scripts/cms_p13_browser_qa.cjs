@@ -163,10 +163,10 @@ async function learnerRequest(page,token,route,body){
     'W13 Persian source form persists private claim locator without review or learner writes');
   await w13Form.getByText(/منبع ثبت‌شده، بازبینی علمی انجام نشده/).waitFor();
   const selectedForExport=await request(owner,'/learning/transfer/selection/?kind=quiz');
-  const w13Entry=selectedForExport.data.results.find(row=>row.resource_id===id);
-  assert(w13Entry,'W13 quiz must appear in the private transfer selection');
+  check(selectedForExport.status===200&&!selectedForExport.data.results.some(row=>row.resource_id===id),
+    'W13 picker excludes a source-bound quiz without exposing its citation');
   const w13Export=await request(owner,'/learning/transfer/export/',{
-    items:[{kind:'quiz',resource_id:id,etag:w13Entry.etag}],request_key:crypto.randomUUID()
+    items:[{kind:'quiz',resource_id:id,etag:changed.etag}],request_key:crypto.randomUUID()
   });
   check(w13Export.status===409&&w13Export.data.code==='LEARNING_EVIDENCE_TRANSFER_UNSUPPORTED',
     'W13 v1 transfer refuses to silently drop an attached source locator');
@@ -402,6 +402,12 @@ async function learnerRequest(page,token,route,body){
   check(await owner.getByRole('heading',{name:'پایان‌یافته',exact:true}).count()===1,'Import job detail displays final native worker result and fresh IDs');
   await owner.goto(origin+'/admin-console/content/learning-transfer');
   const exportSection=owner.getByRole('heading',{name:'خروجی خصوصی از نسخه‌های انتخاب‌شده',exact:true}).locator('..');
+  const importedQuiz=created.find(item=>item.kind==='quiz');
+  const importedQuizSelection=await request(owner,'/learning/transfer/selection/?kind=quiz');
+  const importedQuizRow=importedQuizSelection.data.results.find(row=>row.resource_id===importedQuiz.resource_id);
+  await exportSection.getByText(importedQuizRow.label,{exact:true}).waitFor();
+  check(await exportSection.getByText('P13 saved fictional title',{exact:true}).count()===0,
+    'Rendered transfer picker offers imported evidence-free quiz but excludes source-bound draft');
   for(const item of created){
     await exportSection.getByLabel('نوع محتوا برای خروجی').selectOption(item.kind);
     const selection=await request(owner,'/learning/transfer/selection/?kind='+item.kind);

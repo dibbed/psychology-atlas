@@ -39,7 +39,7 @@ export default function SettingsCatalog(){
     {loading&&!snapshot&&<CmsState loading/>}
     {snapshot&&<section className="card stack" aria-label="تنظیم نسخه‌دار سیاست بازبینی">
       <h2>سیاست بازبینی پیشنهادهای محتوای مرجع</h2>
-      <p>حوزهٔ مصرف‌کننده: <strong>Core Review</strong>، مسیر واقعی <code dir="ltr">ReviewPolicy.mode</code></p>
+      <p>حوزهٔ مصرف‌کننده: <strong>چرخهٔ مشترک بررسی محتوای مرجع</strong>، مسیر واقعی <code dir="ltr">ReviewPolicy.mode</code></p>
       <p>مقدار ثبت‌شده: <strong>{modeName[snapshot.mode]}</strong></p>
       <p>نسخهٔ فعلی: <strong>{snapshot.version.toLocaleString("fa-IR")}</strong>؛
         تغییرهای ثبت‌شده: {snapshot.history.count.toLocaleString("fa-IR")}</p>
@@ -47,6 +47,26 @@ export default function SettingsCatalog(){
       <a className="button secondary" href="/admin-console/reviews/policy">دیدن تاریخچه و ویرایش کنترل‌شده با MFA</a>
       <p className="muted">ویرایش از مسیر موجود با کنترل نسخه، دلیل معتبر و MFA انجام می‌شود. بازگشت به مقدار قبلی نیز در صورت مجازبودن تنها با ثبت نسخهٔ تازه ممکن است؛ سابقه پاک نمی‌شود. این صفحه امکان اجرای خودکار بازگشت، تأیید علمی یا تغییر حقوق انتشار ندارد.</p>
     </section>}
+    <section className="card stack" aria-label="تنظیم مهلت اداری بازبینی">
+      <h2>مهلت و هشدار اداری بازبینی</h2>
+      <p>مصرف‌کنندهٔ واقعی: صف و جزئیات پیشنهادهای ارسال‌شده با وظیفهٔ باز. این مهلت صرفاً هشدار اداری است و اعتبار علمی یا حق انتشار را تغییر نمی‌دهد.</p>
+      <a className="button secondary" href="/admin-console/settings/review-deadline">دیدن وضعیت و تنظیم مهلت با MFA</a>
+    </section>
+    <section className="card stack" aria-label="اطلاعیه عمومی نسخه‌دار">
+      <h2>اطلاعیه و پیام نگهداری عمومی</h2>
+      <p>مصرف‌کنندهٔ واقعی: پوستهٔ عمومی اطلس. فقط نمایش پیام، بدون توقف سرویس یا تغییر محتوای مرجع.</p>
+      <a className="button secondary" href="/admin-console/settings/system-notice">مدیریت اطلاعیه با MFA</a>
+    </section>
+    <section className="card stack" aria-label="محدودیت‌های ورود و خروج داده">
+      <h2>محدودیت‌های ورود و خروج داده</h2>
+      <p>مصرف‌کنندهٔ واقعی: پذیرش بارگذاری فایل، خروجی پژوهشی و خروجی آموزشی جدید. فایل‌ها و کارهای پذیرفته‌شده محفوظ می‌مانند.</p>
+      <a className="button secondary" href="/admin-console/settings/transfer-limits">مدیریت محدودیت‌ها با MFA</a>
+    </section>
+    <section className="card stack" aria-label="نگهداری دادهٔ شخصی و سرکوب بازیابی">
+      <h2>سیاست نگهداری دادهٔ شخصی و سرکوب بازیابی</h2>
+      <p>مصرف‌کنندهٔ واقعی: پیش‌نمایش و اجرای پاک‌سازی حریم خصوصی و پنجرهٔ مسدودسازی بازگشت حساب در بازیابی بکاپ، با رعایت Legal Hold.</p>
+      <a className="button secondary" href="/admin-console/settings/retention">مدیریت نگهداری و سرکوب با MFA</a>
+    </section>
     <section className="card stack">
       <h2>تنظیمات دیگر</h2>
       <p className="muted">برای سایر حوزه‌ها هنوز تنظیم نسخه‌دار با مصرف‌کننده و اثر Preview و Rollback کامل تأیید نشده است؛ بنابراین تنظیم ساختگی در کاتالوگ نمایش داده نمی‌شود. این وضعیت به معنی آمادگی کامل P19 نیست.</p>

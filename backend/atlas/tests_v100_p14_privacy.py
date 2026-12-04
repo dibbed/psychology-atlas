@@ -123,11 +123,37 @@ class CMSPurposePrivacyTests(PrivacyFixture, TestCase):
         self.assertEqual(self.post(self.client, self.route, self.body).status_code, 200)
         self.assertEqual(list(UserNote.objects.order_by("pk").values()), before)
 
+    def test_account_summary_is_subject_bound_count_only_and_redacted(self):
+        body = {**self.body, "scope": "account_summary"}
+        self.assertEqual(self.post(self.client, self.route, body).status_code, 403)
+        self.assertEqual(self.post(self.client, self.route, {**body, "page": 2}).status_code, 400)
+        self.authorize()
+        self.assertEqual(self.post(self.client, self.route, self.body).status_code, 200)
+        self.authorize(target=self.scoped.pk)
+        self.assertEqual(self.post(self.client, f"users/{self.scoped.pk}/privacy/read/", self.body).status_code, 200)
+        self.authorize(body)
+        self.assertEqual(self.post(self.client, f"users/{self.scoped.pk}/privacy/read/", body).status_code, 403)
+        response = self.post(self.client, self.route, body)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertIn("no-store", response.headers.get("Cache-Control", ""))
+        result = response.json()["results"][0]
+        self.assertEqual(result["disorder_notes"], 1)
+        self.assertEqual(result["concept_notes"], 0)
+        self.assertEqual(len(result["recent_support_actions"]), 1)
+        self.assertEqual(set(result["recent_support_actions"][0]), {"category", "created_at"})
+        self.assertEqual(result["recent_support_actions"][0]["category"], "private_read")
+        self.assertNotIn(self.note.body, response.content.decode())
+        self.assertNotIn("Synthetic other subject note", response.content.decode())
+        self.assertNotIn(self.body["case_ref"], response.content.decode())
+        self.assertEqual(AdminAuditEvent.objects.filter(action="privacy.read.account_summary", target_id=self.normal.pk).count(), 1)
+        self.assertEqual(self.post(self.client, self.route, body).status_code, 403)
+        self.assertNotIn("disorder_notes", self.client.get(BASE + f"users/{self.normal.pk}/").json())
+
     def test_scope_catalog_requires_independent_user_and_privacy_grants(self):
         from .cms_privacy import SCOPES
         response = self.client.get(BASE + "users/privacy/schema/")
         self.assertEqual(response.status_code, 200, response.content[:300])
-        self.assertEqual({row["key"] for row in response.json()["scopes"]}, set(SCOPES))
+        self.assertEqual({row["key"] for row in response.json()["scopes"]}, set(SCOPES) | {"account_summary"})
         self.assertTrue(all(row["label"] and row["label"] != row["key"] for row in response.json()["scopes"]))
         restricted = self.user("privacy-no-user-scope", staff=True, caps=("cms_enter", "cms_privacy_sensitive_read"))
         self.assertEqual(self.sign_in(restricted).get(BASE + "users/privacy/schema/").status_code, 403)

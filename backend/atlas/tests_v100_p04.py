@@ -566,6 +566,37 @@ class ReviewAPITests(ReviewFixture, TransactionTestCase):
         self.code(self.post(self.client, "reviews/policy/", data, etag='"1"'), "POLICY_UNCHANGED", 409)
         self.assertEqual(ReviewPolicyRevision.objects.count(), 1)
 
+    def test_policy_effect_preview_and_explicit_historical_rollback(self):
+        self.approved()
+        before = list(ReviewDecision.objects.order_by("pk").values())
+        data = {"mode": "two_person", "reason": "TEAM_POLICY"}
+        preview_path = "reviews/policy/preview/"
+        self.code(self.post(self.signed(self.source_reviewer), preview_path, data, etag='"0"'), "PERMISSION_DENIED")
+        self.code(self.post(self.client, preview_path, data, etag='"1"'), "STALE_REVISION", 412)
+        preview = self.ok(self.post(self.client, preview_path, data, etag='"0"'))
+        self.assertEqual(preview["current_version"], 0)
+        self.assertEqual(preview["affected_tasks"], 2)
+        self.assertEqual(preview["affected_records"], 1)
+        self.assertFalse(preview["public_write"])
+        self.assertFalse(preview["prior_approval_validity_proven"])
+        self.assertEqual(ReviewPolicy.objects.get(pk=1).version, 0)
+        self.assertFalse(ReviewPolicyRevision.objects.exists())
+        self.ok(self.policy_change("two_person"))
+        rollback = {"mode": "solo_owner", "reason": "OWNER_OPERATION", "restores_version": 0}
+        self.code(self.post(self.client, preview_path, {**rollback, "restores_version": 1}, etag='"1"'), "INVALID_POLICY", 400)
+        self.assertEqual(self.ok(self.post(self.client, preview_path, rollback, etag='"1"'))["restores_version"], 0)
+        self.code(self.post(self.client, "reviews/policy/", rollback, etag='"1"'), "STEP_UP_REQUIRED")
+        self.step_up(self.client, self.owner, "review_policy", 1, rollback)
+        self.ok(self.post(self.client, "reviews/policy/", rollback, etag='"1"'))
+        self.assertEqual(ReviewPolicyRevision.objects.get(version=2).restores_version, 0)
+        self.assertEqual(ReviewPolicy.objects.get(pk=1).mode, "solo_owner")
+        self.assertIn("POLICY_CHANGED", self.detail()["approval"]["blockers"])
+        self.assertEqual(list(ReviewDecision.objects.order_by("pk").values()), before)
+        self.code(self.post(self.client, "reviews/policy/", rollback, etag='"1"'), "STALE_REVISION", 412)
+        history = self.client.get(BASE + "reviews/policy/").json()["history"]["results"]
+        self.assertEqual(history[0]["restores_version"], 0)
+        self.assertIsNone(history[1]["restores_version"])
+
     def test_policy_version_invalidates_approvals_and_toggling_back_never_revives_them(self):
         self.approved()
         decisions = list(ReviewDecision.objects.order_by("pk").values())

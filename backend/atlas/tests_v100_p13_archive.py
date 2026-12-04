@@ -139,6 +139,39 @@ class LearningArchiveTests(SecurityFixture, TestCase):
         self.assertEqual(self.post(self.client_owner, f"learning/archive/quiz/{other.pk}/",
             self.body, etag=tag).status_code, 409)
 
+    def test_archive_replay_is_actor_bound_for_every_learning_kind(self):
+        from .cms_learning_lifecycle_models import LearningArchiveReceipt
+        from .cms_models import AdminAuditEvent
+        from .cms_audit import attribution
+
+        other = self.user("archive-other-operator", staff=True,
+            caps=("cms_enter", "cms_learning_view", "cms_learning_archive"))
+        foreign = self.sign_in(other)
+        for kind, item, path in self.learning_items():
+            with self.subTest(kind=kind):
+                tag = self.client_owner.get(BASE + path)["ETag"]
+                body = {"reason": "CONTENT_ARCHIVE", "idempotency_key": str(uuid.uuid4())}
+                route = f"learning/archive/{kind}/{item.pk}/"
+                self.step_up(self.client_owner, self.owner, "learning_archive", item.pk,
+                    {"kind": kind, "etag": int(tag.strip('"')), **body})
+                result = self.post(self.client_owner, route, body, etag=tag)
+                self.assertEqual(result.status_code, 200, result.content[:300])
+                receipt = LearningArchiveReceipt.objects.get(pk=result.json()["receipt_id"])
+                self.assertEqual(receipt.actor_ref, attribution(self.owner.pk))
+                before = list(type(item).objects.filter(pk=item.pk).values())
+                count = AdminAuditEvent.objects.filter(action="learning.archived").count()
+                denied = self.post(foreign, route, body, etag=tag)
+                self.assertEqual(denied.status_code, 409, denied.content[:300])
+                self.assertEqual(denied.json()["code"], "IDEMPOTENCY_CONFLICT")
+                self.assertNotIn("receipt_id", denied.json())
+                retry = self.post(self.client_owner, route, body, etag=tag)
+                self.assertEqual(retry.status_code, 200, retry.content[:300])
+                self.assertFalse(retry.json()["newly_archived"])
+                self.assertEqual(retry.json()["receipt_id"], receipt.pk)
+                self.assertEqual(list(type(item).objects.filter(pk=item.pk).values()), before)
+                self.assertEqual(AdminAuditEvent.objects.filter(action="learning.archived").count(), count)
+        self.assertEqual(LearningArchiveReceipt.objects.count(), 4)
+
     def test_receipt_or_audit_failure_rolls_back_item_and_step_up(self):
         from .cms_learning_lifecycle_models import LearningArchiveReceipt
         from .cms_models import AdminAuditEvent
@@ -431,7 +464,7 @@ class LearningArchiveConcurrencyTests(SecurityFixture, TransactionTestCase):
                     close_old_connections()
                     def observe_lock(execute, sql, params, many, context):
                         if ("FOR UPDATE" in sql and item._meta.db_table in sql) or (
-                                kind in {"daily", "distortions"} and "pg_advisory_xact_lock" in sql):
+                                "pg_advisory_xact_lock" in sql):
                             started.set()
                         return execute(sql, params, many, context)
                     try:
@@ -463,7 +496,7 @@ class LearningArchiveConcurrencyTests(SecurityFixture, TransactionTestCase):
                         type(item).objects.select_for_update().get(pk=item.pk)
                         future = executor.submit(learner_write)
                         self.assertTrue(started.wait(5))
-                        # The held canonical row forces the already-admitted learner to wait.
+                        # The held policy and canonical row force the admitted learner to wait.
                         self.assertFalse(future.done())
                         archive_learning(self.owner.pk, session_id, kind, item.pk,
                                          expected, body, uuid.uuid4())

@@ -68,9 +68,28 @@ class AdminJob(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("actor_ref", "request_key"), name="uq_cms_job_request"),
             models.CheckConstraint(condition=models.Q(status__in=("queued", "running", "succeeded", "failed", "cancelled", "reconciling")), name="ck_cms_job_status"),
-            models.CheckConstraint(condition=models.Q(kind__in=("research_intake", "research_export", "artifact_cleanup", "learning_import", "learning_export", "privacy_export")), name="ck_cms_job_kind"),
+            models.CheckConstraint(condition=models.Q(kind__in=("research_intake", "research_export", "artifact_cleanup", "learning_import", "learning_export", "privacy_export", "privacy_erase")), name="ck_cms_job_kind"),
         ]
         indexes = [models.Index(fields=("status", "available_at"), name="cms_job_claim_idx")]
+
+
+class ResearchPromotionBinding(AppendOnlyModel):
+    """Explicit, versioned private linkage, not authority to publish."""
+    record = models.ForeignKey("ResearchRecord", on_delete=models.PROTECT, related_name="cms_promotion_bindings")
+    state = models.ForeignKey("ContentState", on_delete=models.PROTECT, related_name="research_promotion_bindings")
+    draft = models.ForeignKey("ContentRevision", on_delete=models.PROTECT)
+    stage = models.ForeignKey("ResearchRecordDecision", on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    actor_ref = models.CharField(max_length=64)
+    request_key = models.UUIDField(unique=True)
+    snapshot = models.JSONField()
+    snapshot_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(AppendOnlyModel.Meta):
+        abstract = False
+        indexes = [models.Index(fields=("state", "-id"), name="cms_promote_state_idx"),
+                   models.Index(fields=("record", "-id"), name="cms_promote_record_idx")]
 
 
 class ResearchRecordDecision(AppendOnlyModel):

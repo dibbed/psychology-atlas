@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError as ModelValidationError
 
 from .cms_audit import attribution
 from .cms_content import digest
-from .cms_content_models import ContentState
+from .cms_content_models import ContentRevision, ContentState
 from .cms_domains import DOMAIN_SPECS, dependency_snapshot
 from .cms_models import AdminAuditEvent
 from .cms_policy import CMSFailure, effective_permissions, policy_lock, require
@@ -17,10 +17,11 @@ from .cms_publication_manifest import _validated_manifest
 from .cms_publication_plan_models import PublicationFrozenManifest, PublicationManifestAttestation
 from .cms_publication_selection import _resolve, _uuid, MAX_RIGHTS_SOURCES
 from .cms_review_models import ReviewPolicy
-from .cms_sessions import current_session
+from .cms_sessions import consume_step_up, current_session
 
 
 KINDS = ("source", "scientific", "rights")
+ATTESTATION_STEP_UP = "publication_attestation"
 _MATERIALS = {"metadata", "text", "translation", "item", "instruction", "manual", "questionnaire"}
 _PUBLIC_STATUS = "attestations_recorded_not_publication_clearance"
 
@@ -115,12 +116,30 @@ def _receipt(row, *, recovered=False):
     }
 
 
+def _review_subject_authors(plan):
+    authors = {plan.actor_id}
+    selection = plan.dossier.selection
+    if selection.domain == "learning":
+        from .cms_learning_authors import learning_authors
+        authors.update((selection.actor_id, plan.dossier.actor_id))
+        for item in selection.selection["items"]:
+            authors.update(learning_authors(item["kind"], item["resource_id"]))
+    else:
+        # Match P04: submitted/review transitions do not erase earlier draft authorship.
+        authors.update(ContentRevision.objects.filter(
+            state_id__in=[item["resource_id"] for item in selection.selection["items"]],
+            status="draft", actor__isnull=False,
+        ).values_list("actor_id", flat=True).distinct())
+    return authors
+
+
 def _latest_states(plan):
     latest = {}
     for row in plan.attestations.order_by("-pk"):
         if row.kind not in latest:
             latest[row.kind] = row
     policy = ReviewPolicy.objects.select_for_update().get(pk=1)
+    authors = _review_subject_authors(plan) if latest else set()
     eligible = {}
     for kind, row in latest.items():
         reviewer = get_user_model().objects.filter(
@@ -138,7 +157,7 @@ def _latest_states(plan):
             rights <= effective_permissions(reviewer) and
             row.manifest_digest == plan.manifest_digest and
             row.policy_version == policy.version and row.policy_mode == policy.mode and
-            (row.actor_id != plan.actor_id or
+            (row.actor_id not in authors or
              (policy.mode == "solo_owner" and "cms_owner" in effective_permissions(reviewer)))
         )
     return latest, eligible
@@ -176,7 +195,7 @@ def read_attestations(actor_id, session_id, plan_id):
         }
 
 
-def record_attestation(actor_id, session_id, plan_id, data, request_id):
+def _attestation_request_key(data):
     if type(data) is not dict or set(data) != {
         "kind", "outcome", "manifest_digest", "request_key",
         "evidence_source_ids", "rights_scope", "evidence_reference",
@@ -211,6 +230,23 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
             raise CMSFailure("INVALID_INPUT", 400)
     elif evidence or scope or reference:
         raise CMSFailure("INVALID_INPUT", 400)
+    return key
+
+
+def authorize_attestation_step_up(actor, session_id, plan_id, data):
+    """Validate the request and live review capability before issuing proof."""
+    _attestation_request_key(data)
+    plan = _context(actor, session_id, plan_id, kind=data["kind"], permission="approve")
+    if data["manifest_digest"] != plan.manifest_digest:
+        raise CMSFailure("MANIFEST_STALE", 412)
+
+
+def record_attestation(actor_id, session_id, plan_id, data, request_id):
+    key = _attestation_request_key(data)
+    kind, outcome = data["kind"], data["outcome"]
+    expected = data["manifest_digest"]
+    evidence, scope = data["evidence_source_ids"], data["rights_scope"]
+    reference = data["evidence_reference"]
 
     with policy_lock() as role_policy:
         review_policy = ReviewPolicy.objects.select_for_update().get(pk=1)
@@ -229,9 +265,10 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
                     previous.evidence_reference != reference):
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             return previous, False
-        if review_policy.mode == "two_person" and actor.pk == plan.actor_id:
+        self_review = actor.pk in _review_subject_authors(plan)
+        if review_policy.mode == "two_person" and self_review:
             raise CMSFailure("TWO_PERSON_REQUIRED", 409)
-        if review_policy.mode == "solo_owner" and actor.pk == plan.actor_id and "cms_owner" not in effective_permissions(actor):
+        if review_policy.mode == "solo_owner" and self_review and "cms_owner" not in effective_permissions(actor):
             raise CMSFailure("REVIEWER_CONFLICT", 409)
         if (role_policy.version != plan.manifest["policy_version"] or
                 plan.manifest.get("review_policy") != {
@@ -251,13 +288,14 @@ def record_attestation(actor_id, session_id, plan_id, data, request_id):
         current_session(session_id, actor)
         require(actor, "cms_publication_approve_" + plan.manifest["domain"])
         require(actor, "cms_review_decide_" + plan.manifest["domain"] + "_" + kind)
+        consume_step_up(session_id, actor, ATTESTATION_STEP_UP, str(plan.pk), data)
         row = PublicationManifestAttestation.objects.create(
             plan=plan, request_key=key, manifest_digest=expected, kind=kind,
             outcome=outcome, evidence_source_ids=evidence,
             rights_scope=scope, evidence_reference=reference,
             actor=actor, actor_ref=attribution(actor.pk),
             policy_version=review_policy.version, policy_mode=review_policy.mode,
-            self_review=actor.pk == plan.actor_id,
+            self_review=self_review,
         )
         AdminAuditEvent.objects.create(
             actor=actor, action="publication.attestation_recorded",

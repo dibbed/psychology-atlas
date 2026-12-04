@@ -34,10 +34,16 @@ IDENTITIES = {
 class Command(BaseCommand):
     help = "Read-only integrity audit of Recommendation V2 feedback events. Never repairs data."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--user-id", type=int)
+
     def handle(self, *args, **options):
         failures = []
         count = 0
-        rows = RecommendationFeedback.objects.order_by("id").iterator(chunk_size=1000)
+        rows = RecommendationFeedback.objects.order_by("id")
+        if options.get("user_id") is not None:
+            rows = rows.filter(user_id=options["user_id"])
+        rows = rows.iterator(chunk_size=1000)
         for row in rows:
             count += 1
             identity = IDENTITIES.get(row.recommendation_type)

@@ -1,15 +1,19 @@
 // Isolated, synthetic-only P12 Case Builder browser integration. Never uses the main DB.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn,execFileSync}=require('node:child_process');
+const net=require('node:net');
 let chromium;try{({chromium}=require('playwright'));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;({chromium}=require(path.join(os.tmpdir(),'atlas-p07-browser-tools/node_modules/playwright')));}
 const root=path.resolve(__dirname,'..'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-p12-browser-'));
 const out=process.env.CMS_QA_OUTPUT||path.join(root,'qa/p12-browser');
 fs.mkdirSync(out,{recursive:true});
 const py=process.env.CMS_QA_PYTHON||(process.platform==='win32'?path.join(root,'backend/.venv/Scripts/python.exe'):'python');
-const origin=process.env.CMS_QA_ORIGIN||'http://127.0.0.1:3000';
-const api=process.env.CMS_QA_API_ORIGIN||'http://127.0.0.1:8000';
-const env={...process.env,CMS_QA_PHASE:'p12',SQLITE_PATH:path.join(tmp,'cms-journey.sqlite3'),
-  DB_ENGINE:'sqlite',NEXT_PUBLIC_API_URL:api+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1'};
+let origin,api,env;
+const isolatedFront=path.join(tmp,'frontend');
+async function freePort(){
+  const server=net.createServer();
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;
+}
 const report={stage:'P12',status:'RUNNING',checks:[],screenshots:[],errors:[],
   limits:['Synthetic, fresh isolated SQLite only','Fictional review evidence confers no real scientific or legal approval','No existing user data or canonical database touched']};
 const processes=[];let browser;
@@ -75,6 +79,17 @@ function historySnapshot(){
   ].join('\n')],{env,encoding:'utf8'}));
 }
 (async()=>{try{
+  const [apiPort,frontPort]=await Promise.all([freePort(),freePort()]);
+  origin='http://127.0.0.1:'+frontPort;api='http://127.0.0.1:'+apiPort;
+  env={...process.env,CMS_QA_PHASE:'p12',SQLITE_PATH:path.join(tmp,'cms-journey.sqlite3'),
+    SQLITE_TEST_PATH:path.join(tmp,'test.sqlite3'),CMS_ARTIFACT_ROOT:path.join(tmp,'private'),
+    DB_ENGINE:'sqlite',NEXT_PUBLIC_API_URL:api+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1',NEXT_TELEMETRY_DISABLED:'1'};
+  const realFront=path.join(root,'frontend');
+  const excluded=new Set(['node_modules','.next','.git','.turbo','tsconfig.tsbuildinfo']);
+  fs.cpSync(realFront,isolatedFront,{recursive:true,filter:src=>!path.relative(realFront,src).split(path.sep).some(segment=>excluded.has(segment))});
+  fs.symlinkSync(path.join(realFront,'node_modules'),path.join(isolatedFront,'node_modules'),process.platform==='win32'?'junction':'dir');
+  execFileSync(process.execPath,[path.join(isolatedFront,'node_modules/next/dist/bin/next'),'build','--webpack'],{cwd:isolatedFront,env,timeout:540000,stdio:'pipe'});
+  check(fs.existsSync(path.join(isolatedFront,'.next','BUILD_ID')),'Fresh isolated production build without mutating original frontend');
   const fixture=JSON.parse(execFileSync(py,[path.join(root,'scripts/cms_browser_fixture.py')],{
     cwd:path.join(root,'backend'),env,encoding:'utf8',timeout:180000}));
   check(!!fixture.p12&&!!fixture.users.owner&&!!fixture.users.case_reader,
@@ -85,8 +100,8 @@ function historySnapshot(){
     'Nonempty scored case answers, quiz answers, activity and SRS exist before publication');
   const django=start(py,['manage.py','runserver','127.0.0.1:'+new URL(api).port,'--noreload'],path.join(root,'backend'),'django');
   await ready(api+'/api/admin/auth/csrf/',django);
-  const next=start(process.execPath,[path.join(root,'frontend/node_modules/next/dist/bin/next'),'start',
-    '-p',new URL(origin).port,'-H','127.0.0.1'],path.join(root,'frontend'),'next');
+  const next=start(process.execPath,[path.join(isolatedFront,'node_modules/next/dist/bin/next'),'start',
+    '-p',new URL(origin).port,'-H','127.0.0.1'],isolatedFront,'next');
   await ready(origin+'/admin-console',next);
   browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'chrome'}:{})});
   const ownerContext=await browser.newContext({viewport:{width:1280,height:850}});
@@ -118,8 +133,16 @@ function historySnapshot(){
   check(revisions.status===200&&!!draft&&revisions.data.current_revision_id===fixture.p12.revision,
     'Cloning keeps published revision selected and creates separate draft');
   const editor=owner.getByRole('heading',{name:'ویرایش ساختار CaseRevision (فقط Draft)'}).locator('..');
+  const canvas=editor.getByRole('region',{name:'نقشهٔ شاخه‌ای مراحل'});
+  check(await canvas.isVisible()&&await canvas.locator('svg path').count()>1,'Graph canvas draws actual directed connections');
+  await canvas.getByRole('button',{name:'مرحلهٔ بصری Fictional start'}).focus();
+  await owner.keyboard.press('Enter');
+  check(await canvas.getByRole('button',{name:'مرحلهٔ بصری Fictional start'}).getAttribute('aria-pressed')==='true','Graph node selection works with keyboard');
+  await editor.getByLabel('عنوان مرحلهٔ بصری').fill('P12 visual title');
+  check(await canvas.getByRole('button',{name:'مرحلهٔ بصری P12 visual title'}).count()===1,'Visual edits update the diagram and shared draft');
   const firstStep=editor.locator('form fieldset').nth(1).locator('details').first();
   await firstStep.locator('summary').click();
+  check(await firstStep.getByLabel('عنوان',{exact:true}).inputValue()==='P12 visual title','Structured fallback sees the same visual edit');
   await firstStep.getByLabel('عنوان',{exact:true}).fill('P12 updated fictional start');
   check(await owner.getByText('تغییر ذخیره‌نشده دارید.').count()>0,
     'Unsaved graph edit is visible before navigation');
@@ -127,6 +150,19 @@ function historySnapshot(){
   await owner.getByRole('button',{name:'بازرسی همین نسخه'}).last().click();
   check(await firstStep.getByLabel('عنوان',{exact:true}).inputValue()==='P12 updated fictional start',
     'Canceling navigation preserves unsaved graph edits');
+  const beforeCycle=await query(owner,prefix+draft.revision_id+'/graph/');
+  const target=editor.getByLabel(/^مقصد اتصال 1 /);
+  const oldTarget=await target.inputValue();
+  const entryKey=beforeCycle.data.steps.find(s=>s.id===beforeCycle.data.entry_step_id).stable_key;
+  await target.selectOption(entryKey);
+  const rejectedWrite=owner.waitForResponse(r=>r.url().replace(/\/$/,'').endsWith(prefix+draft.revision_id+'/graph/edit')&&r.request().method()==='POST'&&r.status()===409);
+  await editor.getByRole('button',{name:'ذخیرهٔ ساختار Draft'}).click();
+  check((await (await rejectedWrite).json()).code==='GRAPH_CYCLE','Server rejects visual cycle');
+  await editor.getByRole('alert').waitFor();
+  check(await editor.getByRole('alert').evaluate(el=>el===document.activeElement),'Graph error receives keyboard focus');
+  const afterCycle=await query(owner,prefix+draft.revision_id+'/graph/');
+  check(afterCycle.data.revision_digest===beforeCycle.data.revision_digest,'Cycle rejection leaves persisted graph unchanged');
+  await target.selectOption(oldTarget);
   const graphWrite=owner.waitForResponse(r=>r.url().replace(/\/$/,'').endsWith(prefix+draft.revision_id+'/graph/edit')&&r.request().method()==='POST'&&!(r.status()>=300&&r.status()<400));
   await editor.getByRole('button',{name:'ذخیرهٔ ساختار Draft'}).click();
   const graphResponse=await graphWrite;

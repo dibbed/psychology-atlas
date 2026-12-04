@@ -13,12 +13,14 @@ from .cms_learning_fingerprint import KIND_MODELS
 from .cms_policy import CMSFailure, policy_lock, require
 from .cms_publication_surface_parity import public_root_witnesses
 from .cms_publication_preparation import _owned_dossier, verify_preparation
+from .cms_publication_selection_models import PublicationCandidateSelection
 from .cms_sessions import current_session
 
 
 # Explicitly limited to short identity fields already present on the exact
 # selected version. Source metadata, raw notes and other texts are not copied.
 _DISPLAY_FIELDS = ("slug", "key", "name_en", "name_fa", "label", "title")
+SUPPORTED_DOMAINS = frozenset(PublicationCandidateSelection.Domain.values)
 
 # Reader topology is a private impact *hint* only, not a serializer or proof
 # that a draft would be published. Unknown consumers must remain unknown.
@@ -109,7 +111,82 @@ _ANATOMY = "/api/brain-anatomy/{slug}/"
 _ASSESSMENT = "/api/assessments/{slug}/"
 _SEARCH = "/api/search/"
 _GRAPH = "/api/concept-map/"
+_DISORDER = "/api/disorders/{slug}/"
+_DISORDER_COMPARE = "/api/disorders/compare/"
+_CONCEPT = "/api/concepts/{slug}/"
+_DSM = "/api/dsm/records/{master_id}/"
+_DSM_GRAPH = "/api/dsm/graph/"
+_THERAPY = "/api/therapies/{slug}/"
+_TECHNIQUE = "/api/techniques/{slug}/"
+_THERAPY_COMPARE = "/api/therapies/compare/"
+_THERAPY_TAXONOMY = "/api/therapies/taxonomy/"
+_CORE_DISORDER_READERS = {"detail": _DISORDER, "compare": _DISORDER_COMPARE}
+_CORE_CONCEPT_READERS = {"detail": _CONCEPT}
+_EDITORIAL_ROUTES = {
+    "category": {"list": "/api/categories/"},
+    "disorder": {**_CORE_DISORDER_READERS, "list": "/api/disorders/", "search": _SEARCH, "graph": _GRAPH},
+    "symptom": {**_CORE_DISORDER_READERS, "search": _SEARCH, "graph": _GRAPH},
+    "disorder-symptom": {**_CORE_DISORDER_READERS, "search": _SEARCH, "graph": _GRAPH},
+    "differential-relationship": _CORE_DISORDER_READERS,
+    "disorder-source": _CORE_DISORDER_READERS,
+    "concept": {**_CORE_CONCEPT_READERS, "list": "/api/concepts/", "search": _SEARCH, "graph": _GRAPH},
+    "concept-relationship": {**_CORE_CONCEPT_READERS, "graph": _GRAPH},
+    "concept-alias": {**_CORE_CONCEPT_READERS, "search": _SEARCH},
+    "concept-relationship-source": _CORE_CONCEPT_READERS,
+    "concept-symptom": {**_CORE_CONCEPT_READERS, "graph": _GRAPH},
+    "concept-symptom-source": _CORE_CONCEPT_READERS,
+    "disorder-concept": {**_CORE_DISORDER_READERS, "graph": _GRAPH},
+    "concept-source": _CORE_CONCEPT_READERS,
+    "dsm-corpus": {"list": "/api/dsm/records/", "detail": "/api/dsm/overview/", "graph": _DSM_GRAPH},
+    "dsm-record": {"list": "/api/dsm/records/", "detail": _DSM, "graph": _DSM_GRAPH},
+    "dsm-record-relation": {"detail": _DSM, "graph": _DSM_GRAPH},
+    "therapy-family": {"list": _THERAPY_TAXONOMY},
+    "therapy-classification": {"list": _THERAPY_TAXONOMY},
+    "therapy": {"list": "/api/therapies/", "detail": _THERAPY, "compare": _THERAPY_COMPARE, "search": _SEARCH, "graph": _GRAPH},
+    "technique": {"list": "/api/techniques/", "detail": _TECHNIQUE, "search": _SEARCH, "graph": _GRAPH},
+    "therapy-classification-link": {"detail": _THERAPY, "compare": _THERAPY_COMPARE},
+    "therapy-disorder": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-technique": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-concept": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "technique-concept": {"detail": _TECHNIQUE, "graph": _GRAPH},
+    "therapy-alias": {"detail": _THERAPY, "search": _SEARCH, "compare": _THERAPY_COMPARE},
+    "technique-alias": {"detail": _TECHNIQUE, "search": _SEARCH},
+    "therapy-source": {"detail": _THERAPY, "compare": _THERAPY_COMPARE},
+    "technique-source": {"detail": _TECHNIQUE},
+    "therapy-technique-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-disorder-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "therapy-concept-source": {"detail": _THERAPY, "graph": _GRAPH, "compare": _THERAPY_COMPARE},
+    "technique-concept-source": {"detail": _TECHNIQUE, "graph": _GRAPH},
+}
+from .cms_history_domains import FIELDS as HISTORY_FIELDS
+
+_PSYCHOLOGIST = "/api/psychologists/{slug}/"
+_THEORY = "/api/theories/{slug}/"
+_TIMELINE = "/api/timeline/{slug}/"
+for kind in HISTORY_FIELDS:
+    root = "timeline-event" if kind.startswith("timeline-") else kind.split("-")[0]
+    detail = {"psychologist": _PSYCHOLOGIST, "theory": _THEORY, "timeline-event": _TIMELINE}[root]
+    routes = {"detail": detail}
+    if kind == root:
+        routes.update(list=detail.replace("{slug}/", ""), search=_SEARCH, graph=_GRAPH)
+    elif kind.endswith("-alias"):
+        routes["search"] = _SEARCH
+    elif kind not in {"psychologist-source", "theory-source", "timeline-event-source"}:
+        routes["graph"] = _GRAPH
+    _EDITORIAL_ROUTES[kind] = routes
+
+_EDITORIAL_READER_NAMES = {
+    _PSYCHOLOGIST: "psychologist_detail", _THEORY: "theory_detail", _TIMELINE: "timeline_detail",
+    _DISORDER: "disorder_detail", _DISORDER_COMPARE: "compare_disorders",
+    _CONCEPT: "concept_detail", _SEARCH: "global_search", _GRAPH: "atlas_graph",
+    _DSM: "dsm_record_detail", _DSM_GRAPH: "dsm_graph", "/api/dsm/overview/": "dsm_overview",
+    _THERAPY: "therapy_detail", _TECHNIQUE: "technique_detail", _THERAPY_COMPARE: "compare_therapies",
+}
+_PUBLIC_READER_PATHS.update({kind: {
+    surface: _EDITORIAL_READER_NAMES[route] for surface, route in routes.items() if surface != "list"
+} for kind, routes in _EDITORIAL_ROUTES.items()})
 _PUBLIC_SURFACE_ROUTES = {
+    **_EDITORIAL_ROUTES,
     "brain-anatomical-entity": {
         "list": "/api/brain-anatomy/", "detail": _ANATOMY,
         "search": _SEARCH, "graph": _GRAPH,
@@ -190,15 +267,31 @@ _SAFE_FIELD_NAMES = frozenset((
     "authorization_status", "license_status", "availability",
     "measurement_property", "statistic", "publication_year",
     "administration", "informant", "population", "sort_order",
+    "family", "classification", "therapy", "technique", "clinical_role", "evidence_basis", "role",
+    "psychologist", "related_psychologist", "theory", "related_theory", "event",
+    "relationship_type", "date_precision", "date_text", "year_start", "year_end", "exact_date", "title_en", "title_fa",
+    "master_id", "linked_disorder", "source_concept", "target_concept",
 ))
 _SEARCH_FIELDS = {
+    "disorder": {"slug", "name_en", "name_fa"},
+    "symptom": {"slug", "name_en", "name_fa"},
+    "concept": {"slug", "name_en", "name_fa"},
+    "concept-alias": {"text"},
     "brain-anatomical-entity": {"slug", "name_en", "name_fa"},
     "brain-anatomical-alias": {"text", "language", "alias_type"},
     "assessment-instrument": {"slug", "name_en", "name_fa"},
     "assessment-version": {"key", "label"},
     "assessment-alias": {"text", "language", "alias_type"},
+    "therapy": {"slug", "name_en", "name_fa"},
+    "technique": {"slug", "name_en", "name_fa"},
+    "therapy-alias": {"text", "language", "alias_type"},
+    "technique-alias": {"text", "language", "alias_type"},
+    "disorder-symptom": {"disorder", "symptom"},
 }
 _GRAPH_FIELDS = {
+    "disorder": {"slug", "name_en", "name_fa"},
+    "symptom": {"slug", "name_en", "name_fa"},
+    "concept": {"slug", "name_en", "name_fa", "kind"},
     "brain-anatomical-entity": {"slug", "name_en", "name_fa", "kind", "laterality"},
     "brain-anatomical-alias": {"text", "language", "alias_type", "entity"},
     "brain-network": {"slug", "name_en", "name_fa", "kind"},
@@ -209,7 +302,29 @@ _GRAPH_FIELDS = {
     "assessment-instrument": {"slug", "name_en", "name_fa"},
     "assessment-alias": {"text", "instrument", "version"},
     "assessment-relation": {"version", "concept", "symptom", "disorder", "predicate"},
+    "concept-relationship": {"source_concept", "target_concept", "relationship_type"},
+    "concept-symptom": {"concept", "symptom", "relationship_type"},
+    "disorder-symptom": {"disorder", "symptom"},
+    "disorder-concept": {"disorder", "concept", "role"},
+    "dsm-corpus": {"key", "title"},
+    "dsm-record": {"master_id", "name_en", "name_fa", "linked_disorder"},
+    "dsm-record-relation": {"relationship_type"},
+    "therapy": {"slug", "name_en", "name_fa", "family"},
+    "technique": {"slug", "name_en", "name_fa"},
+    "therapy-disorder": {"therapy", "disorder", "clinical_role", "evidence_basis"},
+    "therapy-technique": {"therapy", "technique", "role"},
+    "therapy-concept": {"therapy", "concept", "relationship_type"},
+    "technique-concept": {"technique", "concept", "relationship_type"},
 }
+
+
+for kind in ("psychologist", "theory", "timeline-event", "psychologist-alias", "theory-alias"):
+    _SEARCH_FIELDS[kind] = ({"text"} if kind.endswith("-alias") else
+                            {"slug", "title_en", "title_fa", "date_text"} if kind == "timeline-event" else
+                            {"slug", "name_en", "name_fa"})
+for kind, (_, _, fields) in HISTORY_FIELDS.items():
+    if "graph" in _EDITORIAL_ROUTES[kind]:
+        _GRAPH_FIELDS[kind] = set(fields) & _SAFE_FIELD_NAMES
 
 
 def _candidate_footprint(kind, domain, *, state=None):
@@ -232,6 +347,11 @@ def _candidate_footprint(kind, domain, *, state=None):
         raise CMSFailure("CANDIDATE_PREVIEW_UNVERIFIABLE", 409)
     revision = state.current_revision
     baseline = {}
+    action = "create" if state.canonical_pk is None else "update"
+    if revision.intent == "archive":
+        if state.canonical_pk is None:
+            raise CMSFailure("CANDIDATE_PREVIEW_UNVERIFIABLE", 409)
+        action = "archive"
     if state.canonical_pk is not None:
         obj = DOMAIN_SPECS[kind]["model"].objects.select_for_update().filter(
             pk=state.canonical_pk).first()
@@ -260,7 +380,7 @@ def _candidate_footprint(kind, domain, *, state=None):
             "detail": sorted(safe),
             "search": sorted(search),
             "graph": sorted(graph),
-            "compare": [],
+            "compare": sorted(safe) if _PUBLIC_SURFACE_ROUTES[kind]["compare"] else [],
         },
     }
     if state.canonical_pk is None:
@@ -276,7 +396,7 @@ def _candidate_footprint(kind, domain, *, state=None):
         # Unknown is safer than claiming they were/weren't public.
         before_public = None
     return {
-        "change_intent": "create" if state.canonical_pk is None else "update",
+        "change_intent": action,
         "before_public_visibility": before_public,
         "change_footprint": footprint,
     }
@@ -312,6 +432,8 @@ def private_candidate_projection(actor_id, session_id, dossier_id):
     with policy_lock():
         actor = get_user_model().objects.get(pk=actor_id)
         row, selection = _owned_dossier(actor, session_id, dossier_id)
+        if selection.domain not in SUPPORTED_DOMAINS:
+            raise CMSFailure("NOT_FOUND", 404)
         require(actor, "cms_" + selection.domain + "_preview")
         current = verify_preparation(actor_id, session_id, row.pk)
         if not current["snapshot_current"]:

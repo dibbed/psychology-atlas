@@ -728,7 +728,8 @@ class Command(BaseCommand):
 
         learning_counts = seed_learning_content(disorder_objs, source_objs)
         therapy_counts = seed_therapy_content(disorder_objs)
-        cache.delete("atlas_graph")
+        from atlas.signals import invalidate_graph_caches
+        invalidate_graph_caches()
 
         self.stdout.write(self.style.SUCCESS(
             "Psychology Atlas seed completed: "

@@ -48,7 +48,10 @@ def archive_learning(actor_id, session_id, kind, item_id, expected, data, reques
         require(actor, "cms_learning_archive")
         receipt = LearningArchiveReceipt.objects.filter(idempotency_key=key).first()
         if receipt:
-            if receipt.request_digest != digest:
+            # A lost-response retry is owned by the original live actor. A
+            # known key must not substitute for another operator's authorization.
+            if (receipt.actor_id != actor.pk or receipt.actor_ref != attribution(actor.pk)
+                    or receipt.request_digest != digest):
                 raise CMSFailure("IDEMPOTENCY_CONFLICT", 409)
             return item, receipt, False
         if revision_etag(item) != expected:

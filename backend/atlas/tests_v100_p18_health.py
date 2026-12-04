@@ -28,6 +28,30 @@ class OwnerHealthTests(SecurityFixture, TestCase):
             self.assertNotIn(sensitive,data_repr)
         self.assertFalse(data["worker"]["alive_confirmed"])
 
+    def test_runtime_metadata_is_measured_or_explicitly_unknown(self):
+        from .cms_public_cache import advance_graph_generation
+        from .cms_artifacts import MAX_BYTES
+        from .cms_models import AdminAuditEvent
+
+        generation = advance_graph_generation()
+        event = AdminAuditEvent.objects.create(actor=self.owner, action="revision.created", outcome="failed")
+        with override_settings(ATLAS_BUILD_SHA="a"*40):
+            result = self.owner_client.get(BASE+"operations/health/")
+            self.assertEqual(result.status_code, 200, result.content[:300])
+            data = result.json()
+        self.assertEqual(data["runtime"]["graph_generation"], generation)
+        self.assertEqual(data["runtime"]["graph_generation_source"], "database")
+        self.assertEqual(data["runtime"]["build_sha"], "a"*40)
+        self.assertFalse(data["runtime"]["build_proven"])
+        self.assertEqual(data["runtime"]["last_audit_outcome"], event.outcome)
+        self.assertEqual(data["artifacts"]["maximum_single_artifact_bytes"], MAX_BYTES)
+        self.assertIsNone(data["artifacts"]["storage_quota_bytes"])
+        self.assertEqual(data["editorial_receipts"]["total_observed_mismatches"], 0)
+        with override_settings(ATLAS_BUILD_SHA="synthetic-secret-not-a-sha"):
+            result = self.owner_client.get(BASE+"operations/health/")
+            self.assertIsNone(result.json()["runtime"]["build_sha"])
+            self.assertNotIn("synthetic-secret", result.content.decode())
+
     def test_worker_poll_observation_is_not_process_liveness_attestation(self):
         from datetime import timedelta
         from unittest.mock import patch
@@ -401,3 +425,54 @@ class OwnerHealthTests(SecurityFixture, TestCase):
         self.assertEqual(self.post(self.owner_client,"operations/health/",{
             "restore":"anything",
         }).status_code,405)
+
+    def test_privacy_retention_operational_counts_are_aggregated_without_pii(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .cms_privacy_models import PrivacyEraseReceipt, PrivacyLegalHold, PrivacyRestoreSuppression
+
+        PrivacyLegalHold.objects.create(
+            subject=self.normal, status="active", hold_scope="legal_preservation",
+            case_ref_digest="a" * 64, request_key=str(uuid.uuid4()), placed_by=self.owner,
+        )
+        PrivacyLegalHold.objects.create(
+            subject=self.staff, status="released", hold_scope="legal_preservation",
+            case_ref_digest="b" * 64, request_key=str(uuid.uuid4()), placed_by=self.owner,
+            released_by=self.owner, released_at=timezone.now(),
+            release_case_ref_digest="c" * 64, release_request_key=str(uuid.uuid4()),
+        )
+        artifact = AdminArtifact.objects.create(
+            kind="privacy_request_json", domain="privacy", owner=self.owner,
+            owner_ref="synthetic", state="ready", storage_key=uuid.uuid4().hex + ".json",
+            filename="erase.json", sha256="d" * 64, size=10,
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        job = AdminJob.objects.create(
+            kind="privacy_erase", actor=self.owner, actor_ref="synthetic",
+            policy_version=1, artifact=artifact, payload_digest="e" * 64,
+            request_key=uuid.uuid4(), available_at=timezone.now(),
+        )
+        receipt = PrivacyEraseReceipt.objects.create(
+            subject=self.staff, subject_ref="1" * 64, actor=self.owner,
+            actor_attribution="synthetic", request_key=str(uuid.uuid4()),
+            job=job, request_artifact=artifact, case_ref_digest="2" * 64,
+            erased_username_digest="3" * 64, erased_email_digest="",
+            retention_days=365, suppress_until=timezone.now() + timedelta(days=365),
+        )
+        PrivacyRestoreSuppression.objects.create(
+            subject=self.staff, subject_ref="1" * 64,
+            erased_username=f"erased-{self.staff.pk}", username_digest="3" * 64,
+            receipt=receipt, suppress_until=receipt.suppress_until, active=True,
+        )
+        response = self.owner_client.get(BASE + "operations/health/")
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        block = response.json()["privacy_retention"]
+        self.assertEqual(block["scope"], "owner_operational_counts_only")
+        self.assertEqual(block["active_legal_holds"], 1)
+        self.assertEqual(block["erase_receipts_total"], 1)
+        self.assertEqual(block["active_restore_suppressions"], 1)
+        self.assertFalse(block["retention_legal_hold_approved"])
+        body = response.content.decode()
+        self.assertNotIn(self.staff.username, body)
+        self.assertNotIn("1" * 64, body)
+        self.assertNotIn("2" * 64, body)

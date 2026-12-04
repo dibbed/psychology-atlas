@@ -1,6 +1,6 @@
 """P04 review workflow. Decisions authorize an exact proposal, never a public write."""
 from django.contrib.auth.models import User
-from django.db.models import F
+from django.db.models import F, OuterRef, Subquery
 from rest_framework.exceptions import ValidationError
 
 from .brain_publication import source_is_resolved
@@ -116,7 +116,11 @@ def freshness(state, obj, tasks, policy, lock=False):
             blockers.append("SNAPSHOT_INVALID")
     try:
         dependency, sources = dependency_hash(state.kind, obj, tasks[0].evidence, lock, subject.payload, subject.intent, subject.schema_version)
-    except ValidationError:
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, subject=subject, evidence=tasks[0].evidence, lock=lock)
+        if promotion is not None:
+            dependency = digest({"review": dependency, "research_promotion": promotion})
+    except (ValidationError, CMSFailure):
         return sorted(set([*blockers, "DEPENDENCY_CHANGED"]))
     if not {item["source_id"] for item in tasks[0].evidence} <= {source.pk for source in sources}:
         blockers.append("EVIDENCE_MISSING")
@@ -133,6 +137,11 @@ def freshness(state, obj, tasks, policy, lock=False):
             if not {"cms_enter", capability(state.kind, "view"), review_capability(task.review_type, state.kind),
                     *required_reference_capabilities(state.kind, subject.payload)} <= effective_permissions(task.assignee):
                 blockers.append("REVIEWER_PERMISSION_CHANGED")
+            elif promotion is not None:
+                try:
+                    pending_context(state, subject=subject, evidence=task.evidence, actor=task.assignee)
+                except CMSFailure:
+                    blockers.append("REVIEWER_PERMISSION_CHANGED")
         elif task.status == "approved":
             blockers.append("REVIEWER_UNAVAILABLE")
         if task.status == "approved":
@@ -157,7 +166,9 @@ def approval_eligibility(state, obj, lock=False):
     return {"eligible": not blockers, "blockers": sorted(set(blockers))}
 
 
-def review_data(state, obj):
+def review_data(state, obj, deadline_policy=None, now=None):
+    from django.utils import timezone
+    from .cms_review_deadlines import current_deadline_policy, deadline_for
     from .cms_content import revision_data
     tasks = latest_tasks(state)
     policy = current_policy()
@@ -174,7 +185,9 @@ def review_data(state, obj):
     if obj is not None and hasattr(obj, "is_active"):
         public = bool(obj.is_active and (state.kind != "category" or obj.disorders.filter(is_active=True).exists()))
         gate = "is_active + active_disorder" if state.kind == "category" else "is_active"
+    deadline = deadline_for(state, tasks, deadline_policy if deadline_policy is not None else current_deadline_policy(), now if now is not None else timezone.now())
     return {"record": revision_data(state, obj), "policy": policy_data(policy), "scientific_status": status,
+        "editorial_deadline": deadline,
         "approval": approval_eligibility(state, obj), "canonical_public_eligible": public,
         "public_gate": gate, "evidence": tasks[0].evidence if tasks else [],
         "tasks": [{"id": t.pk, "review_type": t.review_type, "status": t.status, "version": t.version,
@@ -194,11 +207,14 @@ def context(actor_id, session_id, kind, target_id, expected, capability):
     return actor, state, obj
 
 
-def advance(state, actor, status, dependency):
+def advance(state, actor, status, dependency, *, reopen_published=False):
     old = state.current_revision
     new = ContentRevision.objects.create(state=state, sequence=state.version + 1, base_version=state.version,
-        base_digest=old.base_digest, payload=old.payload, payload_digest=old.payload_digest,
-        dependency_digest=dependency, schema_version=old.schema_version, intent=old.intent, status=status, actor=actor)
+        base_digest=state.canonical_digest if reopen_published else old.base_digest,
+        payload=old.payload, payload_digest=old.payload_digest,
+        dependency_digest=dependency, schema_version=old.schema_version,
+        intent="edit" if reopen_published and state.publication == ContentState.Publication.WITHDRAWN else old.intent,
+        status=status, actor=actor)
     if ContentState.objects.filter(pk=state.pk, version=state.version).update(version=F("version") + 1, current_revision=new) != 1:
         raise CMSFailure("STALE_REVISION", 412)
     state.refresh_from_db()
@@ -223,6 +239,10 @@ def submit_review(actor_id, session_id, kind, target_id, expected, evidence, req
             raise CMSFailure("CANONICAL_RECONCILIATION_REQUIRED", 409)
         evidence = checked_evidence(kind, subject.payload, evidence)
         dependency, sources = dependency_hash(kind, obj, evidence, lock=True, payload=subject.payload, intent=subject.intent, schema_version=subject.schema_version)
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, subject=subject, evidence=evidence, actor=actor, lock=True)
+        if promotion is not None:
+            dependency = digest({"review": dependency, "research_promotion": promotion})
         if not {item["source_id"] for item in evidence} <= {source.pk for source in sources}:
             raise CMSFailure("INVALID_EVIDENCE", 400)
         policy = current_policy()
@@ -254,6 +274,8 @@ def task_context(actor_id, session_id, kind, target_id, expected, task_id, task_
         raise CMSFailure("STALE_DECISION", 412)
     if state.current_revision.status not in {"submitted", "in_review"} or task.status not in {"queued", "assigned"}:
         raise CMSFailure("INVALID_TRANSITION", 409)
+    from .cms_research_promotion import pending_context
+    pending_context(state, subject=task.subject, evidence=task.evidence, actor=actor, lock=True)
     policy = current_policy()
     blockers = freshness(state, obj, tasks, policy, lock=True)
     if blockers:
@@ -281,6 +303,8 @@ def assign_review(actor_id, session_id, kind, target_id, expected, task_id, task
         if reviewer is None or not {"cms_enter", capability(state.kind, "view"), review_capability(task.review_type, state.kind),
                 *required_reference_capabilities(kind, state.current_revision.payload)} <= effective_permissions(reviewer):
             raise CMSFailure("INVALID_REVIEWER", 400)
+        from .cms_research_promotion import pending_context
+        pending_context(state, subject=task.subject, evidence=task.evidence, actor=reviewer, lock=True)
         reviewer_conflict(reviewer, task, policy)
         task.assignee, task.status, task.version = reviewer, "assigned", task.version + 1
         task.save(update_fields=("assignee", "status", "version"))
@@ -347,9 +371,48 @@ def reopen_review(actor_id, session_id, kind, target_id, expected, request_id):
             task.status, task.version = "cancelled", task.version + 1
             task.save(update_fields=("status", "version"))
             decision_record(actor, state, task, "invalidated" if approved else "reopened", reason, policy)
-        advance(state, actor, "draft", dependencies(kind, obj, state.current_revision.payload, True))
+        advance(state, actor, "draft", dependencies(kind, obj, state.current_revision.payload, True),
+                reopen_published=bool(state.publication_receipt_id))
         audit(actor, state, "review.reopened", reason, request_id, policy)
         return state
+
+
+def validate_policy_change(policy, expected, data):
+    if policy.version != expected:
+        raise CMSFailure("STALE_REVISION", 412)
+    if (type(data.get("mode")) is not str or data["mode"] not in {"solo_owner", "two_person"}
+            or type(data.get("reason")) is not str or data["reason"] not in POLICY_REASONS):
+        raise CMSFailure("INVALID_POLICY", 400)
+    if "restores_version" in data:
+        version = data["restores_version"]
+        if type(version) is not int or not 0 <= version < policy.version:
+            raise CMSFailure("INVALID_POLICY", 400)
+        historical = (ReviewPolicyRevision.objects.filter(version=version).values_list("mode", flat=True).first()
+                      if version else ReviewPolicyRevision.objects.filter(version=1).values_list("previous_mode", flat=True).first())
+        if historical != data["mode"]:
+            raise CMSFailure("INVALID_POLICY", 400)
+    if data["mode"] == policy.mode:
+        raise CMSFailure("POLICY_UNCHANGED", 409)
+
+
+def preview_review_policy(actor_id, session_id, expected, data):
+    with policy_lock():
+        actor = User.objects.get(pk=actor_id)
+        current_session(session_id, actor)
+        require(actor, "cms_owner")
+        require(actor, "cms_settings_edit")
+        policy = ReviewPolicy.objects.select_for_update().get(pk=1)
+        validate_policy_change(policy, expected, data)
+        # Match latest_tasks(): only the latest submitted subject per state.
+        latest = ReviewTask.objects.filter(subject__state_id=OuterRef("subject__state_id")).order_by(
+            "-subject__sequence").values("subject_id")[:1]
+        rows = ReviewTask.objects.filter(subject_id=Subquery(latest),
+            subject__state__current_revision__status__in=("submitted", "in_review", "approved"),
+            policy_version=policy.version, policy_mode=policy.mode)
+        return {"current_version": policy.version, "current_mode": policy.mode, "next_mode": data["mode"],
+                "restores_version": data.get("restores_version"), "affected_tasks": rows.count(),
+                "affected_records": rows.values("subject__state_id").distinct().count(),
+                "public_write": False, "prior_approval_validity_proven": False}
 
 
 def change_review_policy(actor_id, session_id, expected, data, request_id):
@@ -359,16 +422,10 @@ def change_review_policy(actor_id, session_id, expected, data, request_id):
         require(actor, "cms_owner")
         require(actor, "cms_settings_edit")
         policy = ReviewPolicy.objects.select_for_update().get(pk=1)
-        if policy.version != expected:
-            raise CMSFailure("STALE_REVISION", 412)
-        if (type(data.get("mode")) is not str or data["mode"] not in {"solo_owner", "two_person"}
-                or type(data.get("reason")) is not str or data["reason"] not in POLICY_REASONS):
-            raise CMSFailure("INVALID_POLICY", 400)
-        if data["mode"] == policy.mode:
-            raise CMSFailure("POLICY_UNCHANGED", 409)
+        validate_policy_change(policy, expected, data)
         consume_step_up(session_id, actor, "review_policy", 1, data)
         ReviewPolicyRevision.objects.create(version=policy.version + 1, previous_mode=policy.mode,
-            mode=data["mode"], actor=actor, reason=data["reason"])
+            mode=data["mode"], actor=actor, reason=data["reason"], restores_version=data.get("restores_version"))
         AdminAuditEvent.objects.create(actor=actor, action="review.policy", outcome="success", target_kind="",
             target_key="1", base_revision=policy.version, new_revision=policy.version + 1,
             diff=["mode"], reason=data["reason"], policy_version=policy.version, request_id=request_id)

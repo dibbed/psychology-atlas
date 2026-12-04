@@ -72,10 +72,23 @@ V095_GRAPH_MODELS = (
     atlas_models.BrainAnatomicalEntity,
     atlas_models.BrainAnatomicalAlias,
     atlas_models.BrainAnatomicalEntitySource,
+    atlas_models.BrainNetwork,
+    atlas_models.BrainNetworkAlias,
+    atlas_models.BrainNetworkSource,
+    atlas_models.BrainExternalIdentifier,
+    atlas_models.BrainNetworkMembership,
+    atlas_models.BrainNetworkMembershipSource,
+    atlas_models.BrainFunctionalAssociation,
+    atlas_models.BrainFunctionalAssociationSource,
     atlas_models.BrainHierarchyLink,
     atlas_models.BrainHierarchyLinkSource,
     atlas_models.AssessmentInstrument,
     atlas_models.AssessmentVersion,
+    atlas_models.AssessmentLanguageForm,
+    atlas_models.AssessmentValidationStudy,
+    atlas_models.AssessmentPsychometricEvidence,
+    atlas_models.AssessmentAccess,
+    atlas_models.AssessmentRelation,
     atlas_models.AssessmentAlias,
     atlas_models.AssessmentSource,
 )
@@ -109,9 +122,17 @@ GRAPH_MODELS = (
     TherapyTechniqueSource,
 ) + V06_GRAPH_MODELS + V095_GRAPH_MODELS
 
-GRAPH_MODELS += (atlas_models.GovernanceRecord, atlas_models.GovernanceRevision, atlas_models.GovernanceDecision,
-                atlas_models.SourceState, atlas_models.SourceSuccessor, atlas_models.ReviewPolicy,
-                atlas_models.RolePolicy, atlas_models.LearningArchiveReceipt, User, Group)
+GRAPH_MODELS += (atlas_models.ConceptAlias, atlas_models.DisorderSource, atlas_models.ConceptSource,
+                 atlas_models.TherapyAlias, atlas_models.TechniqueAlias, atlas_models.TherapySource,
+                 atlas_models.PsychologistAlias, atlas_models.PsychologistSource,
+                 atlas_models.TheoryAlias, atlas_models.TheorySource, atlas_models.TimelineEventSource,
+                 atlas_models.Quiz, atlas_models.Flashcard, atlas_models.DailyChallenge,
+                 atlas_models.CognitiveDistortionPracticeItem,
+                 atlas_models.GovernanceRecord, atlas_models.GovernanceRevision, atlas_models.GovernanceDecision,
+                 atlas_models.SourceState, atlas_models.SourceSuccessor, atlas_models.ContentState,
+                 atlas_models.ReviewPolicy, atlas_models.RolePolicy, atlas_models.LearningArchiveReceipt,
+                 atlas_models.PublicationApproval, atlas_models.PublicationReceipt,
+                 atlas_models.LearningPublicationBinding, atlas_models.PublicationManifestAttestation, User, Group)
 
 
 def _clear_graph_cache():
@@ -125,9 +146,14 @@ def _clear_public_scope_cache():
 
 
 def invalidate_graph_caches(*_args, **_kwargs):
+    from .cms_public_cache import advance_graph_generation
+    advance_graph_generation(_kwargs.get("using") or "default")
     _clear_graph_cache()
-    if _kwargs.get("sender") in (atlas_models.GovernanceRecord, atlas_models.SourceState,
-                                atlas_models.LearningArchiveReceipt):
+    if _kwargs.get("sender") in (atlas_models.GovernanceRecord, atlas_models.GovernanceDecision,
+                                atlas_models.SourceState, atlas_models.SourceSuccessor,
+                                atlas_models.ContentState, atlas_models.LearningArchiveReceipt,
+                                atlas_models.PublicationApproval, atlas_models.PublicationReceipt,
+                                atlas_models.LearningPublicationBinding, atlas_models.PublicationManifestAttestation):
         _clear_public_scope_cache()
         transaction.on_commit(_clear_public_scope_cache, using=_kwargs.get("using"))
     # A concurrent reader may refill the old committed graph before this write commits.

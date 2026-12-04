@@ -19,11 +19,6 @@
 .cms-sidebar nav a[aria-current] { background: var(--surface-2); color: var(--accent); box-shadow: inset -3px 0 var(--accent); }
 .cms-sidebar nav a:hover { background: var(--surface); color: var(--text); }
 .cms-sidebar-note { font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 16px; margin-top: 24px !important; }
-.cms-future { margin-top: 26px; color: var(--muted); font-size: 12px; }
-.cms-future summary { cursor: pointer; min-height: 44px; padding-block: 12px; }
-.cms-future ul { list-style: none; padding: 0; margin: 0; }
-.cms-future li { display: grid; gap: 3px; padding: 10px; border-top: 1px solid var(--border); }
-.cms-future small { font-size: 10px; }
 .cms-main { padding: 26px clamp(16px, 4vw, 54px) 64px; min-width: 0; }
 .cms-context { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; margin-bottom: 30px; }
 .cms-title .muted { max-width: 70ch; font-size: 13px; }
@@ -127,7 +122,6 @@
   .cms-sidebar > .eyebrow, .cms-sidebar-note { display: none; }
   .cms-sidebar nav { margin: 0; display: flex; flex-wrap: wrap; }
   .cms-sidebar nav a { font-size: 12px; padding: 8px; gap: 6px; }
-  .cms-future { margin-top: 8px; }
   .cms-main { padding: 20px 16px 48px; }
   .cms-context { margin-bottom: 24px; flex-wrap: wrap; }
   .cms-compare, .cms-audit-detail > div { grid-template-columns: 1fr; }

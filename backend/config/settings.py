@@ -137,6 +137,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": os.getenv("DRF_ANON_RATE", "120/min"),
         "user": os.getenv("DRF_USER_RATE", "600/min"),
+        "notice": os.getenv("DRF_NOTICE_RATE", "600/min"),
     },
 }
 
@@ -162,6 +163,17 @@ CSRF_FAILURE_VIEW = "atlas.cms_csrf.failure"
 
 # Private, authenticated delivery only; no MEDIA/static route points at this root.
 CMS_ARTIFACT_ROOT = Path(os.getenv("CMS_ARTIFACT_ROOT", str(BASE_DIR.parent / ".private-artifacts")))
+CMS_PUBLICATION_TARGET = os.getenv("CMS_PUBLICATION_TARGET", "").strip()
+# Build systems may supply an exact commit SHA. Never infer it at runtime or expose environment values.
+ATLAS_BUILD_SHA = os.getenv("ATLAS_BUILD_SHA", "").strip()
+# Disabled until an independently approved verified-channel adapter is connected.
+CMS_ACCOUNT_RECOVERY_PROVIDER = os.getenv("CMS_ACCOUNT_RECOVERY_PROVIDER", "").strip()
+# Disabled until a separately approved aggregate-learning privacy policy sets both values.
+CMS_ANALYTICS_LEARNING_POLICY_APPROVED = os.getenv("CMS_ANALYTICS_LEARNING_POLICY_APPROVED", "0") == "1"
+CMS_ANALYTICS_LEARNING_MIN_USERS = os.getenv("CMS_ANALYTICS_LEARNING_MIN_USERS", "").strip()
+# Disabled until formal privacy counsel / DPO approval (G06) enables destructive erasure.
+CMS_PRIVACY_ERASE_ENABLED = os.getenv("CMS_PRIVACY_ERASE_ENABLED", "0") == "1"
+CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED = os.getenv("CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED", "0") == "1"
 FILE_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024 + 16384
 

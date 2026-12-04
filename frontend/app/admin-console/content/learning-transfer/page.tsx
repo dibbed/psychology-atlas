@@ -6,6 +6,7 @@ import {faNumber} from "@/lib/fa";
 import ArtifactCard from "@/components/cms/ArtifactCard";
 import {CmsState} from "@/components/cms/CmsShell";
 import {PrivateMutationError,usePrivateCms} from "@/components/cms/CmsJobsShared";
+import LearningTransferV2Panel from "@/components/cms/LearningTransferV2Panel";
 
 type Entry={kind:LearningKind;resource_id:number;etag:string;label:string};
 type Selection=Pick<Entry,"kind"|"resource_id"|"etag">;
@@ -28,6 +29,7 @@ export default function LearningTransfer(){
   const canImport=can("cms_learning_view")&&can("cms_learning_create")&&can("cms_learning_edit")&&can("cms_artifact_upload");
   const canExport=can("cms_learning_view")&&can("cms_learning_export");
   const [kind,setKind]=useState<LearningKind>("quiz"),[page,setPage]=useState(1),[reload,setReload]=useState(0);
+  const [v2Dirty,setV2Dirty]=useState(false);
   const [data,setData]=useState<CmsPage<Entry>>(),[readError,setReadError]=useState<unknown>();
   const [selected,setSelected]=useState<Entry[]>([]),[file,setFile]=useState<File>();
   const [artifactId,setArtifactId]=useState<string>(),[jobId,setJobId]=useState<string>();
@@ -36,7 +38,7 @@ export default function LearningTransfer(){
   const pending=useRef<{key:string;items:Selection[]}|null>(null);
   const blocked=mutationBlocked(writeError);
   const uncertain=writeError instanceof CmsError&&writeError.code==="UNKNOWN_OUTCOME"&&!!pending.current;
-  useEffect(()=>{setDirty(busy||cardBusy||!!file||selected.length>0);return()=>setDirty(false);},[busy,cardBusy,file,selected.length,setDirty]);
+  useEffect(()=>{setDirty(busy||cardBusy||!!file||selected.length>0||v2Dirty);return()=>setDirty(false);},[busy,cardBusy,file,selected.length,v2Dirty,setDirty]);
   useEffect(()=>{
     if(!canExport)return;
     let active=true;const abort=new AbortController();setData(undefined);setReadError(undefined);
@@ -80,14 +82,15 @@ export default function LearningTransfer(){
     if(busy||cardBusy||uncertain)return;
     setWriteError(undefined);setSelected([]);pending.current=null;setReload(value=>value+1);
   }
-  if(!canImport&&!canExport)return <CmsState empty="برای انتقال خصوصی، مجوز ورود یا خروجی محتوای آموزشی لازم است."/>;
+  const canStageV2=can("cms_learning_view")&&can("cms_learning_create")&&can("cms_learning_edit")&&can("cms_source_view");
+  if(!canImport&&!canExport&&!canStageV2)return <CmsState empty="برای انتقال خصوصی، مجوز ورود یا خروجی محتوای آموزشی لازم است."/>;
   return <div className="stack" dir="rtl">
     <a className="cms-link" href="/admin-console/content">بازگشت به محتوای مرجع</a>
     <header className="cms-title"><h1>انتقال خصوصی محتوای آموزشی</h1>
       <p className="muted">ورود فقط Draft تازه و غیرفعال می‌سازد؛ محتوای قبلی، پاسخ‌ها و SRS بازنویسی نمی‌شوند. خروجی شامل هیچ اطلاعات کاربر یا سابقهٔ یادگیری نیست.</p>
       <p className="muted">قالب انتقال نسخهٔ اول هنوز پیوندهای منبعِ توضیح علمی را منتقل نمی‌کند؛ برای جلوگیری از حذف بی‌صدای استناد، خروجی محتوایی که اکنون منبع به آن پیوست است با خطای مشخص مسدود می‌شود. در فایل ورودی نیز هیچ منبع علمی یا تأیید بازبینی به‌طور خودکار ساخته نمی‌شود.</p>
     </header>
-    <p className="cms-notice">این انتقال، تأیید علمی یا حقوقی و مجوز انتشار ایجاد نمی‌کند. فقط محتوای خصوصی، غیربذری، بایگانی‌نشده و بدون سابقه برای خروجی مجاز است.</p>
+    <p className="cms-notice">این انتقال، تأیید علمی یا حقوقی و مجوز انتشار ایجاد نمی‌کند. فقط محتوای خصوصی، غیربذری، بایگانی‌نشده، بدون سابقه و بدون پیوند منبع جاری برای خروجی نسخهٔ اول قابل انتخاب است.</p>
     {uncertain?<p role="alert">نتیجهٔ ثبت نامعلوم است؛ انتخاب‌ها و کلید همان درخواست حفظ شده‌اند. فقط تطبیق همان درخواست مجاز است.</p>:
       <PrivateMutationError error={writeError} prefix="artifact" busy={busy} reload={refresh}/>}
     {canImport&&<section className="card stack"><h2>ورود بسته به Draft تازه</h2>
@@ -111,7 +114,7 @@ export default function LearningTransfer(){
           {Object.entries(learningKindLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select></label>
         {readError?<CmsState error={readError} retry={()=>setReload(value=>value+1)}/>:!data?<CmsState loading/>:!data.results.length?
-          <CmsState empty="محتوای خصوصیِ بدون سابقه در این فهرست وجود ندارد."/>:<ul>{data.results.map(row=>{
+          <CmsState empty="محتوای خصوصیِ قابل انتقال با قالب نسخهٔ اول در این فهرست وجود ندارد."/>:<ul>{data.results.map(row=>{
             const checked=selected.some(item=>item.kind===row.kind&&item.resource_id===row.resource_id);
             return <li key={row.kind+"-"+row.resource_id}><label><input type="checkbox" checked={checked}
               disabled={!checked&&selected.length>=20} onChange={()=>toggle(row)}/><bdi>{row.label}</bdi> · #{faNumber(row.resource_id)}</label></li>;
@@ -128,5 +131,6 @@ export default function LearningTransfer(){
       {jobId&&<a className="cms-link" href={"/admin-console/jobs/"+encodeURIComponent(jobId)}>پیگیری کار خروجی خصوصی</a>}
       <p className="muted">دریافت بسته به مجوز خروجی آموزشی و مجوز جداگانهٔ دریافت فایل خصوصی نیاز دارد. فایل مدت‌دار است و لغو دسترسی فوراً اعمال می‌شود.</p>
     </section>}
+    <LearningTransferV2Panel onDirty={setV2Dirty} />
   </div>;
 }

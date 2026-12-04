@@ -158,6 +158,7 @@ class ContentState(models.Model):
     version = models.PositiveBigIntegerField(default=0)
     canonical_digest = models.CharField(max_length=64)
     current_revision = models.ForeignKey("ContentRevision", null=True, on_delete=models.PROTECT, related_name="current_for")
+    publication_receipt = models.ForeignKey("PublicationReceipt", null=True, on_delete=models.PROTECT, related_name="content_states")
     publication = models.CharField(max_length=24, choices=Publication.choices, default=Publication.NEVER)
     legacy_origin = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

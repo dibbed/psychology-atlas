@@ -4,9 +4,11 @@ from collections import defaultdict
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Count
 from django.utils import timezone
+from .study_evidence import eligible_evidence
 from rest_framework.exceptions import ValidationError
 
 from .learning import record_activity
+from .cms_policy import policy_lock
 from .validation import positive_int
 from .models import (
     CaseAttempt,
@@ -52,13 +54,15 @@ def _normalize_answers(answers, expected_question_ids, *, label):
     return normalized
 
 
-@transaction.atomic
+@policy_lock()
 def submit_quiz(*, user, quiz, answers):
     # Synchronize learner submissions with P13 private editorial writes on
     # PostgreSQL. The CMS editor locks the same Quiz row before replacing any
     # unpublished question set; historical answer rows remain protected.
     quiz = Quiz.objects.select_for_update().get(pk=quiz.pk)
-    if quiz.archived_at is not None:
+    from .cms_public_rights import public_visible
+    if (quiz.archived_at is not None or not quiz.is_active
+            or not public_visible(quiz) or not public_visible(quiz, "item")):
         raise ValidationError("این آزمون دیگر برای پاسخ فعال نیست.")
     question_ids = set(quiz.questions.filter(is_active=True).values_list("id", flat=True))
     if not question_ids:
@@ -103,7 +107,7 @@ def submit_quiz(*, user, quiz, answers):
     attempt.save(update_fields=("correct_count", "score", "status", "completed_at", "updated_at"))
 
     if quiz.disorder_id:
-        progress, _ = UserProgress.objects.get_or_create(user=user, disorder=quiz.disorder)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=user, disorder=quiz.disorder)
         earned_progress = 25 + round(attempt.score * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)
         progress.last_viewed_at = timezone.now()
@@ -117,7 +121,7 @@ def submit_quiz(*, user, quiz, answers):
         StudyActivity.Kind.QUIZ_COMPLETED,
         quiz=quiz,
         disorder=quiz.disorder,
-        metadata={"score": attempt.score, "correct_count": correct, "total_questions": len(question_ids)},
+        metadata={"attempt_id": attempt.pk, "score": attempt.score, "correct_count": correct, "total_questions": len(question_ids)},
     )
     return attempt, feedback
 
@@ -196,7 +200,7 @@ def submit_case(*, user, clinical_case, answers):
 
     disorder = revision.primary_disorder
     if disorder_id := getattr(disorder, "id", None):
-        progress, _ = UserProgress.objects.get_or_create(user=user, disorder_id=disorder_id)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=user, disorder_id=disorder_id)
         performance = round(score * 100 / max_score) if max_score else 0
         earned_progress = 25 + round(performance * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)
@@ -212,6 +216,7 @@ def submit_case(*, user, clinical_case, answers):
         clinical_case=clinical_case,
         disorder=disorder,
         metadata={
+            "attempt_id": attempt.pk,
             "score": attempt.score,
             "max_score": attempt.max_score,
             "case_revision": revision.version,
@@ -225,7 +230,7 @@ def _apply_stateful_case_completion_side_effects(attempt):
     disorder = attempt.revision.primary_disorder
     dimension_feedback = build_case_attempt_dimension_feedback(attempt)
     if disorder_id := getattr(disorder, "id", None):
-        progress, _ = UserProgress.objects.get_or_create(user=attempt.user, disorder_id=disorder_id)
+        progress, _ = UserProgress.objects.select_for_update().get_or_create(user=attempt.user, disorder_id=disorder_id)
         performance = round(attempt.score * 100 / attempt.max_score) if attempt.max_score else 0
         earned_progress = 25 + round(performance * 0.60)
         progress.progress_percent = max(progress.progress_percent, earned_progress)
@@ -269,6 +274,68 @@ def _validate_resumable_case_attempt(attempt):
         or not attempt.current_step.is_active
     ):
         raise ValidationError("attempt در حال اجرا state معتبر برای resume ندارد.")
+    return attempt
+
+
+def case_cursor_repair_target(attempt):
+    """Derive a cursor only from a complete, bounded pinned event prefix.
+
+    This does not re-score attempts, repair answers, invent events, or guess a
+    completion. Ambiguous history is deliberately not repairable here.
+    """
+    if (attempt.status != CaseAttempt.Status.IN_PROGRESS or attempt.completed_at is not None
+            or attempt.revision.case_id != attempt.case_id
+            or attempt.revision.entry_step_id is None or attempt.state_version > 200):
+        return None
+    events = list(attempt.events.order_by("state_version_before", "pk").values(
+        "id", "step_id", "step__revision_id", "step__case_id", "event_type",
+        "next_step_id", "outcome", "state_version_before", "state_version_after",
+        "question_id", "selected_choice_id", "scoring_dimension_id", "awarded_score", "max_score")[:201])
+    if len(events) != attempt.state_version:
+        return None
+    expected = attempt.revision.entry_step_id
+    visited, score, maximum, decisions = set(), 0, 0, []
+    for version, event in enumerate(events):
+        if (event["step_id"] != expected or expected in visited
+                or event["step__revision_id"] != attempt.revision_id or event["step__case_id"] != attempt.case_id
+                or event["state_version_before"] != version or event["state_version_after"] != version + 1
+                or event["outcome"] != CaseTransition.Outcome.CONTINUE or not event["next_step_id"]):
+            return None
+        if event["event_type"] == CaseAttemptEvent.EventType.DECISION:
+            if not event["question_id"] or not event["selected_choice_id"]:
+                return None
+            decisions.append((event["question_id"], event["selected_choice_id"],
+                event["scoring_dimension_id"], event["awarded_score"]))
+        elif (event["event_type"] != CaseAttemptEvent.EventType.ADVANCE
+                or event["question_id"] is not None or event["selected_choice_id"] is not None
+                or event["awarded_score"] != 0 or event["max_score"] != 0):
+            return None
+        visited.add(expected)
+        expected = event["next_step_id"]
+        score += event["awarded_score"]
+        maximum += event["max_score"]
+    if (expected in visited or score != attempt.score or maximum != attempt.max_score
+            or not CaseStep.objects.filter(pk=expected, case_id=attempt.case_id,
+                revision_id=attempt.revision_id, is_active=True).exists()):
+        return None
+    answers = list(attempt.answers.order_by("question_id").values_list(
+        "question_id", "selected_choice_id", "scoring_dimension_id", "awarded_score")[:201])
+    if answers != sorted(decisions, key=lambda answer: answer[0]):
+        return None
+    if attempt.current_step_id == expected:
+        return None
+    return {"current_step_id": expected, "event_ids": [event["id"] for event in events]}
+
+
+@transaction.atomic
+def repair_case_attempt_cursor(*, user, attempt_id):
+    attempt = CaseAttempt.objects.select_for_update(of=("self",)).select_related("revision").get(
+        pk=attempt_id, user=user)
+    target = case_cursor_repair_target(attempt)
+    if target is None:
+        raise ValidationError("این وضعیت از تاریخچهٔ موجود قابل ترمیم قطعی نیست.")
+    attempt.current_step_id = target["current_step_id"]
+    attempt.save(update_fields=("current_step", "updated_at"))
     return attempt
 
 
@@ -790,7 +857,7 @@ def _reconstruct_completed_attempt_path(attempt, events):
 def build_personal_case_analytics_overview(*, user):
     """Return bounded-query, personal-only Case analytics derived from immutable attempt history."""
     attempt_rows = list(
-        CaseAttempt.objects.filter(user=user)
+        eligible_evidence(CaseAttempt.objects.filter(user=user), "case_attempt")
         .values(
             "id",
             "case_id",
@@ -815,6 +882,7 @@ def build_personal_case_analytics_overview(*, user):
         for row in (
             CaseAttemptEvent.objects.filter(
                 attempt__user=user,
+                attempt_id__in=eligible_evidence(CaseAttempt.objects.filter(user=user), "case_attempt").values("pk"),
                 event_type=CaseAttemptEvent.EventType.DECISION,
             )
             .values("attempt__case_id")
@@ -878,7 +946,7 @@ def build_personal_case_analytics_overview(*, user):
 def build_personal_case_analytics_detail(*, user, clinical_case):
     """Return personal analytics for one Case without consulting mutable future graph state."""
     attempt_rows = list(
-        CaseAttempt.objects.filter(user=user, case=clinical_case)
+        eligible_evidence(CaseAttempt.objects.filter(user=user, case=clinical_case), "case_attempt")
         .values(
             "id",
             "revision__version",
@@ -898,7 +966,7 @@ def build_personal_case_analytics_detail(*, user, clinical_case):
         return None
 
     event_rows = list(
-        CaseAttemptEvent.objects.filter(attempt__user=user, attempt__case=clinical_case)
+        CaseAttemptEvent.objects.filter(attempt__user=user, attempt__case=clinical_case, attempt_id__in=[row["id"] for row in attempt_rows])
         .values(
             "attempt_id",
             "attempt__revision__version",

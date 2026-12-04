@@ -65,10 +65,10 @@ def encoded(document):
     return b"".join(chunks)
 
 
-def make_artifact(actor, identifier, raw, kind, subject_id, version):
+def make_artifact(actor, identifier, raw, kind, subject_id, version, *, filename=None):
     return AdminArtifact(id=identifier, kind=kind, domain="privacy", owner=actor, owner_ref=attribution(actor.pk),
         resource_type="personal_data", resource_id=subject_id, resource_version=str(version),
-        filename="personal-request.json" if kind == "privacy_request_json" else "personal-export.json",
+        filename=filename or ("personal-request.json" if kind == "privacy_request_json" else "personal-export.json"),
         storage_key=identifier.hex + ".json", size=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
         expires_at=timezone.now() + timedelta(hours=24))
 

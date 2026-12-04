@@ -130,6 +130,39 @@ class CaseGraphPreviewContractTests(SecurityFixture, TestCase):
             f"cases/{self.case.pk}/revisions/{self.revision.pk}/simulate/",
             {"choice_ids": []}).status_code, 409)
 
+    def test_graph_cycle_rejection_preserves_revision_and_published_history(self):
+        published = self.owner_client.get(self.url())
+        cloned = self.post(self.owner_client,
+            f"cases/{self.case.pk}/revisions/{self.revision.pk}/clone/",
+            etag=published["ETag"])
+        self.assertEqual(cloned.status_code, 201)
+        draft_id = cloned.json()["revision_id"]
+        before = self.owner_client.get(self.url(revision=draft_id))
+        attempt = CaseAttempt.objects.create(user=self.normal, case=self.case,
+            revision=self.revision, current_step=self.first, status=CaseAttempt.Status.IN_PROGRESS)
+        def step(key):
+            return {"key": key, "kind": "information", "title": key,
+                    "narrative": "Synthetic", "is_active": True}
+        def edge(source, target):
+            return {"source_key": source, "target_key": target, "choice_key": None,
+                    "outcome": "continue", "is_active": True}
+        for transitions in ([edge("intro", "end"), edge("end", "intro")],
+                            [edge("intro", "end"), edge("orphan", "orphan")]):
+            payload = {"entry_step_key": "intro", "rubric_version": 0,
+                       "steps": [step(k) for k in ("intro", "end", "orphan")],
+                       "scoring_dimensions": [], "questions": [], "choices": [],
+                       "transitions": transitions}
+            response = self.post(self.owner_client,
+                f"cases/{self.case.pk}/revisions/{draft_id}/graph/edit/",
+                payload, etag=before["ETag"])
+            self.code(response, "GRAPH_CYCLE", 409)
+            after = self.owner_client.get(self.url(revision=draft_id))
+            self.assertEqual(after.json(), before.json())
+            self.assertEqual(after["ETag"], before["ETag"])
+        self.assertEqual(self.owner_client.get(self.url()).json(), published.json())
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.current_step_id, self.first.pk)
+
     def test_graph_contract_accepts_800_questions_and_rejects_801(self):
         from .cms_case_graph_editor import _graph_contract
         from .cms_policy import CMSFailure
@@ -582,20 +615,19 @@ class CaseGraphPreviewContractTests(SecurityFixture, TestCase):
             f"cases/{self.case.pk}/revisions/{self.revision.pk}/clone/", etag=tag)
         self.assertEqual(clone.status_code, 201)
         draft_id = clone.json()["revision_id"]
-        graph = {"entry_step_key": "a", "rubric_version": 0,
-            "scoring_dimensions": [], "questions": [], "choices": [],
-            "steps": [
-                {"key": "a", "kind": "information", "title": "A", "narrative": "Synthetic", "is_active": True},
-                {"key": "b", "kind": "information", "title": "B", "narrative": "Synthetic", "is_active": True},
-            ], "transitions": [
-                {"source_key": "a", "choice_key": None, "target_key": "b", "outcome": "continue", "is_active": True},
-                {"source_key": "b", "choice_key": None, "target_key": "a", "outcome": "continue", "is_active": True},
-            ]}
-        saved = self.post(self.owner_client,
-            f"cases/{self.case.pk}/revisions/{draft_id}/graph/edit/", graph, etag=clone["ETag"])
-        self.assertEqual(saved.status_code, 200, saved.content[:400])
-        self.assertFalse(saved.json()["valid"])
-        self.assertIn("cycle_detected", saved.json()["issues"])
+        # Simulate a legacy invalid draft persisted before cycle-safe editing.
+        # New writes must reject cycles (covered by the rollback test).
+        draft = CaseRevision.objects.get(pk=draft_id)
+        start = draft.steps.get(stable_key="intro")
+        end = draft.steps.get(stable_key="end")
+        end.node_kind = CaseStep.NodeKind.INFORMATION
+        end.save(update_fields=["node_kind"])
+        CaseTransition.objects.create(revision=draft, source_step=end,
+            target_step=start, outcome=CaseTransition.Outcome.CONTINUE)
+        loaded = self.owner_client.get(self.url(revision=draft_id))
+        self.assertEqual(loaded.status_code, 200, loaded.content[:400])
+        self.assertFalse(loaded.json()["valid"])
+        self.assertIn("cycle_detected", loaded.json()["issues"])
         self.assertEqual(self.post(self.owner_client,
             f"cases/{self.case.pk}/revisions/{draft_id}/simulate/",
             {"choice_ids": []}).status_code, 409)

@@ -48,6 +48,15 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
             dependency_digest=digest({}), actor=self.owner, status="draft")
         self.state.version, self.state.current_revision = 1, revision
         self.state.save(update_fields=["version", "current_revision"])
+        self.reviewer = self.user("reviewer-p16", staff=True, caps=(
+            "cms_enter", "cms_brain_view", "cms_source_view", "cms_publication_verify_brain",
+            "cms_publication_approve_brain", "cms_review_decide_brain_source",
+            "cms_review_decide_brain_scientific", "cms_review_decide_brain_rights",
+        ))
+        self.reader = self.sign_in(self.reviewer)
+        self.freeze_current_proposal()
+
+    def freeze_current_proposal(self):
         inventory = self.writer.get(BASE + "publication/preflight/?domain=brain")
         self.assertEqual(inventory.status_code, 200)
         candidate = next(row for row in inventory.json()["results"]
@@ -69,16 +78,10 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
                 "dossier_digest": dossier.json()["dossier_digest"]})
         self.assertEqual(plan.status_code, 201, plan.content[:400])
         self.plan = plan.json()
-        self.reviewer = self.user("reviewer-p16", staff=True, caps=(
-            "cms_enter", "cms_brain_view", "cms_source_view", "cms_publication_verify_brain",
-            "cms_publication_approve_brain", "cms_review_decide_brain_source",
-            "cms_review_decide_brain_scientific", "cms_review_decide_brain_rights",
-        ))
-        self.reader = self.sign_in(self.reviewer)
         self.url = f'publication/plans/{self.plan["id"]}/attestations/'
 
-    def attest(self, kind, outcome="attested", *, client=None, key=None, **changes):
-        payload = {
+    def attestation_request(self, kind, outcome="attested", *, key=None):
+        return {
             "kind": kind, "outcome": outcome,
             "manifest_digest": self.plan["manifest_digest"],
             "request_key": str(key or uuid.uuid4()),
@@ -87,8 +90,14 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
             "evidence_reference": "TEST_FIXTURE_PRIVATE_NO_REAL_LICENSE" if outcome=="attested" else "",
             "self_review_ack": True,
         }
+
+    def attest(self, kind, outcome="attested", *, client=None, user=None, key=None, proof=False, **changes):
+        payload = self.attestation_request(kind, outcome, key=key)
         payload.update(changes)
-        return self.post(client or self.reader, self.url, payload)
+        client = client or self.reader
+        if proof:
+            self.step_up(client, user or self.reviewer, "publication_attestation", self.plan["id"], payload)
+        return self.post(client, self.url, payload)
 
     def test_three_independent_attestations_are_append_only_but_not_public_approval(self):
         from .cms_publication_plan_models import PublicationManifestAttestation
@@ -97,7 +106,7 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
         self.assertFalse(summary.json()["attestations_current"])
         self.assertFalse(summary.json()["publication_available"])
         for kind in ("source", "scientific", "rights"):
-            response = self.attest(kind)
+            response = self.attest(kind, proof=True)
             self.assertEqual(response.status_code, 201, response.content[:400])
             self.assertEqual(response.json()["kind"], kind)
             self.assertNotIn("TEST_FIXTURE_PRIVATE_NO_REAL_LICENSE", response.content.decode())
@@ -121,7 +130,7 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
     def test_idempotency_revocation_and_last_decision_wins(self):
         from .cms_publication_plan_models import PublicationManifestAttestation
         key = uuid.uuid4()
-        first = self.attest("source", key=key)
+        first = self.attest("source", key=key, proof=True)
         self.assertEqual(first.status_code, 201, first.content[:250])
         recovered = self.attest("source", key=key)
         self.assertEqual(recovered.status_code, 200, recovered.content[:250])
@@ -129,22 +138,86 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
         self.assertEqual(first.json()["id"], recovered.json()["id"])
         conflict = self.attest("rights", key=key)
         self.assertEqual(conflict.status_code, 409)
-        self.assertEqual(self.attest("source", outcome="revoked").status_code, 201)
+        self.assertEqual(self.attest("source", outcome="revoked", proof=True).status_code, 201)
         self.assertFalse(self.reader.get(BASE + self.url).json()["attestations_current"])
         self.assertEqual(self.reader.get(BASE + self.url).json()["states"]["source"], "revoked")
         self.assertEqual(PublicationManifestAttestation.objects.count(), 2)
 
     def test_two_person_and_per_kind_capability_are_enforced(self):
         self.assertEqual(self.attest("source", client=self.writer).status_code, 409)
-        limited = self.sign_in(self.user("p16-approver-limited", staff=True, caps=(
+        limited_user = self.user("p16-approver-limited", staff=True, caps=(
             "cms_enter","cms_brain_view","cms_source_view","cms_publication_approve_brain",
             "cms_review_decide_brain_source",
-        )))
-        self.assertEqual(self.attest("source", client=limited).status_code, 201)
+        ))
+        limited = self.sign_in(limited_user)
+        self.assertEqual(self.attest("source", client=limited, user=limited_user, proof=True).status_code, 201)
         self.assertEqual(self.attest("rights", client=limited).status_code, 403)
         no_scope = self.sign_in(self.user("p16-outsider", staff=True,
             caps=("cms_enter","cms_assessment_view","cms_publication_approve_assessment")))
         self.assertIn(self.attest("source", client=no_scope).status_code, (403, 404))
+
+    def test_different_plan_owner_cannot_make_a_proposal_author_independent(self):
+        from .cms_publication_plan_models import PublicationManifestAttestation
+
+        data = {**self.state.current_revision.payload, "text": "QA revised by the reviewer"}
+        revision = ContentRevision.objects.create(
+            state=self.state, sequence=2, base_version=1, base_digest=digest({}),
+            payload=data, payload_digest=digest(data), dependency_digest=digest({}),
+            actor=self.reviewer, status="draft",
+        )
+        self.state.version, self.state.current_revision = 2, revision
+        self.state.save(update_fields=["version", "current_revision"])
+        self.freeze_current_proposal()
+
+        denied = self.attest("source")
+        self.assertEqual(denied.status_code, 409, denied.content[:300])
+        self.assertEqual(denied.json()["code"], "TWO_PERSON_REQUIRED")
+        self.assertFalse(PublicationManifestAttestation.objects.exists())
+        self.assertFalse(AdminAuditEvent.objects.filter(
+            action="publication.attestation_recorded", outcome="success").exists())
+
+        independent_user = self.user("p16-independent", staff=True, caps=(
+            "cms_enter", "cms_brain_view", "cms_source_view", "cms_publication_approve_brain",
+            "cms_review_decide_brain_scientific", "cms_review_decide_brain_rights",
+        ))
+        independent = self.sign_in(independent_user)
+        for kind in ("scientific", "rights"):
+            response = self.attest(kind, client=independent, user=independent_user, proof=True)
+            self.assertEqual(response.status_code, 201, response.content[:300])
+
+        # A row accepted before the author guard is still historical evidence.
+        PublicationManifestAttestation.objects.create(
+            plan_id=self.plan["id"], request_key=uuid.uuid4(),
+            manifest_digest=self.plan["manifest_digest"], kind="source",
+            outcome="attested", actor=self.reviewer, actor_ref="0" * 64,
+            policy_version=ReviewPolicy.objects.get(pk=1).version,
+            policy_mode="two_person", evidence_source_ids=[self.source.pk],
+        )
+        status = self.reader.get(BASE + self.url)
+        self.assertEqual(status.status_code, 200)
+        self.assertTrue(status.json()["snapshot_current"])
+        self.assertEqual(status.json()["states"]["source"], "attested")
+        self.assertFalse(status.json()["attestations_current"])
+
+    def test_attestation_proof_is_exact_consumed_and_recoverable(self):
+        from .cms_publication_plan_models import PublicationManifestAttestation
+
+        data = self.attestation_request("source")
+        self.code(self.post(self.reader, self.url, data), "STEP_UP_REQUIRED")
+        self.step_up(self.reader, self.reviewer, "publication_attestation", self.plan["id"], data)
+        self.code(self.post(self.reader, self.url, {**data, "evidence_reference": "different"}),
+                  "STEP_UP_REQUIRED")
+        self.assertFalse(PublicationManifestAttestation.objects.exists())
+
+        response = self.post(self.reader, self.url, data)
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        self.code(self.attest("scientific"), "STEP_UP_REQUIRED")
+        recovered = self.post(self.reader, self.url, data)
+        self.assertEqual(recovered.status_code, 200, recovered.content[:300])
+        self.assertEqual(recovered.json()["id"], response.json()["id"])
+        self.assertTrue(recovered.json()["recovered"])
+        self.assertEqual(PublicationManifestAttestation.objects.count(), 1)
+        self.code(self.attest("source", outcome="revoked"), "STEP_UP_REQUIRED")
 
     def test_source_scope_and_rights_evidence_are_strict(self):
         other = SourceReference.objects.create(
@@ -160,7 +233,7 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
     def test_attestation_status_turns_stale_when_source_changes(self):
         from django.db.models.query import QuerySet
         for kind in ("source", "scientific", "rights"):
-            self.assertEqual(self.attest(kind).status_code, 201)
+            self.assertEqual(self.attest(kind, proof=True).status_code, 201)
         self.assertTrue(self.reader.get(BASE + self.url).json()["attestations_current"])
         QuerySet.update(SourceReference.objects.filter(pk=self.source.pk),
                         title="UPDATED_REAL_SOURCE_DRIFT")
@@ -172,14 +245,14 @@ class GenericPublicationAttestationTests(SecurityFixture, TestCase):
         self.assertNotIn("UPDATED_REAL_SOURCE_DRIFT", status.content.decode())
         self.assertEqual(self.attest("source").status_code, 409)
         # Revocation is still legal even when the original evidence is stale.
-        revoke = self.attest("source", outcome="revoked")
+        revoke = self.attest("source", outcome="revoked", proof=True)
         self.assertEqual(revoke.status_code, 201, revoke.content[:300])
         self.assertEqual(self.reader.get(BASE + self.url).json()["states"]["source"],
                          "revoked")
 
     def test_review_policy_drift_invalidates_attested_status(self):
         for kind in ("source", "scientific", "rights"):
-            self.assertEqual(self.attest(kind).status_code, 201)
+            self.assertEqual(self.attest(kind, proof=True).status_code, 201)
         self.assertTrue(self.reader.get(BASE + self.url).json()["attestations_current"])
         row = ReviewPolicy.objects.get(pk=1)
         row.version += 1

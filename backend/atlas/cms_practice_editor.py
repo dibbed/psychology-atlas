@@ -159,7 +159,7 @@ def create_item(actor_id, session_id, kind, data, request_id):
         item = model.objects.create(**data, is_active=False, seed_managed=False)
         AdminAuditEvent.objects.create(actor=actor, outcome="success",
             action="practice.draft_created", target_kind="learning-practice",
-            target_id=item.pk, request_id=request_id, reason="DRAFT_CREATION",
+            target_id=item.pk, target_key={"daily": "da11", "distortions": "d157"}[kind], request_id=request_id, reason="DRAFT_CREATION",
             diff=[],
         )
         return item
@@ -187,7 +187,7 @@ def update_item(actor_id, session_id, kind, identifier, expected, data, request_
         item.save(update_fields=["prompt", "explanation", "updated_at"])
         AdminAuditEvent.objects.create(actor=actor, outcome="success",
             action="practice.draft_updated", target_kind="learning-practice",
-            target_id=item.pk, request_id=request_id, reason="CONTENT_UPDATE",
+            target_id=item.pk, target_key={"daily": "da11", "distortions": "d157"}[kind], request_id=request_id, reason="CONTENT_UPDATE",
             diff=[],
         )
         return item

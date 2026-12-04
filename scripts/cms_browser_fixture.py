@@ -143,7 +143,10 @@ for name, caps in (("owner", ["cms_owner"]), ("reader", ["cms_enter", "cms_catal
     user.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy", codename__in=caps))
     TOTPDevice.objects.create(user=user, name="default", confirmed=True)
     backup = StaticDevice.objects.create(user=user, name="backup", confirmed=True)
-    tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(8)]
+    extended_owner_qa = (database.parent.name.startswith("atlas-p14-browser-turn08-")
+                         or os.environ.get("CMS_QA_W16_CROSS_DOMAIN") == "1")
+    token_count = 18 if name == "owner" and extended_owner_qa else 8
+    tokens = [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(token_count)]
     users[name] = {"username": user.username, "password": password, "tokens": tokens}
 
 category = Category.objects.create(slug="cms-journey-category", name_en="P06 NON-SCIENTIFIC .invalid isolated category" if phase == "p06" else "CMS journey category", name_fa="دسته‌بندی آزمون CMS", description="دادهٔ آزمون؛ محتوای علمی نیست.")
@@ -662,6 +665,14 @@ if phase == "p14":
     users["privacy_operator"] = {"username": operator.username, "password": password,
         "tokens": [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(8)]}
     review_fixture["p14"] = {"subject_id": subject.pk, "subject_username": subject.username, "operator_id": operator.pk}
+    if database.parent.name.startswith("atlas-p14-browser-diagnostics-"):
+        from atlas.models import SourceReference, DisorderSource
+        from atlas.cms_source_models import SourceState
+        diagnostic_source = SourceReference.objects.create(title="Synthetic diagnostics source",
+            citation="W18_PRIVATE_SYNTHETIC_SOURCE", url="https://w18-qa.invalid/source")
+        DisorderSource.objects.create(disorder=private_disorder, source=diagnostic_source)
+        SourceState.objects.create(source_pk=diagnostic_source.pk, version=2)
+        review_fixture["diagnostic_source"] = {"id": diagnostic_source.pk, "version": 2}
     exporter = User.objects.create_user("qa_p14_privacy_exporter", password=password, is_staff=True)
     exporter.user_permissions.add(*Permission.objects.filter(content_type__app_label="atlas", content_type__model="rolepolicy",
         codename__in=("cms_enter", "cms_user_view", "cms_privacy_export", "cms_artifact_download")))
@@ -706,6 +717,15 @@ if phase == "p14":
         "tokens": [StaticToken.objects.create(device=backup, token=StaticToken.random_token()).token for _ in range(20)]}
     plan = create_study_plan(subject, {"name": "P15 synthetic support plan"})
     scope = StudyPlanScope.objects.create(plan=plan, disorder=private_disorder)
+    if os.environ.get("CMS_QA_LARGE_SCOPE_TEST") == "1":
+        targets = Disorder.objects.bulk_create([
+            Disorder(category=category, slug=f"p15-large-scope-{index:03d}-" + "x" * 100,
+                name_en=f"Synthetic scope {index}") for index in range(79)
+        ])
+        StudyPlanScope.objects.bulk_create([
+            StudyPlanScope(plan=plan, disorder=target, sort_order=index + 1)
+            for index, target in enumerate(targets)
+        ])
     transition_study_plan(subject, plan.pk, "activate")
     block = StudyBlock.objects.create(plan=plan, scope=scope, block_kind=StudyBlock.Kind.DISORDER_REVIEW,
         scheduled_date=timezone.localdate(), estimated_minutes=10, disorder=private_disorder,
@@ -713,13 +733,72 @@ if phase == "p14":
     session_block = StudyBlock.objects.create(plan=plan, scope=scope, block_kind=StudyBlock.Kind.DISORDER_REVIEW,
         scheduled_date=timezone.localdate(), estimated_minutes=10, disorder=private_disorder, snapshot_title="P15 synthetic session block")
     session, _ = start_session(subject, session_block.pk, uuid.uuid4())
-    review_fixture["p15"] = {"plan_id": plan.pk, "block_id": block.pk, "session_id": session.pk}
+    if os.environ.get("CMS_QA_REPAIR_TEST") == "1":
+        session_block.status = StudyBlock.Status.IN_PROGRESS
+        session_block.started_at = session.started_at
+        session_block.save(update_fields=("status", "started_at", "updated_at"))
+    review_fixture["p15"] = {"plan_id": plan.pk, "block_id": block.pk, "session_id": session.pk,
+        "session_block_id": session_block.pk}
+
+    if os.environ.get("CMS_QA_LINEAGE_TEST") == "1":
+        from atlas.models import (ClinicalCase, CaseRevision, CaseStep, Bookmark, RecommendationFeedback,
+            ConceptBookmark, Therapy, TherapyBookmark, TherapyFamily)
+        from atlas.services import start_or_resume_case_attempt, advance_case_attempt
+        from atlas.recommendations_v2 import build_candidates
+        from atlas.recommendation_views import _record_feedback
+        lineage_case = ClinicalCase.objects.create(slug="p15-lineage-case", title="Synthetic", structure_mode="branching")
+        lineage_revision = CaseRevision.objects.create(case=lineage_case, version=1, status="published", title="Synthetic")
+        end = CaseStep.objects.create(case=lineage_case, revision=lineage_revision, stable_key="end",
+            node_kind="terminal", title="Synthetic", narrative="Synthetic", sort_order=0)
+        lineage_revision.entry_step = end
+        lineage_revision.save(update_fields=["entry_step"])
+        lineage_case.current_revision = lineage_revision
+        lineage_case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=subject, clinical_case=lineage_case)
+        attempt, _, _ = advance_case_attempt(user=subject, attempt=attempt, step_id=end.pk, choice_id=None, state_version=0)
+        orphan = Disorder.objects.create(category=private_disorder.category, slug="p15-orphan-bookmark", name_en="Synthetic inactive", is_active=False)
+        bookmark = Bookmark.objects.create(user=subject, disorder=orphan)
+        orphan_concept = Concept.objects.create(slug="p15-orphan-concept", name_en="Synthetic inactive concept", is_active=False)
+        orphan_family = TherapyFamily.objects.create(slug="p15-orphan-family", name_en="Synthetic family")
+        orphan_therapy = Therapy.objects.create(family=orphan_family, slug="p15-orphan-therapy",
+            name_en="Synthetic inactive therapy", is_active=False)
+        review_fixture["p15"]["orphan_concept_bookmark_id"] = ConceptBookmark.objects.create(
+            user=subject, concept=orphan_concept).pk
+        review_fixture["p15"]["orphan_therapy_bookmark_id"] = TherapyBookmark.objects.create(
+            user=subject, therapy=orphan_therapy).pk
+        now = timezone.now()
+        candidate = build_candidates(subject, now)[0][0]
+        assert _record_feedback(subject, candidate["key"], "dismissed", uuid.uuid4(), now).status_code == 200
+        review_fixture["p15"]["lineage_case_attempt_id"] = attempt.pk
+        review_fixture["p15"]["orphan_bookmark_id"] = bookmark.pk
+        review_fixture["p15"]["feedback_id"] = RecommendationFeedback.objects.get(user=subject).pk
+
+    if os.environ.get("CMS_QA_CURSOR_TEST") == "1":
+        from atlas.models import ClinicalCase, CaseRevision, CaseStep, CaseTransition, CaseAttempt, QuizAttempt
+        from atlas.services import start_or_resume_case_attempt, advance_case_attempt
+        repair_case = ClinicalCase.objects.create(slug="p15-cursor-case", title="Synthetic", structure_mode="branching")
+        repair_revision = CaseRevision.objects.create(case=repair_case, version=1, status="published", title="Synthetic")
+        first = CaseStep.objects.create(case=repair_case, revision=repair_revision, stable_key="first",
+            node_kind="information", title="Synthetic", narrative="Synthetic", sort_order=0)
+        end = CaseStep.objects.create(case=repair_case, revision=repair_revision, stable_key="end",
+            node_kind="terminal", title="Synthetic", narrative="Synthetic", sort_order=1)
+        CaseTransition.objects.create(revision=repair_revision, source_step=first, target_step=end, outcome="continue")
+        repair_revision.entry_step = first
+        repair_revision.save(update_fields=["entry_step"])
+        repair_case.current_revision = repair_revision
+        repair_case.save(update_fields=["current_revision"])
+        attempt, _ = start_or_resume_case_attempt(user=subject, clinical_case=repair_case)
+        attempt, _, _ = advance_case_attempt(user=subject, attempt=attempt, step_id=first.pk, choice_id=None, state_version=0)
+        CaseAttempt.objects.filter(pk=attempt.pk).update(current_step=None)
+        interrupted = QuizAttempt.objects.create(user=subject, quiz=quiz)
+        review_fixture["p15"].update({"repair_attempt_id": attempt.pk, "repair_expected_step": end.pk,
+            "interrupted_quiz_id": interrupted.pk})
 
     # P16 Brain/Assessment preflight uses real immutable editorial proposals.
     # These fixtures have no source/rights approval and must never be published.
     from atlas.cms_content import digest as editorial_digest
     from atlas.cms_content_models import ContentRevision, ContentState
-    from atlas.models import AssessmentInstrument, BrainAnatomicalEntity, SourceReference
+    from atlas.models import AssessmentInstrument, BrainAnatomicalEntity, DSMCorpus, SourceReference
     dependency_source = SourceReference.objects.create(title="P16 synthetic dependency evidence",
         citation="P16 synthetic citation for disposable tests", doi="10.1234/fake.p16.browser",
         verification_status="source_checked")
@@ -729,11 +808,34 @@ if phase == "p14":
         name_en="Synthetic private instrument", is_active=False)
     review_fixture["p16_source_id"] = dependency_source.pk
     review_fixture["p16"] = {}
-    for domain, kind, parent_field, parent in (
+    review_proposals = {
+        domain: (kind, {parent_field: parent.pk, "source": dependency_source.pk,
+            "text": "P16 PRIVATE SYNTHETIC SECRET " + domain, "language": "en", "alias_type": "alternative"})
+        for domain, kind, parent_field, parent in (
             ("brain", "brain-anatomical-alias", "entity", dependency_brain),
-            ("assessment", "assessment-alias", "instrument", dependency_instrument)):
-        payload = {parent_field: parent.pk, "source": dependency_source.pk,
-            "text": "P16 PRIVATE SYNTHETIC SECRET " + domain, "language": "en", "alias_type": "alternative"}
+            ("assessment", "assessment-alias", "instrument", dependency_instrument),
+        )
+    }
+    if database.parent.name.startswith("atlas-p14-browser-turn08-"):
+        corpus = DSMCorpus.objects.create(key="p07-disposable-publication-review",
+            title="Synthetic inactive corpus", is_active=False, source_sha256="7" * 64,
+            raw_document={"raw": "P07 PRIVATE ARCHIVE"})
+        review_proposals.update({
+            "core": ("concept", {"slug": "p07-publication-review-only",
+                "name_en": "Synthetic unpublished concept", "simple_definition": "Synthetic public definition"}),
+            "dsm": ("dsm-record", {"corpus": corpus.pk, "master_id": "P07-QA",
+                "summary": "P07 PRIVATE PROPOSAL"}),
+            "therapy": ("technique", {"slug": "p08-publication-review-only",
+                "name_en": "Synthetic unpublished technique", "limitations": "Synthetic educational limitation"}),
+            "history": ("timeline-event", {"slug": "p09-publication-review-only",
+                "title_en": "Synthetic unpublished event", "date_precision": "year",
+                "year_start": 1950, "event_type": "publication", "description_en": "Synthetic chronology"}),
+            "brain_release": ("brain-anatomical-entity", {"slug": "p10-publication-review-only",
+                "name_en": "Synthetic unpublished anatomy", "kind": "region", "laterality": "bilateral"}),
+            "assessment_release": ("assessment-instrument", {"slug": "p11-publication-review-only",
+                "name_en": "Synthetic unpublished assessment"}),
+        })
+    for domain, (kind, payload) in review_proposals.items():
         initial = editorial_digest({})
         proposal_state = ContentState.objects.create(
             kind=kind, canonical_digest=initial, publication=ContentState.Publication.NEVER,
@@ -748,6 +850,88 @@ if phase == "p14":
         proposal_state.version = 1
         proposal_state.save(update_fields=("current_revision", "version"))
         review_fixture["p16"][domain] = str(proposal_state.pk)
+        if domain in {"core", "therapy", "history", "brain_release", "assessment_release"} and os.environ.get("CMS_PUBLICATION_TARGET") == "isolated-turn08":
+            from django.test import Client, override_settings
+            from atlas.tests_v100_p07_publication import EditorialPublicationTests
+            with override_settings(ALLOWED_HOSTS=["testserver"]):
+                journey = EditorialPublicationTests()
+                journey.owner = User.objects.get(username="qa_owner")
+                journey.editor = Client(enforce_csrf_checks=True)
+                journey.source = dependency_source
+                journey.ok(journey.post(journey.editor, "auth/login/", {
+                    "username": users["owner"]["username"], "password": password,
+                }))
+                journey.ok(journey.post(journey.editor, "auth/verify/", {
+                    "method": "recovery", "token": journey.backup(journey.owner),
+                }))
+                journey.review(proposal_state)
+                rights_domain = domain.removesuffix("_release")
+                journey.rights(proposal_state, rights_domain)
+                journey.rights(proposal_state, rights_domain, "text")
+
+    if os.environ.get("CMS_QA_RESEARCH_PROMOTION") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_research_promotion import ResearchPromotionTests
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = ResearchPromotionTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor,"auth/login/",{
+                "username":users["owner"]["username"],"password":password}))
+            journey.ok(journey.post(journey.editor,"auth/verify/",{
+                "method":"recovery","token":journey.backup(journey.owner)}))
+            record,other = journey.staged()
+            draft = journey.ok(journey.post(journey.editor,"content/concept/",{"payload":{
+                "slug":"isolated-promotion","name_en":record.name_en,
+                "simple_definition":"Synthetic definition"}}),201)
+            review_fixture["research_promotion"] = {"record_id":record.pk,"draft_id":draft["id"],
+                "revision_id":draft["current_revision"],"other_id":other.pk}
+
+    if os.environ.get("CMS_QA_WITHDRAWAL") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_withdrawal import PublicationWithdrawalTests
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = PublicationWithdrawalTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor,"auth/login/",{
+                "username":users["owner"]["username"],"password":password}))
+            journey.ok(journey.post(journey.editor,"auth/verify/",{
+                "method":"recovery","token":journey.backup(journey.owner)}))
+            state, plan, receipt = journey.published()
+            review_fixture["withdrawal"] = {
+                "plan_id": plan["id"], "receipt_id": receipt["id"],
+                "state_id": str(state.pk), "source_id": dependency_source.pk,
+                "owner_id": User.objects.get(username="qa_owner").pk,
+            }
+
+    if os.environ.get("CMS_QA_W16_CROSS_DOMAIN") == "1":
+        from django.test import Client, override_settings
+        from atlas.tests_v100_w16_withdrawal import EDITORIAL_CASES, PublicationWithdrawalTests
+        assert settings.CMS_PUBLICATION_TARGET == "isolated-test"
+        with override_settings(ALLOWED_HOSTS=["testserver"]):
+            journey = PublicationWithdrawalTests()
+            journey.owner = User.objects.get(username="qa_owner")
+            journey.source = dependency_source
+            journey.editor = Client(enforce_csrf_checks=True)
+            journey.ok(journey.post(journey.editor, "auth/login/", {
+                "username": users["owner"]["username"], "password": password}))
+            journey.ok(journey.post(journey.editor, "auth/verify/", {
+                "method": "recovery", "token": journey.backup(journey.owner)}))
+            candidates = []
+            for domain, kind, payload, route, materials in EDITORIAL_CASES:
+                draft = journey.ok(journey.post(journey.editor, f"content/{kind}/", {"payload": payload.copy()}), 201)
+                state = ContentState.objects.get(pk=draft["id"])
+                journey.review(state)
+                for material in materials:
+                    journey.rights(state, domain, material)
+                plan = journey.freeze(domain, state)
+                candidates.append({"domain": domain, "plan_id": plan["id"],
+                    "manifest_digest": plan["manifest_digest"], "slug": payload["slug"],
+                    "route": route})
+            review_fixture["cross_domain_publication"] = candidates
 
     # P17 internal search: deliberately private staging keys, never public.
     from atlas.models import ResearchDataset, ResearchRecord

@@ -129,14 +129,16 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
   }
   if (loading) return <div className="cms-root shell page"><CmsState loading /></div>;
   if (!me) return <div className="cms-root">{error ? <div className="shell page"><CmsState error={error} retry={load} /></div> : <Login expired={expired} onSuccess={load} />}</div>;
-  const contentReady = (can('cms_core_view') || can('cms_dsm_view') || can('cms_therapy_view') || can('cms_history_view') || can('cms_brain_view') || can('cms_assessment_view')) && me.ready_content_kinds.some(kind => !catalog || catalog.ready_content_kinds.includes(kind));
+  const contentReady = me.ready_content_kinds.some(kind => !catalog || catalog.ready_content_kinds.includes(kind));
   const governanceReady = ["core", "dsm", "therapy", "history", "cases", "learning", "brain", "assessment", "source"].some(domain => can(`cms_${domain}_view`));
+  const publicationReady = ["cases", "learning", "brain", "assessment", "core", "dsm", "therapy", "history"].some(domain => can(`cms_publication_validate_${domain}`) && can(`cms_${domain}_view`));
   const items = [
     { href: "/admin-console", label: "خانهٔ مدیریت", icon: LayoutDashboard, ready: can("cms_dashboard") },
     { href: "/admin-console/analytics", label: "گزارش داخلی CMS", icon: LayoutDashboard, ready: can("cms_owner") },
     { href: "/admin-console/settings", label: "تنظیمات واقعی", icon: ShieldCheck, ready: can("cms_owner") },
     { href: "/admin-console/content", label: "محتوای مرجع", icon: BookOpenText, ready: contentReady },
-    { href: "/admin-console/reviews", label: "بررسی پیشنهادها", icon: ShieldCheck, ready: can("cms_core_view") || can('cms_dsm_view') || can('cms_therapy_view') || can('cms_history_view') || can('cms_brain_view') || can('cms_assessment_view') },
+    { href: "/admin-console/reviews", label: "بررسی پیشنهادها", icon: ShieldCheck, ready: contentReady },
+    { href: "/admin-console/publication-preflight", label: "صف انتشار", icon: ListChecks, ready: publicationReady },
     { href: "/admin-console/sources", label: "منابع", icon: BookOpenText, ready: can("cms_source_view") },
     { href: "/admin-console/rights", label: "حقوق محتوا", icon: ShieldCheck, ready: governanceReady },
     { href: "/admin-console/terminology", label: "اصطلاحات فارسی", icon: BookOpenText, ready: governanceReady },
@@ -148,10 +150,6 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
     { href: "/admin-console/roles", label: "نقش‌ها و گروه‌ها", icon: ShieldCheck, ready: can("cms_roles_view") },
     { href: "/admin-console/security", label: "امنیت حساب من", icon: ShieldCheck, ready: can("cms_enter") },
   ].filter(item => item.ready);
-  const future = [
-    ["cms_brain_view", "اطلس مغز"], ["cms_assessment_view", "ارزیابی‌ها"], ["cms_cases_view", "کیس‌ها"],
-    ["cms_publication_view", "انتشار"],
-  ].filter(([cap]) => catalog?.capabilities.some(item => item.codename === cap));
   return <Context.Provider value={{ me, can, setDirty: markDirty, leave }}>
     <div className="cms-root" onClickCapture={event => {
       const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
@@ -162,7 +160,6 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
       <header className="cms-header"><a href="/" className="brand">اطلس روان‌شناسی</a><span className="cms-badge">کنسول مدیریت</span><span className="cms-account"><bdi>{me.user.username}</bdi><button className="button secondary" onClick={() => leave(logout)}><LogOut size={16} aria-hidden="true" />خروج</button></span></header>
       <div className="cms-workspace">
         <aside className="cms-sidebar"><p className="eyebrow">مدیریت اطلس</p><nav aria-label="بخش‌های مدیریت">{items.map(({ href, label, icon: Icon }) => <a key={href} href={href} aria-current={(href === "/admin-console" ? path === href : path.startsWith(href)) ? "page" : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</nav>
-          {future.length > 0 && <details className="cms-future"><summary>بخش‌های بعدی</summary><ul>{future.map(([cap, label]) => <li key={cap}>{label}<small>رابط آماده نشده</small></li>)}</ul></details>}
           <p className="cms-sidebar-note">ذخیرهٔ پیشنهاد، محتوای عمومی را منتشر نمی‌کند.</p>
         </aside>
         <main id="cms-main" tabIndex={-1} className="cms-main">

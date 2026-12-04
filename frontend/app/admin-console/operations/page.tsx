@@ -2,6 +2,8 @@
 import {useEffect,useState} from "react";
 import {cms,CmsError} from "@/lib/cms";
 import {CmsState,useCms} from "@/components/cms/CmsShell";
+import IncidentControls from "@/components/cms/IncidentControls";
+import DiagnosticControls from "@/components/cms/DiagnosticControls";
 
 type Readiness={
   scope:"owner_only_operational_release_gate_observations";
@@ -9,6 +11,9 @@ type Readiness={
   database:{vendor:string;connection:string;atlas_applied_migrations:number;
     atlas_expected_leaf_count:number;pending_atlas_migrations:number;
     migration_history_matches_files:boolean;schema_integrity_proven:false;
+    required_runtime_table_count:number;missing_runtime_table_count:number;
+    required_runtime_column_count:number;missing_runtime_column_count:number;
+    required_runtime_nonnull_count:number;missing_runtime_nonnull_count:number;
     required_runtime_foreign_key_count:number;missing_runtime_foreign_key_count:number;
     runtime_foreign_keys_present:boolean};
   worker:{alive_confirmed:false;successful_polls_recorded:number;
@@ -33,6 +38,7 @@ const blockerNames:Record<string,string>={
   atlas_runtime_tables_missing:"حداقل یک جدول حیاتی CMS با وجود تاریخچهٔ Migration ثبت‌شده در دیتابیس وجود ندارد",
   atlas_runtime_columns_missing:"حداقل یک ستون ضروری در جدول‌های حیاتی CMS وجود ندارد؛ انتشار و بررسی مدل‌ها مسدود است",
   atlas_runtime_idempotency_constraints_missing:"محدودیت یکتایی یا ممنوعیت مقدار تهی (NULL) در کلید درخواست در ساختار دیتابیس معتبر نیست",
+  atlas_runtime_nullability_mismatch:"محدودیت NOT NULL برای ستون ضروری در ساختار دیتابیس وجود ندارد",
   atlas_runtime_foreign_keys_missing:"حداقل یک رابطهٔ Foreign Key ضروری در ساختار دیتابیس وجود ندارد؛ انتشار تا بررسی و بازیابی ساختار مسدود است",
   observed_receipt_inconsistencies:"مغایرت در رسیدهای ثبت‌شدهٔ انتشار یا منابع",
   source_receipt_audit_sample_incomplete:"همهٔ رسیدهای منابع در سقف نمونه بررسی نشده‌اند",
@@ -42,7 +48,7 @@ type Health={
   database:{connection:string;vendor:string;atlas_applied_migrations:number;
     atlas_latest_applied:string|null;migration_state:string};
   jobs:{total:number;by_status:Record<string,number>;oldest_queued_at:string|null;stale_lease_count:number;
-    queued_ready_count:number;queued_scheduled_count:number;
+    queued_ready_count:number;queued_scheduled_count:number;queued_paused_count:number;
     oldest_ready_at:string|null;next_scheduled_at:string|null;
     ready_queue_age_seconds:number|null;
     running_expired_lease_count:number;running_missing_lease_count:number;
@@ -55,8 +61,15 @@ type Health={
     running_expired_lease_count:number;running_missing_lease_count:number;
     signals:string[];requires_operator_review:boolean;
     worker_outage_proven:false;automatic_repair_available:false;notice:string};
-  artifacts:{total:number;unpurged_bytes:number;unpurged_count:number};
+  artifacts:{total:number;unpurged_bytes:number;unpurged_count:number;maximum_single_artifact_bytes:number;storage_quota_bytes:number|null;quota_state:string};
+  runtime:{build_sha:string|null;build_sha_source:string;build_proven:false;graph_generation:string|null;graph_generation_source:string;last_audit_outcome:string|null;last_audit_at:string|null};
+  editorial_receipts:{scope:string;receipts:number;withdrawal_decisions:number;receipt_binding_mismatches:number;withdrawal_binding_mismatches:number;total_observed_mismatches:number;full_publication_integrity_proven:false};
   backup:{state:string;reason:string};
+  privacy_retention?:{
+    scope:string;active_legal_holds:number;erase_receipts_total:number;
+    active_restore_suppressions:number;erase_enabled:boolean;
+    retention_enforcement_enabled:boolean;retention_legal_hold_approved:false;notice:string;
+  };
   source_plan_receipts:{
     scope:"source_plan_receipt_history_and_bounded_result_sample";
     source_plans_total:number;source_plans_without_receipt:number;
@@ -112,6 +125,20 @@ export default function OperationsHealth(){
     {error&&<p role="alert">{error}</p>}
     {gateError&&<p role="alert">{gateError}</p>}
     {busy&&!data&&<CmsState loading/>}
+    <IncidentControls/>
+    <DiagnosticControls/>
+    <section className="card stack" aria-label="مسیرهای عملیاتی کنترل‌شده">
+      <h2>مسیرهای عملیاتی کنترل‌شده</h2>
+      <p className="muted">عملیات نوشتنی و دریافت فایل در سرویس‌های اصلی خود انجام می‌شوند؛ این فهرست مجوز تازه ایجاد نمی‌کند و مسیر موازی اجرا ندارد.</p>
+      <ul className="stack">
+        {can("cms_source_view")&&<li><a className="cms-link" href="/admin-console/sources">منابع و جزئیات مراجع وابسته</a>؛ نسخهٔ منبع را پیش از تشخیص بررسی کنید.</li>}
+        {can("cms_research_view")&&<li><a className="cms-link" href="/admin-console/research">ورودی پژوهش و خروجی مجاز</a>؛ بارگذاری، نگاشت و Export در جریان پژوهش.</li>}
+        {can("cms_enter")&&<li><a className="cms-link" href="/admin-console/jobs">صف Job و دریافت نتیجه</a>؛ کنترل scope و وضعیت اجرای ثبت‌شده.</li>}
+        {can("cms_owner")&&<li><a className="cms-link" href="/admin-console/publication-preflight">مرکز انتشار و رسیدها</a>؛ گیت مستقل انتشار و بازبینی حقوق.</li>}
+        {can("cms_audit_view")&&<li><a className="cms-link" href="/admin-console/audit">سوابق و خروجی Audit</a>؛ محدود به رویدادهای مجاز.</li>}
+      </ul>
+      <p className="muted">Backup و Restore واقعی بدون زیرساخت و پروفایل تأییدشده در دسترس نیستند.</p>
+    </section>
     {data&&<div className="stack">
       <p className="muted">زمان ثبت سرور: <time dateTime={data.as_of}>{data.as_of}</time></p>
       <section className="card stack"><h2>دیتابیس و Migration</h2>
@@ -121,6 +148,12 @@ export default function OperationsHealth(){
         <p>آخرین Migration اعمال‌شده: <code dir="ltr" style={{display:"block",overflowWrap:"anywhere"}}>{data.database.atlas_latest_applied??"ثبت نشده"}</code></p>
         <p className="muted">این گزارش فقط سابقهٔ Apply است و به‌تنهایی drift schema یا آمادگی production را اثبات نمی‌کند.</p>
       </section>
+      <section className="card stack"><h2>فرادادهٔ نسخه و Cache</h2>
+        <p>SHA اعلام‌شدهٔ Build: <bdi dir="ltr" style={{overflowWrap:"anywhere"}}>{data.runtime.build_sha??"نامشخص"}</bdi></p>
+        <p>Generation مشترک Graph: <bdi dir="ltr">{data.runtime.graph_generation??"نامشخص"}</bdi></p>
+        <p>آخرین نتیجهٔ Audit: <bdi>{data.runtime.last_audit_outcome??"ثبت نشده"}</bdi> · {data.runtime.last_audit_at??"—"}</p>
+        <p className="muted">SHA پیکربندی‌شده، اثبات صحت Build یا استقرار نیست. Generation از دیتابیس خوانده می‌شود و به‌تنهایی سلامت تمام Cacheها را ثابت نمی‌کند.</p>
+      </section>
       {readiness&&<section className="card stack" aria-label="گیت‌های آمادگی انتشار P21">
         <h2>گیت‌های انتشار v1.0، فقط گزارش</h2>
         <p role="status"><strong>انتشار هنوز مجاز نیست.</strong> این گزارش فقط شواهد محلی ثبت‌شده را نشان می‌دهد و امکان Release یا Deploy ندارد.</p>
@@ -129,6 +162,9 @@ export default function OperationsHealth(){
         <p>Migrationهای Atlas در فایل‌ها ولی اعمال‌نشده:
           {readiness.database.pending_atlas_migrations.toLocaleString("fa-IR")}؛
           مطابقت تاریخچهٔ Migration با فایل‌ها: {readiness.database.migration_history_matches_files?"بله":"خیر"}</p>
+        <p>جدول‌های مدیریت‌شدهٔ مورد انتظار: {readiness.database.required_runtime_table_count.toLocaleString("fa-IR")}؛ مفقود: {readiness.database.missing_runtime_table_count.toLocaleString("fa-IR")}</p>
+        <p>ستون‌های مورد انتظار: {readiness.database.required_runtime_column_count.toLocaleString("fa-IR")}؛ مفقود: {readiness.database.missing_runtime_column_count.toLocaleString("fa-IR")}</p>
+        <p>محدودیت NOT NULL مورد انتظار: {readiness.database.required_runtime_nonnull_count.toLocaleString("fa-IR")}؛ مفقود: {readiness.database.missing_runtime_nonnull_count.toLocaleString("fa-IR")}</p>
         <p>روابط Foreign Key حیاتیِ مورد انتظار: {readiness.database.required_runtime_foreign_key_count.toLocaleString("fa-IR")}؛
           رابطهٔ مفقود در ساختار: {readiness.database.missing_runtime_foreign_key_count.toLocaleString("fa-IR")}</p>
         <p className="muted">وجود تعریف روابط خارجی در Schema، بررسی تمام ردیف‌های داده یا تأیید محیط Production نیست.</p>
@@ -143,6 +179,7 @@ export default function OperationsHealth(){
         <p>کل: {data.jobs.total.toLocaleString("fa-IR")}</p>
         <ul>{Object.entries(data.jobs.by_status).map(([status,count])=>
           <li key={status}><code>{status}</code> : {count.toLocaleString("fa-IR")}</li>)}</ul>
+        <p>صف عمداً متوقف‌شده: <strong>{data.jobs.queued_paused_count.toLocaleString("fa-IR")}</strong></p>
         <p>در صف آمادهٔ اجرا: <strong>{data.jobs.queued_ready_count.toLocaleString("fa-IR")}</strong>؛
           زمان‌بندی‌شده برای آینده: <strong>{data.jobs.queued_scheduled_count.toLocaleString("fa-IR")}</strong></p>
         <p>قدیمی‌ترین زمان آمادهٔ اجرا: {data.jobs.oldest_ready_at??"موردی وجود ندارد"}؛
@@ -175,6 +212,7 @@ export default function OperationsHealth(){
         <p>Artifactها: {data.artifacts.total.toLocaleString("fa-IR")}</p>
         <p>Artifact پاک‌نشده: {data.artifacts.unpurged_count.toLocaleString("fa-IR")} |
           مجموع بایت: {data.artifacts.unpurged_bytes.toLocaleString("fa-IR")}</p>
+        <p>سقف هر Artifact: {data.artifacts.maximum_single_artifact_bytes.toLocaleString("fa-IR")} بایت؛ سهمیهٔ کل ذخیره‌سازی: {data.artifacts.storage_quota_bytes??"تنظیم نشده"}</p>
       </section>
       <section className="card stack" aria-label="بازبینی ساختاری رسیدهای انتشار">
         <h2>رسیدهای انتشار CaseRevision، فقط بررسی ساختاری</h2>
@@ -189,6 +227,11 @@ export default function OperationsHealth(){
           <li>ناسازگاری اثرانگشت رسید و برنامه: {data.publication_receipts.case_receipt_digest_mismatches.toLocaleString("fa-IR")}</li>
         </ul>
         <p className="muted">صفر بودن مغایرت به معنی تأیید علمی/حقوقی یا سلامت کامل انتشار و وضعیت عمومی نیست. بررسی خودکار بدون تغییر داده انجام می‌شود؛ Repair از این صفحه وجود ندارد.</p>
+      </section>
+      <section className="card stack" aria-label="رسیدهای انتشار عمومی نسخه‌مند"><h2>رسیدهای انتشار عمومی نسخه‌مند</h2>
+        <p>رسیدها: {data.editorial_receipts.receipts.toLocaleString("fa-IR")}؛ تصمیم‌های توقف: {data.editorial_receipts.withdrawal_decisions.toLocaleString("fa-IR")}</p>
+        <p>مغایرت اتصال رسید: {data.editorial_receipts.receipt_binding_mismatches.toLocaleString("fa-IR")}؛ مغایرت اتصال توقف: {data.editorial_receipts.withdrawal_binding_mismatches.toLocaleString("fa-IR")}</p>
+        <p className="muted">فقط شمارش ساختاری، نه تأیید علمی یا حقوقی و نه اثبات اثر عمومی.</p>
       </section>
       <section className="card stack" aria-label="بررسی ساختاری رسیدهای طرح منبع">
         <h2>رسید و تاریخچهٔ Source Plan، فقط بررسی ساختاری</h2>
@@ -208,6 +251,15 @@ export default function OperationsHealth(){
           {data.source_plan_receipts.sample_complete?" همهٔ رسیدهای فعلی در سقف نمونه قرار داشتند.":" سقف ۲۰۰ رسید اخیر؛ بخشی از رسیدها بررسی نشده‌اند."}</p>
         <p className="muted">شمار مغایرت‌ها جمع نشانه‌هاست و ممکن است یک رکورد چند بار شمرده شود. هیچ شناسه یا محتوای خصوصی نشان داده نمی‌شود؛ تطبیق شناسه‌ها اثبات سلامت Apply، حق انتشار، بازبینی علمی یا کامل بودن Backup نیست. Repair و تغییر داده وجود ندارد.</p>
       </section>
+      {data.privacy_retention&&<section className="card stack" aria-label="نگهداری حریم خصوصی و سرکوب بازیابی">
+        <h2>نگهداری حریم خصوصی و سرکوب بازیابی</h2>
+        <p>Legal Hold فعال: {data.privacy_retention.active_legal_holds.toLocaleString("fa-IR")}؛
+          رسید پاک‌سازی: {data.privacy_retention.erase_receipts_total.toLocaleString("fa-IR")}؛
+          سرکوب بازیابی فعال: {data.privacy_retention.active_restore_suppressions.toLocaleString("fa-IR")}</p>
+        <p>کلید اجرای Erase: {data.privacy_retention.erase_enabled?"فعال":"غیرفعال"}؛
+          کلید اجرای Retention: {data.privacy_retention.retention_enforcement_enabled?"فعال":"غیرفعال"}</p>
+        <p className="muted">شمارش تجمیعی بدون دادهٔ شخصی؛ مجوز حقوقی یا اجرای خودکار پاک‌سازی محسوب نمی‌شود.</p>
+      </section>}
       <section className="card stack"><h2>Backup</h2>
         <p><strong>Adapter پشتیبان‌گیری از این پنل متصل نیست.</strong></p>
         <p className="muted">وضعیت: {data.backup.state} | این موضوع به معنای فقدان backup در کل محیط نیست، فقط این مسیر CMS قابلیت اجرای آن را ندارد.</p>

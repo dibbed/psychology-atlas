@@ -14,7 +14,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from . import models
+from .cms_public_rights import public_items
 from .learning import available_flashcards
+from .study_evidence import eligible_evidence
 from .study_planning import (
     SCOPE_TARGETS,
     StudyPlanningError,
@@ -178,7 +180,7 @@ def _generation_window(plan, today):
 
 def _block_queryset():
     return models.StudyBlock.objects.annotate(
-        has_available_distortion=Exists(models.CognitiveDistortionPracticeItem.objects.filter(
+        has_available_distortion=Exists(public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
             target_concept_id=OuterRef("concept_id"), is_active=True, archived_at__isnull=True)),
     ).select_related(
         "plan",
@@ -224,7 +226,7 @@ def _block_target_active(block, *, for_display=False):
         if for_display and hasattr(block, "has_available_distortion"):
             return bool(block.has_available_distortion)
         # Mutations recheck availability after any row-lock wait.
-        return models.CognitiveDistortionPracticeItem.objects.filter(
+        return public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
             target_concept_id=block.concept_id, is_active=True, archived_at__isnull=True).exists()
     target_type, target = _block_target(block)
     if target is None:
@@ -450,7 +452,7 @@ def _build_candidates(plan, scopes, start, end):
 
     if practice_disorder_scopes:
         quizzes = (
-            models.Quiz.objects.filter(
+            public_items(models.Quiz.objects.all()).filter(
                 archived_at__isnull=True, is_active=True,
                 disorder_id__in=practice_disorder_scopes,
                 disorder__is_active=True,
@@ -502,7 +504,7 @@ def _build_candidates(plan, scopes, start, end):
 
     if distortion_scopes:
         active_distortion_concepts = set(
-            models.CognitiveDistortionPracticeItem.objects.filter(
+            public_items(models.CognitiveDistortionPracticeItem.objects.all()).filter(
                 archived_at__isnull=True, is_active=True,
                 target_concept_id__in=distortion_scopes,
                 target_concept__is_active=True,
@@ -1244,8 +1246,7 @@ def _canonical_completion_evidence(block, user):
 
     if block.block_kind == models.StudyBlock.Kind.QUIZ_PRACTICE:
         attempt = (
-            models.QuizAttempt.objects.filter(
-                user=user,
+            eligible_evidence(models.QuizAttempt.objects.filter(user=user), "quiz_attempt").filter(
                 quiz_id=block.quiz_id,
                 status=models.QuizAttempt.Status.COMPLETED,
                 completed_at__gte=since,
@@ -1261,8 +1262,7 @@ def _canonical_completion_evidence(block, user):
 
     if block.block_kind == models.StudyBlock.Kind.CASE_PRACTICE:
         attempt = (
-            models.CaseAttempt.objects.filter(
-                user=user,
+            eligible_evidence(models.CaseAttempt.objects.filter(user=user), "case_attempt").filter(
                 case_id=block.clinical_case_id,
                 status=models.CaseAttempt.Status.COMPLETED,
                 completed_at__gte=since,
@@ -1308,11 +1308,11 @@ def _canonical_completion_evidence(block, user):
             for value in metadata.get("disorder_ids", [])
             if isinstance(value, int) and not isinstance(value, bool)
         ]
-        activity = models.StudyActivity.objects.filter(
+        activity = eligible_evidence(models.StudyActivity.objects.filter(
             user=user,
             activity_type=models.StudyActivity.Kind.FLASHCARD_REVIEW,
             occurred_at__gte=since,
-        )
+        ), "activity")
         if concept_ids or disorder_ids:
             activity = activity.filter(
                 Q(flashcard__concept_id__in=concept_ids)
@@ -1326,6 +1326,27 @@ def _canonical_completion_evidence(block, user):
         )
 
     return {"kind": "user_confirmation"}
+
+
+@transaction.atomic
+def repair_stuck_study_block(user, block_id):
+    """Release an interrupted block, never an actual completion or active session."""
+    block, plan = _lock_user_block_and_plan(user, block_id)
+    if (plan.status not in {models.StudyPlan.Status.ACTIVE, models.StudyPlan.Status.PAUSED}
+            or block.status != models.StudyBlock.Status.IN_PROGRESS
+            or block.completed_at is not None or block.skipped_at is not None
+            or not isinstance(block.metadata, dict) or block.metadata.get("completion_evidence")):
+        raise StudyPlanningError("study_block_not_actionable", "بلوک قابل اصلاح نیست.", status_code=409)
+    if models.StudySession.objects.filter(user=user, status=models.StudySession.Status.IN_PROGRESS).filter(
+            Q(primary_block_id=block.pk) | Q(block_id_at_start=block.pk)).exists():
+        raise StudyPlanningError("study_block_session_active", "نشست مرتبط هنوز فعال است.", status_code=409)
+    if block.block_kind in CANONICAL_EVIDENCE_KINDS and _canonical_completion_evidence(block, user) is not None:
+        raise StudyPlanningError("study_block_evidence_present", "مدرک واقعی یادگیری وجود دارد.", status_code=409)
+    block.status = models.StudyBlock.Status.PENDING
+    block.started_at = None
+    block.save(update_fields=("status", "started_at", "updated_at"))
+    _invalidate_generation(plan)
+    return _block_queryset().get(pk=block.pk)
 
 
 @transaction.atomic

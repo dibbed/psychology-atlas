@@ -643,7 +643,7 @@ async function main() {
   secrets.push(temporary);
   env = { ...process.env, CMS_QA_PHASE: "p06", DB_ENGINE: "sqlite", DEBUG: "1", PYTHONIOENCODING: "utf-8",
     SQLITE_PATH: path.join(temporary, "cms-journey.sqlite3"), CMS_ARTIFACT_ROOT: path.join(temporary, "private"), CMS_QA_OWNER_TOKEN: crypto.randomBytes(32).toString("hex"),
-    NEXT_PUBLIC_API_URL: "http://127.0.0.1:8023/api", CSRF_TRUSTED_ORIGINS: origin, ALLOWED_HOSTS: "127.0.0.1,localhost" };
+    NEXT_PUBLIC_API_URL: "http://127.0.0.1:8023/api", CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, ALLOWED_HOSTS: "127.0.0.1,localhost" };
   guardEnvironment(env, temporary);
   secrets.push(env.CMS_QA_OWNER_TOKEN);
   const fixture = JSON.parse(runPython([path.join(root, "scripts/cms_browser_fixture.py")]));
@@ -659,7 +659,7 @@ async function main() {
   const frontend = start(process.execPath, [path.join(frontendDir, "node_modules/next/dist/bin/next"), "start", "-p", "3023"], frontendDir, "frontend");
   await ready(origin + "/admin-console", frontend);
   const { chromium } = require("playwright");
-  browser = await chromium.launch({ headless: true, ...(process.env.CMS_QA_CHROME_PATH ? { executablePath: process.env.CMS_QA_CHROME_PATH } : {}) }); report.chromium = browser.version();
+  browser = await chromium.launch({ headless: true, ...(process.env.CMS_QA_CHROME_PATH ? { executablePath: process.env.CMS_QA_CHROME_PATH } : process.platform === "win32" ? { channel: "chrome" } : {}) }); report.chromium = browser.version();
   await configurePage(); await testJourney(fixture); await testBrainStaging(fixture); await testGovernanceEvidence(fixture); await testCleanup(fixture);
   report.expectedHttpErrors = badResponses.filter(response => expectedResponses.has(response.path + ":" + response.status));
   check(badResponses.every(response => expectedResponses.has(response.path + ":" + response.status)), "All browser HTTP errors correspond to explicit MFA/CSRF/ownership/retention denial probes");

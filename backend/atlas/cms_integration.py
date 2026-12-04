@@ -1,10 +1,12 @@
 """Bridge the maintained enrollment/login flow; restrict raw auth writers."""
+import logging
+
 from django.contrib import admin
 from django.contrib.auth import logout
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.auth.signals import user_logged_in
 from django.dispatch import receiver
-from django.db import transaction
+from django.db import OperationalError, ProgrammingError, transaction
 from django.http import JsonResponse
 from django.middleware.gzip import GZipMiddleware
 from django.utils import timezone
@@ -106,6 +108,19 @@ class CMSAdminSite(AdminSiteOTPRequired):
         except CMSFailure:
             return False
         return True
+
+    def login(self, request, extra_context=None):
+        # Direct /account/login/?next=/admin/ passes OTP without creating an audited CMS AdminSession;
+        # fail closed instead of bouncing an already-OTP-verified user back into the login form.
+        verifier = getattr(request.user, "is_verified", None)
+        if request.user.is_authenticated and callable(verifier) and verifier():
+            response = JsonResponse({
+                "code": "CMS_SESSION_REQUIRED",
+                "message": "Sign in at /admin-console first on the matching hostname so an active CMS AdminSession exists before opening /admin/.",
+            }, status=403)
+            response["Cache-Control"] = "no-store"
+            return response
+        return super().login(request, extra_context)
 
 
 class ReadOnlySecurityAdmin(admin.ModelAdmin):
@@ -221,3 +236,29 @@ class CMSIntegrationMiddleware:
             # The maintained view performs password and OTP verification; only completed login resets the limit.
             request.cms_login_keys = keys
         return None
+
+    def process_exception(self, request, exception):
+        if not isinstance(exception, (OperationalError, ProgrammingError)):
+            return None
+        lowered = str(exception).lower()
+        if not any(marker in lowered for marker in ("no such table", "no such column", "does not exist", "undefined column", "unknown column")):
+            return None
+        try:
+            from .cms_release_readiness import atlas_migration_evidence
+            pending = int(atlas_migration_evidence().get("pending_atlas_migrations") or 0)
+        except Exception:
+            pending = 0
+        if pending <= 0:
+            return None
+        logging.getLogger("atlas.schema").error(
+            "Database schema is outdated (%s pending atlas migration(s)); apply migrations cleanly after backup.",
+            pending,
+        )
+        response = JsonResponse({
+            "code": "DATABASE_SCHEMA_OUTDATED",
+            "message": f"Database schema is behind repository migrations ({pending} pending migration(s)). Back up the database and apply migrations cleanly instead of recreating it.",
+            "pending_atlas_migrations": pending,
+            "action": "Back up the database and run 'python manage.py migrate'.",
+        }, status=503)
+        response["Cache-Control"] = "no-store"
+        return response

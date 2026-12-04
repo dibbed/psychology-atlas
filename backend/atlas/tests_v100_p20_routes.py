@@ -3,7 +3,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 
 from .cms_content import REGISTRY, capability
-from .cms_governance import REGISTRY as GOVERNANCE_REGISTRY
+from .cms_governance import REGISTRY as GOVERNANCE_REGISTRY, REVISION_RIGHTS_TYPES
 from .cms_content_models import ContentState
 from .cms_domains import domain_for
 from .tests_v100_p01 import SecurityFixture
@@ -48,6 +48,10 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
         expected = {kind for kind in REGISTRY if domain_for(kind) == "therapy"}
         self.assertTrue(expected)
         self.assertEqual(kinds, expected)
+        self.assertEqual(set(client.get(BASE + "me/").json()["ready_content_kinds"]), expected)
+        for route in ("reviews/", "reviews/policy/"):
+            response = client.get(BASE + route)
+            self.assertEqual(response.status_code, 200, response.content[:400])
         for kind in sorted(REGISTRY):
             with self.subTest(kind=kind):
                 result = client.get(BASE + f"content/{kind}/")
@@ -59,12 +63,16 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
             codename="cms_therapy_view",
         ).first().user_set.remove(actor)
         self.assertEqual(client.get(BASE + "content/schema/").json()["kinds"], [])
+        self.assertEqual(client.get(BASE + "me/").json()["ready_content_kinds"], [])
+        for route in ("reviews/", "reviews/policy/"):
+            response = client.get(BASE + route)
+            self.assertEqual(response.status_code, 403, response.content[:400])
         denied = client.get(BASE + "content/therapy/")
         self.assertEqual(denied.status_code, 403, denied.content[:400])
         self.assertEqual(denied.json()["code"], "PERMISSION_DENIED")
 
     def test_all_governance_resource_selectors_respect_view_capability(self):
-        self.assertEqual(len(GOVERNANCE_REGISTRY), 94)
+        self.assertEqual(len(GOVERNANCE_REGISTRY), 104)
         owner_client = self.sign_in(self.owner)
         no_domains = self.user("p20-governance-denied", staff=True,
                                caps=("cms_enter", "cms_catalog"))
@@ -84,7 +92,7 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
                           caps=("cms_enter", "cms_catalog", "cms_therapy_view"))
         client = self.sign_in(actor)
         allowed_types = {resource_type for resource_type, spec in GOVERNANCE_REGISTRY.items()
-                         if spec[1] == "therapy"}
+                         if spec[1] == "therapy" and resource_type not in REVISION_RIGHTS_TYPES.values()}
         self.assertTrue(allowed_types)
         for resource_type in sorted(GOVERNANCE_REGISTRY):
             with self.subTest(resource_type=resource_type):
@@ -98,6 +106,16 @@ class RegistryRouteAuthorizationTests(SecurityFixture, TestCase):
                         {row["resource_type"] for row in response.json()["resource_types"]},
                         allowed_types,
                     )
+        revision_url = BASE + "governance/resources/?resource_type=therapy_content_revision"
+        self.assertEqual(client.get(revision_url).status_code, 404)
+        preview = Permission.objects.get(content_type__app_label="atlas", content_type__model="rolepolicy",
+                                         codename="cms_therapy_preview")
+        actor.user_permissions.add(preview)
+        response = client.get(revision_url)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("therapy_content_revision", {row["resource_type"] for row in response.json()["resource_types"]})
+        actor.user_permissions.remove(preview)
+        self.assertEqual(client.get(revision_url).status_code, 404)
         actor.user_permissions.remove(*actor.user_permissions.filter(
             codename="cms_therapy_view",
             content_type__app_label="atlas",

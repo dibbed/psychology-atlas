@@ -26,7 +26,7 @@ from .cms_sessions import current_session
 from .models import SourceReference, lock_brain_curation
 
 
-DOMAINS = ("learning", "brain", "assessment")
+DOMAINS = frozenset(PublicationCandidateSelection.Domain.values)
 MAX_ITEMS = 20
 MAX_RIGHTS_SOURCES = 16
 
@@ -324,6 +324,10 @@ def _resolve(actor, domain, item, *, enforce_digest=True, include_editorial_revi
             "live_dependencies": dependencies,
             "source_rights_revalidation": "required_before_any_publication",
         }
+        from .cms_research_promotion import pending_context
+        promotion = pending_context(state, actor=actor, lock=True)
+        if promotion is not None:
+            snapshot["live_dependencies"]["research_promotion"] = promotion
         if include_rights:
             snapshot["source_rights_evidence"] = rights
         if include_editorial_review:
@@ -566,7 +570,7 @@ def verify_selection(actor_id, session_id, selection_id):
         all_current = policy_matches and all(item["snapshot_state"] == "matching"
             and item["dependency_state"] in {"matching", "content_only"} for item in checks)
         blockers = ["SOURCE_SCIENCE_RIGHTS_UNVERIFIED", "FROZEN_MANIFEST_AND_APPROVAL_REQUIRED"]
-        if selected.domain in {"brain", "assessment"}:
+        if selected.domain != "learning":
             blockers.append("LIVE_SOURCE_RIGHTS_REVALIDATION_REQUIRED")
         if any(item["dependency_state"] == "baseline_missing" for item in checks):
             blockers.append("LIVE_DEPENDENCY_BASELINE_REQUIRED")

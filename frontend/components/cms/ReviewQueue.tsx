@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { CmsState, useCms } from "./CmsShell";
+import ListPreferences from "./ListPreferences";
+import ReviewDeadlineNotice from "./ReviewDeadlineNotice";
 import { cms, CmsError, ReviewQueuePage, ReviewSummary, reviewPolicyLabels, reviewReasonLabels, reviewStatusLabels, revisionLabels } from "@/lib/cms";
 import { faNumber } from "@/lib/fa";
 import { normalizePersianSearch } from "@/lib/text";
@@ -15,13 +17,14 @@ const taskStatusLabels: Record<ReviewSummary["tasks"][number]["status"], string>
 };
 
 export default function ReviewQueue() {
-  const { can, leave } = useCms();
+  const { me, leave } = useCms();
   const {schemas, error: schemaError, retry: retrySchemas} = useDomainSchemas();
   const [query, setQuery] = useState<URLSearchParams>();
   const [data, setData] = useState<ReviewQueuePage>();
   const [error, setError] = useState<unknown>();
   const [retry, setRetry] = useState(0);
-  const allowed = can("cms_core_view") || can("cms_dsm_view");
+  const [columns, setColumns] = useState<Record<string,boolean>>({tasks:true,public_eligibility:true});
+  const allowed = me.ready_content_kinds.length > 0;
 
   useEffect(() => { setQuery(new URLSearchParams(location.search)); }, []);
   useEffect(() => {
@@ -56,19 +59,20 @@ export default function ReviewQueue() {
       {query.has("page_size") && <input type="hidden" name="page_size" value={query.get("page_size") || ""} />}
       <button className="button secondary" type="submit">اعمال فیلتر</button><a className="cms-link" href="/admin-console/reviews">پاک کردن</a>
     </form>}
+    {query && <ListPreferences list="reviews" query={query} columns={columns} onColumns={setColumns}/>}
     {data && <div className="cms-notice"><p>سیاست فعلی: {reviewPolicyLabels[data.policy.mode]} · نسخهٔ {faNumber(data.policy.version)}</p><p>اعتبار بازبینی علمی پیشنهاد و صلاحیت نمایش عمومی محتوای اصلی، دو ارزیابی مستقل سرورند.</p></div>}
     {error ? <CmsState error={error} retry={() => setRetry(value => value + 1)} /> : !data ? <CmsState loading /> : !data.results.length ? <CmsState empty={data.count ? "در این صفحه نتیجه‌ای نیست؛ به صفحهٔ قبل برگردید." : "هیچ محتوای مجازی با این فیلتر یافت نشد. فیلتر را پاک کنید."} /> : <div className="cms-table-wrap" tabIndex={0} role="region" aria-label="صف بررسی محتوای مرجع؛ قابل پیمایش افقی">
       <table className="cms-table">
         <caption>صف بررسی؛ {faNumber(data.count)} رکورد</caption>
-        <thead><tr><th scope="col">نام و نوع محتوا</th><th scope="col">نسخه</th><th scope="col">وضعیت نسخه</th><th scope="col">وضعیت علمی پیشنهاد</th><th scope="col">وظیفه‌های منابع و علمی</th><th scope="col">اعتبار بازبینی علمی پیشنهاد</th><th scope="col">صلاحیت نمایش عمومی محتوای اصلی</th></tr></thead>
+        <thead><tr><th scope="col">نام و نوع محتوا</th><th scope="col">نسخه</th><th scope="col">وضعیت نسخه</th><th scope="col">وضعیت علمی پیشنهاد</th>{columns.tasks!==false&&<th scope="col">وظیفه‌های منابع و علمی</th>}<th scope="col">اعتبار بازبینی علمی پیشنهاد</th>{columns.public_eligibility!==false&&<th scope="col">صلاحیت نمایش عمومی محتوای اصلی</th>}</tr></thead>
         <tbody>{data.results.map((row: ReviewSummary) => <tr key={`${row.record.kind}:${row.record.id}`}>
           <th scope="row"><a className="cms-record-link" data-testid="review-detail-link" href={`/admin-console/reviews/${row.record.kind}/${row.record.id}?list=${encodeURIComponent(query?.toString() || "")}`}><strong>{domainTitle(row.record.payload)}</strong><span>{schemas.find(schema => schema.kind === row.record.kind)?.label || row.record.kind}</span>{row.record.intent === 'archive' && <span className="cms-badge">درخواست بایگانی آینده؛ اصل بدون تغییر</span>}<span className="cms-link">جزئیات بررسی ←</span></a></th>
           <td>{faNumber(row.record.version)}</td>
-          <td><span className="cms-badge">{row.record.revision_status ? revisionLabels[row.record.revision_status] || row.record.revision_status : "بدون نسخهٔ جاری"}</span></td>
+          <td><span className="cms-badge">{row.record.revision_status ? revisionLabels[row.record.revision_status] || row.record.revision_status : "بدون نسخهٔ جاری"}</span><ReviewDeadlineNotice deadline={row.editorial_deadline}/></td>
           <td>{reviewStatusLabels[row.scientific_status]}</td>
-          <td>{row.tasks.length ? <ul>{row.tasks.map(task => <li key={task.id}><strong>{taskTypeLabels[task.review_type]}</strong><p>{taskStatusLabels[task.status]} · نسخهٔ وظیفه {faNumber(task.version)}</p><p>بازبین: {task.assignee ? <bdi dir="ltr">{task.assignee}</bdi> : "تخصیص‌نیافته"}</p></li>)}</ul> : <span className="muted">وظیفهٔ بررسی ثبت نشده است.</span>}</td>
+          {columns.tasks!==false&&<td>{row.tasks.length ? <ul>{row.tasks.map(task => <li key={task.id}><strong>{taskTypeLabels[task.review_type]}</strong><p>{taskStatusLabels[task.status]} · نسخهٔ وظیفه {faNumber(task.version)}</p><p>بازبین: {task.assignee ? <bdi dir="ltr">{task.assignee}</bdi> : "تخصیص‌نیافته"}</p></li>)}</ul> : <span className="muted">وظیفهٔ بررسی ثبت نشده است.</span>}</td>}
           <td><p>{row.approval.eligible ? "بازبینی علمی معتبر و به‌روز" : "فاقد بازبینی علمی معتبر و به‌روز"}</p>{row.approval.blockers.length > 0 && <ul aria-label="موانع اعتبار بازبینی پیشنهاد">{row.approval.blockers.map(blocker => <li key={blocker}>{reviewReasonLabels[blocker] || <bdi dir="ltr">{blocker}</bdi>}</li>)}</ul>}</td>
-          <td><p>{row.canonical_public_eligible ? "واجد شرایط نمایش عمومی" : "فاقد شرایط نمایش عمومی"}</p><p className="muted">شرط سرور: <bdi dir="ltr">{row.public_gate}</bdi></p></td>
+          {columns.public_eligibility!==false&&<td><p>{row.canonical_public_eligible ? "واجد شرایط نمایش عمومی" : "فاقد شرایط نمایش عمومی"}</p><p className="muted">شرط سرور: <bdi dir="ltr">{row.public_gate}</bdi></p></td>}
         </tr>)}</tbody>
       </table>
     </div>}

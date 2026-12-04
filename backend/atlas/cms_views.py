@@ -140,7 +140,8 @@ class LoginView(AuthAPIView):
             raise CMSFailure("INVALID_INPUT", 400)
         keys = login_attempt(data["username"], request.META.get("REMOTE_ADDR", ""))
         user = authenticate(request, username=data["username"], password=data["password"])
-        if user is None or "cms_enter" not in effective_permissions(user):
+        from .cms_privacy_erase import is_user_suppressed
+        if user is None or is_user_suppressed(user) or "cms_enter" not in effective_permissions(user):
             AdminAuditEvent.objects.create(action="session.login", outcome="denied")
             raise CMSFailure("LOGIN_FAILED")
         with policy_lock():
@@ -239,20 +240,34 @@ class StepUpView(AdminAPIView):
     capability = "cms_enter"
 
     def post(self, request):
+        from .cms_publication_attestations import ATTESTATION_STEP_UP, authorize_attestation_step_up
+        from .cms_editorial_publication import STEP_UP_ACTIONS, authorize_step_up
         data = payload(request, {"token", "method", "action", "target_id", "payload"})
         action, target_id, bound = data.get("action"), data.get("target_id"), data.get("payload")
         valid_target = type(target_id) is int and target_id >= 0
-        if action == "revoke_session":
+        if type(action) is str and action in {"revoke_session", "learning_transfer_v2_resolve", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS}:
             import uuid
             try:
                 target_id = str(uuid.UUID(str(target_id)))
                 valid_target = True
             except (ValueError, TypeError, AttributeError):
                 valid_target = False
-        if action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "case_publish", "case_withdraw", "learning_archive", "privacy_read", "privacy_export", "study_correct"} or not valid_target or not isinstance(bound, dict):
+        if type(action) is not str or action not in {"user", "group", "delete_group", "create_group", "revoke_account", "revoke_session", "revoke_mfa", "regenerate_recovery", "review_policy", "review_deadline_policy", "system_notice", "transfer_limits", "privacy_retention", "case_publish", "case_withdraw", "learning_archive", "learning_transfer_v2_resolve", "privacy_read", "privacy_export", "privacy_legal_hold", "privacy_erase", "account_recovery", "recovery_notice", "study_correct", "operations_control", "operations_diagnostic", ATTESTATION_STEP_UP, *STEP_UP_ACTIONS} or not valid_target or not isinstance(bound, dict):
             raise CMSFailure("INVALID_INPUT", 400)
         required = "cms_roles_edit" if action in {"user", "group", "delete_group", "create_group"} else "cms_user_revoke_sessions"
-        if action == "review_policy":
+        if action == "operations_control":
+            from .cms_incident import authorize_control
+            if target_id != 1:
+                raise CMSFailure("NOT_FOUND", 404)
+            authorize_control(request.user, bound)
+            required = "cms_owner"
+        if action == "operations_diagnostic":
+            from .cms_diagnostics import authorize_diagnostic
+            if target_id != 1:
+                raise CMSFailure("NOT_FOUND", 404)
+            authorize_diagnostic(request.user, bound)
+            required = "cms_owner"
+        if action in {"review_policy", "review_deadline_policy", "system_notice", "transfer_limits", "privacy_retention"}:
             if target_id != 1:
                 raise CMSFailure("NOT_FOUND", 404)
             require(request.user, "cms_owner")
@@ -263,6 +278,11 @@ class StepUpView(AdminAPIView):
         if action == "learning_archive":
             required = "cms_learning_archive"
             require(request.user, "cms_learning_view")
+        if action == "learning_transfer_v2_resolve":
+            from .cms_learning_transfer_v2 import authorize_v2_resolve_step_up
+            with policy_lock():
+                authorize_v2_resolve_step_up(request.user, target_id, bound)
+            required = "cms_learning_edit"
         if action == "study_correct":
             from .cms_study_actions import operation_request, REQUIRED
             operation_request(bound)
@@ -271,28 +291,72 @@ class StepUpView(AdminAPIView):
             for cap in REQUIRED:
                 require(request.user, cap)
             required = "cms_study_correct"
-        if action in {"privacy_read", "privacy_export"}:
+        if action in {"privacy_read", "privacy_export", "privacy_legal_hold", "privacy_erase"}:
             from .cms_privacy import read_request
+            from .cms_privacy_erase import erase_request, hold_request
             from .cms_privacy_io import export_request
-            (read_request if action == "privacy_read" else export_request)(bound)
+            {
+                "privacy_read": read_request,
+                "privacy_export": export_request,
+                "privacy_legal_hold": hold_request,
+                "privacy_erase": erase_request,
+            }[action](bound)
             if not 0 < target_id < 2**63:
                 raise CMSFailure("INVALID_INPUT", 400)
             require(request.user, "cms_user_view")
-            required = "cms_privacy_sensitive_read" if action == "privacy_read" else "cms_privacy_export"
+            required = {
+                "privacy_read": "cms_privacy_sensitive_read",
+                "privacy_export": "cms_privacy_export",
+                "privacy_legal_hold": "cms_privacy_erase",
+                "privacy_erase": "cms_privacy_erase",
+            }[action]
+        if action in {"account_recovery", "recovery_notice"}:
+            from .cms_account_recovery import issue_request, notice_request
+            (issue_request if action == "account_recovery" else notice_request)(bound)
+            if not 0 < target_id < 2**63:
+                raise CMSFailure("INVALID_INPUT", 400)
+            require(request.user, "cms_user_view")
+            required = "cms_user_recovery"
         if action in {"revoke_mfa", "regenerate_recovery"}:
             if target_id != request.user.pk:
                 raise CMSFailure("NOT_FOUND", 404)
+            required = "cms_enter"
+        if action == ATTESTATION_STEP_UP or action in STEP_UP_ACTIONS:
             required = "cms_enter"
         require(request.user, required)
         keys = login_attempt(request.user.username, request.META.get("REMOTE_ADDR", ""))
         device = verify_mfa(request.user, data.get("token"), data.get("method", "totp"))
         with policy_lock():
             row = current_session(request.cms_session.pk, request.user)
+            if action == "review_deadline_policy":
+                from .cms_review_deadlines import authorize_step_up as authorize_deadline
+                authorize_deadline(request.user, bound)
+            if action == "transfer_limits":
+                from .cms_transfer_limits import authorize_step_up as authorize_limits
+                authorize_limits(request.user, bound)
+            if action == "privacy_retention":
+                from .cms_privacy_retention import authorize_step_up as authorize_retention
+                authorize_retention(request.user, bound)
+            if action == "system_notice":
+                from .cms_system_notice import authorize_step_up as authorize_notice
+                authorize_notice(request.user, bound)
+            if action == "operations_control":
+                authorize_control(request.user, bound)
+            if action == "operations_diagnostic":
+                authorize_diagnostic(request.user, bound)
+            if action == ATTESTATION_STEP_UP:
+                authorize_attestation_step_up(request.user, row.pk, target_id, bound)
+            if action in STEP_UP_ACTIONS:
+                authorize_step_up(request.user, row.pk, target_id, STEP_UP_ACTIONS[action], bound)
             if action == "study_correct":
                 for cap in REQUIRED:
                     require(request.user, cap)
-            if action in {"learning_archive", "privacy_read", "privacy_export"}:
-                require(request.user, "cms_learning_view" if action == "learning_archive" else "cms_user_view")
+            if action in {"learning_archive", "learning_transfer_v2_resolve", "privacy_read", "privacy_export", "privacy_legal_hold", "privacy_erase", "account_recovery", "recovery_notice"}:
+                if action == "learning_transfer_v2_resolve":
+                    from .cms_learning_transfer_v2 import authorize_v2_resolve_step_up
+                    authorize_v2_resolve_step_up(request.user, target_id, bound)
+                else:
+                    require(request.user, "cms_learning_view" if action == "learning_archive" else "cms_user_view")
                 require(request.user, required)
             request.session.cycle_key()
             request.session.save()

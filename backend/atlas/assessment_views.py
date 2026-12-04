@@ -11,7 +11,7 @@ from .brain_publication import NONBLANK_PATTERN, public_sources
 from .pagination import AtlasPagination
 from .serializers import public_text
 from .search_utils import icontains_any, ranked_public_search
-from .cms_public_rights import public_rights, public_resources, public_visible, registered_scopes
+from .cms_public_rights import public_rights, public_resources, public_visible, public_summary, registered_scopes
 
 LIMIT = 30
 INTERPRETATION = "Educational metadata. Screening and measurement do not establish a diagnosis. Findings apply only to the stated edition, form, population and study. Access does not grant redistribution or scoring permission."
@@ -21,7 +21,7 @@ def public_sets():
     # Resolve shared bibliographies once, rather than repeating provenance regex work in every nested subquery.
     source_ids = list(public_sources().values_list("pk", flat=True))
     checked = dict(is_active=True, review_status="reviewed")
-    links = m.AssessmentSource.objects.filter(source_id__in=source_ids, note__regex=NONBLANK_PATTERN)
+    links = public_resources(m.AssessmentSource).filter(source_id__in=source_ids, note__regex=NONBLANK_PATTERN)
     instruments = public_rights(m.AssessmentInstrument.objects.filter(**checked).filter(Exists(links.filter(instrument_id=OuterRef("pk")))), "assessment_instrument")
     versions = public_rights(m.AssessmentVersion.objects.filter(**checked, instrument__in=instruments).filter(Exists(links.filter(version_id=OuterRef("pk")))), "assessment_version")
     forms = public_rights(m.AssessmentLanguageForm.objects.filter(**checked, version__in=versions).filter(Exists(links.filter(language_form_id=OuterRef("pk")))), "assessment_language_form")
@@ -67,6 +67,7 @@ def public_sets():
         Q(predicate__in=("measures", "research_measure_of", "monitors"), concept__in=public_resources(m.Concept).filter(is_active=True), symptom__isnull=True, disorder__isnull=True)
         | Q(predicate__in=("screens_for", "monitors"), symptom__in=public_resources(m.Symptom), concept__isnull=True, disorder__isnull=True)
         | Q(predicate__in=("screens_for", "monitors", "diagnostic_support_for"), disorder__in=public_resources(m.Disorder).filter(is_active=True), concept__isnull=True, symptom__isnull=True))
+    relations = public_rights(relations, "assessment_relation")
     return dict(source_ids=source_ids, instruments=instruments, versions=versions, forms=forms, studies=studies,
                 findings=findings, aliases=aliases, access=access, relations=relations, links=links)
 
@@ -80,15 +81,24 @@ def source_data(source):
 
 
 def source_link(link):
-    return dict(source=source_data(link.source), note=link.note)
+    return dict(source=source_data(link.source), note=public_summary(link, link.note))
 
 
 def alias_data(alias):
     return dict(text=alias.text, language=alias.language, alias_type=alias.alias_type, source=source_data(alias.source))
 
 
+# Keep identities and controlled metadata visible; free-form evidence is text.
+ASSESSMENT_TEXT_FIELDS = {
+    "description", "construct_overview", "finding", "value_text", "extraction_locator",
+    "terms", "authorization_note", "administration", "informant", "population",
+    "limitations", "statistic", "method", "units", "uncertainty", "design",
+    "sample_context", "comparator", "claim", "context",
+}
+
+
 def identity_data(obj, fields):
-    return public_text(obj, {field: getattr(obj, field) for field in fields}, {"description", "construct_overview", "finding", "value_text", "extraction_locator", "terms", "authorization_note"})
+    return public_text(obj, {field: getattr(obj, field) for field in fields}, ASSESSMENT_TEXT_FIELDS)
 
 
 def form_data(form):
@@ -103,16 +113,22 @@ def finding_data(finding):
 
 
 def study_data(study):
-    return dict(**identity_data(study, ("key", "design", "population", "sample_context", "sample_size", "administration", "informant", "method", "comparator", "limitations", "review_status")),
-                version=study.version.key, language_form=study.language_form.key, language=study.language_form.language,
-                source=source_data(study.source), source_note=study.source_note,
-                findings=bounded(study.public_findings, finding_data))
+    text_allowed = public_visible(study, "text")
+    data = identity_data(study, ("key", "design", "population", "sample_context", "sample_size", "administration", "informant", "method", "comparator", "limitations", "review_status"))
+    if not text_allowed:
+        data["sample_size"] = None
+    # A numerical finding without its study context is not a valid public
+    # educational projection. Preserve the study identity and provenance only.
+    return dict(**data, version=study.version.key, language_form=study.language_form.key,
+                language=study.language_form.language, source=source_data(study.source),
+                source_note=public_summary(study, study.source_note),
+                findings=bounded(study.public_findings if text_allowed else [], finding_data))
 
 
 def access_data(access):
     return dict(**identity_data(access, ("key", "material_type", "use", "jurisdiction", "owner", "availability", "license_status", "terms", "verified_on", "expires_on")),
                 language_form=access.language_form.key if access.language_form_id else None,
-                source=source_data(access.source), source_note=access.source_note)
+                source=source_data(access.source), source_note=public_summary(access, access.source_note))
 
 
 def relation_data(relation):

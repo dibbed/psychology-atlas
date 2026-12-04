@@ -18,6 +18,11 @@ type Analytics={
   jobs:{total:number;by_status:Record<string,number>};
   sources:{canonical_references_total:number;versioned_source_states_total:number;
     archived_states_total:number;deleted_states_total:number};
+  translation_coverage:{by_kind:Record<string,{total:number;both_titles_present:number}>;translation_quality_proven:false};
+  canonical_review_coverage:{by_kind:Record<string,{total:number;source_checked:number;reviewed:number}>;scientific_quality_proven:false};
+  operational_window:{window_start:string;window_end:string;timezone:"UTC";jobs_created:number;jobs_currently_failed:number;audit_failures:number};
+  learning_activity:{status:"policy_not_configured"|"suppressed"|"available";window_start:string;window_end:string;timezone:"UTC";participants?:number;eligible_events?:number};
+  search_usage:{status:"not_collected"};
   publication_authorized:false;scientific_rights_attested:false;
   complete_release_readiness_proven:false;notice:string;
 };
@@ -86,6 +91,36 @@ export default function AnalyticsOverview(){
         <h3>وضعیت آخرین نسخهٔ مرتبط</h3><DisplayCounts counts={data.content.current_revision_statuses}/>
         <h3>علامت انتشار ثبت‌شده در ContentState</h3><DisplayCounts counts={data.content.recorded_publication_markers}/>
         <p className="muted">مخرج وضعیت نسخه، فقط رکوردهای دارای نسخهٔ جاری است. تعداد کل نسخه‌ها مخرج جداگانه دارد. حتی علامت current، بدون گیت‌های مستقل P16 اثبات مجوز انتشار نیست.</p>
+      </section>
+      <section className="card stack" aria-label="پوشش زبان و وضعیت علمی">
+        <h2>پوشش عنوان‌های دوزبانه</h2>
+        <p>مخرج: همهٔ ردیف‌های اصلی هر نوع دارای جفت فیلد عنوان انگلیسی و فارسی، شامل غیرفعال‌ها. صورت: هر دو فیلد غیرخالی بعد از حذف فاصله. این شمارش کیفیت ترجمه یا انتشار را تأیید نمی‌کند.</p>
+        <div className="cms-table-wrap" role="region" aria-label="پوشش عنوان‌ها؛ پیمایش افقی" tabIndex={0}><table className="cms-table">
+          <thead><tr><th scope="col">نوع محتوا</th><th scope="col">کل</th><th scope="col">هر دو عنوان</th></tr></thead>
+          <tbody>{Object.entries(data.translation_coverage.by_kind).map(([kind,row])=><tr key={kind}><th scope="row"><bdi>{kind}</bdi></th>
+            <td>{row.total.toLocaleString("fa-IR")}</td><td>{row.both_titles_present.toLocaleString("fa-IR")}</td></tr>)}</tbody>
+        </table></div>
+        <h3>وضعیت بررسی ثبت‌شدهٔ محتوای اصلی</h3>
+        <div className="cms-table-wrap" role="region" aria-label="وضعیت بررسی؛ پیمایش افقی" tabIndex={0}><table className="cms-table">
+          <thead><tr><th scope="col">نوع محتوا</th><th scope="col">کل</th><th scope="col">منبع بررسی‌شده</th><th scope="col">بازبینی ثبت‌شده</th></tr></thead>
+          <tbody>{Object.entries(data.canonical_review_coverage.by_kind).map(([kind,row])=><tr key={kind}><th scope="row"><bdi>{kind}</bdi></th>
+            <td>{row.total.toLocaleString("fa-IR")}</td><td>{row.source_checked.toLocaleString("fa-IR")}</td><td>{row.reviewed.toLocaleString("fa-IR")}</td></tr>)}</tbody>
+        </table></div>
+        <p className="muted">وضعیت ثبت‌شده، تأیید علمی یا حقوقی مستقل نیست.</p>
+      </section>
+      <section className="card stack" aria-label="یادگیری تجمیعی و تله‌متری">
+        <h2>فعالیت یادگیری تجمیعی</h2>
+        <p>۳۰ روز کامل UTC: <time dateTime={data.learning_activity.window_start}>{data.learning_activity.window_start.slice(0,10)}</time> تا <time dateTime={data.learning_activity.window_end}>{data.learning_activity.window_end.slice(0,10)}</time> (پایان غیرشامل).</p>
+        {data.learning_activity.status==="available"?<p>کاربران دارای فعالیت واجد شرایط: {data.learning_activity.participants?.toLocaleString("fa-IR")}؛ رویدادهای واجد شرایط: {data.learning_activity.eligible_events?.toLocaleString("fa-IR")}</p>:
+          <p role="status">{data.learning_activity.status==="suppressed"?"تعدادها طبق حداقل اندازهٔ گروه پنهان شده‌اند.":"سیاست تأییدشدهٔ تجمیع و حداقل اندازهٔ گروه پیکربندی نشده است؛ شمارش نمایش داده نمی‌شود."}</p>}
+        <p className="muted">رویدادهای نامعتبرشده و یادداشت/نشانک در این سنجه نیستند. هیچ نمره، هویت یا جزئیات فردی عرضه نمی‌شود.</p>
+        <p>آمار استفاده از جست‌وجو: جمع‌آوری نمی‌شود.</p>
+      </section>
+      <section className="card stack" aria-label="پنجره زمانی عملیات">
+        <h2>عملیات در ۳۰ روز گذشته</h2>
+        <p><time dateTime={data.operational_window.window_start}>{data.operational_window.window_start}</time> تا <time dateTime={data.operational_window.window_end}>{data.operational_window.window_end}</time> (UTC).</p>
+        <p>Jobهای ایجادشده: {data.operational_window.jobs_created.toLocaleString("fa-IR")}؛ از آن‌ها اکنون ناموفق: {data.operational_window.jobs_currently_failed.toLocaleString("fa-IR")}؛ رویدادهای Audit ناموفق: {data.operational_window.audit_failures.toLocaleString("fa-IR")}</p>
+        <p className="muted">وضعیت فعلی Jobهای ایجادشده در بازه، نرخ شکست همهٔ تلاش‌ها یا SLA نیست.</p>
       </section>
       <section className="card stack"><h2>داوری‌های ثبت‌شده</h2>
         <p>وظایف: {data.reviews.tasks_total.toLocaleString("fa-IR")}؛ تصمیم‌های ذخیره‌شده: {data.reviews.decisions_total.toLocaleString("fa-IR")}</p>

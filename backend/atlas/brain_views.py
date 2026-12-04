@@ -16,14 +16,14 @@ def anatomy_queryset():
     return public_anatomy().prefetch_related(
         Prefetch("aliases", queryset=valid_aliases().order_by("language", "text", "pk")[:NESTED_LIMIT + 1],
                  to_attr="public_aliases"),
-        Prefetch("source_links", queryset=models.BrainAnatomicalEntitySource.objects.filter(
+        Prefetch("source_links", queryset=public_resources(models.BrainAnatomicalEntitySource).filter(
             source__in=public_sources(),
         ).select_related("source").order_by("source_id", "pk")[:NESTED_LIMIT + 1], to_attr="public_sources"),
     )
 
 
 def valid_aliases():
-    return models.BrainAnatomicalAlias.objects.filter(
+    return public_resources(models.BrainAnatomicalAlias).filter(
         language__in=models.BrainAnatomicalAlias.Language.values,
         alias_type__in=models.BrainAnatomicalAlias.AliasType.values, text__regex=NONBLANK_PATTERN,
         review_status="reviewed", source__in=public_sources(), source_note__regex=NONBLANK_PATTERN,
@@ -77,10 +77,10 @@ class BrainAnatomyDetailView(generics.RetrieveAPIView):
     lookup_field = "slug"
 
     def get_queryset(self):
-        relation_sources = models.BrainHierarchyLinkSource.objects.filter(
+        relation_sources = public_resources(models.BrainHierarchyLinkSource).filter(
             source__in=public_sources(), note__regex=NONBLANK_PATTERN,
         ).select_related("source").order_by("source_id", "pk")
-        links = models.BrainHierarchyLink.objects.filter(
+        links = public_resources(models.BrainHierarchyLink).filter(
             is_active=True, review_status=models.ScientificReviewStatus.REVIEWED,
             child__in=public_anatomy(), parent__in=public_anatomy(),
         ).select_related("child", "parent").prefetch_related(
@@ -88,7 +88,7 @@ class BrainAnatomyDetailView(generics.RetrieveAPIView):
         )
         memberships = supported_relations(models.BrainNetworkMembership).filter(
             network__in=public_resources(models.BrainNetwork).filter(is_active=True, review_status="reviewed",
-                                                          source_links__source__in=public_sources()),
+                                                          source_links__in=public_resources(models.BrainNetworkSource).filter(source__in=public_sources())),
         ).select_related("network")
         associations = supported_relations(models.BrainFunctionalAssociation).filter(
             network__isnull=True, concept__in=public_resources(models.Concept).filter(is_active=True),
@@ -96,7 +96,7 @@ class BrainAnatomyDetailView(generics.RetrieveAPIView):
         return anatomy_queryset().prefetch_related(
             Prefetch("parent_links", queryset=links.order_by("pk")[:1], to_attr="public_parents"),
             Prefetch("child_links", queryset=links.order_by("child__name_en", "child_id", "pk")[:NESTED_LIMIT + 1], to_attr="public_children"),
-            Prefetch("external_identifiers", queryset=models.BrainExternalIdentifier.objects.filter(
+            Prefetch("external_identifiers", queryset=public_resources(models.BrainExternalIdentifier).filter(
                 review_status=models.ScientificReviewStatus.REVIEWED, source__in=public_sources(),
                 source_note__regex=NONBLANK_PATTERN, namespace__regex=NONBLANK_PATTERN,
                 identifier__regex=NONBLANK_PATTERN, source_version__regex=NONBLANK_PATTERN,
@@ -109,12 +109,12 @@ class BrainAnatomyDetailView(generics.RetrieveAPIView):
 
 def supported_relations(model):
     source_model = model._meta.get_field("source_links").related_model
-    qs = model.objects.filter(is_active=True, review_status="reviewed", evidence_key__regex=r"^[a-z0-9_-]+$").filter(
-        Exists(source_model.objects.filter(relationship_id=OuterRef("pk"), source__in=public_sources(), note__regex=NONBLANK_PATTERN)),
+    qs = public_resources(model).filter(is_active=True, review_status="reviewed", evidence_key__regex=r"^[a-z0-9_-]+$").filter(
+        Exists(public_resources(source_model).filter(relationship_id=OuterRef("pk"), source__in=public_sources(), note__regex=NONBLANK_PATTERN)),
     )
     for field in model.required_context:
         qs = qs.filter(**{f"{field}__regex": NONBLANK_PATTERN})
     return qs.order_by("sort_order", "evidence_key", "pk").prefetch_related(
-        Prefetch("source_links", queryset=source_model.objects.filter(source__in=public_sources(), note__regex=NONBLANK_PATTERN)
+        Prefetch("source_links", queryset=public_resources(source_model).filter(source__in=public_sources(), note__regex=NONBLANK_PATTERN)
                  .select_related("source").order_by("source_id", "pk")[:NESTED_LIMIT + 1], to_attr="public_sources"),
     )

@@ -65,21 +65,35 @@ def _unconditional_unique_indexes(cursor, table):
 
 
 def atlas_runtime_table_evidence():
-    """Check essential runtime tables, not a complete DB schema or release proof.
+    """Check managed runtime tables and selected constraints, not a release proof.
 
     This check intentionally runs only after the migration recorder matches
     the code. It catches a restored or manually damaged DB whose recorder
     claims migrations were applied but critical CMS relations are absent.
     """
-    from .cms_content_models import ContentState
-    from .cms_job_models import AdminJob
-    from .cms_models import AdminAuditEvent
+    from django.apps import apps
+    from .cms_job_models import AdminJob, ResearchPromotionBinding
+    from .cms_models import AccountRecoveryChallenge, AdminListPreference
+    from .cms_case_publication_models import CasePublicationReceipt
+    from .cms_source_models import SourcePlanReceipt, SourceHistory, SourceSuccessor
+    from .cms_publication_plan_models import (
+        PublicationFrozenManifest, PublicationApproval, PublicationReceipt,
+        PublicationManifestAttestation,
+    )
+    from .cms_incident_models import IncidentControlReceipt
     from .cms_publication_selection_models import PublicationCandidateSelection
-    from .cms_worker_pulse import CmsWorkerPulse
+    from .cms_review_models import ReviewDeadlineRevision, ReviewPolicyRevision, ReviewTask
+    from .cms_settings_models import SystemNoticeRevision, TransferLimitRevision
+    from .cms_privacy_models import (
+        PrivacyEraseReceipt, PrivacyLegalHold, PrivacyRestoreSuppression, PrivacyRetentionRevision,
+    )
+    from .cms_study_operation_models import StudyOperationReceipt
+    from .cms_learning_lifecycle_models import (
+        LearningArchiveReceipt, LearningPublicationBinding, LearningTransferMappingDecision, LearningTransferStage,
+    )
 
-    models = (ContentState, AdminJob, AdminAuditEvent,
-              PublicationCandidateSelection, PublicationPreparationDossier,
-              CmsWorkerPulse)
+    models = tuple(model for model in apps.get_models(include_auto_created=True)
+                   if model._meta.can_migrate(connection))
     expected = {model._meta.db_table for model in models}
     existing = set(connection.introspection.table_names())
     # A matching migration recorder and table name can hide a damaged restore
@@ -92,14 +106,44 @@ def atlas_runtime_table_evidence():
         AdminJob: (("actor_ref", "request_key"),),
         PublicationCandidateSelection: (("request_key",),),
         PublicationPreparationDossier: (("request_key",),),
+        PublicationFrozenManifest: (("request_key",),),
+        PublicationApproval: (("request_key",),),
+        PublicationReceipt: (("request_key",), ("plan_id",)),
+        ResearchPromotionBinding: (("request_key",),),
+        IncidentControlReceipt: (("request_key",), ("version",)),
+        AccountRecoveryChallenge: (("request_key",),),
+        AdminListPreference: (("user_id", "list_key"),),
+        ReviewPolicyRevision: (("version",),),
+        ReviewDeadlineRevision: (("version",),),
+        SystemNoticeRevision: (("version",),),
+        TransferLimitRevision: (("version",),),
+        PrivacyRetentionRevision: (("version",),),
+        PrivacyLegalHold: (("request_key",),),
+        PrivacyEraseReceipt: (("subject_ref",), ("request_key",)),
+        PrivacyRestoreSuppression: (("subject_ref",), ("erased_username",)),
+        ReviewTask: (("subject_id", "review_type"),),
+        StudyOperationReceipt: (("request_key",),),
+        LearningArchiveReceipt: (("idempotency_key",), ("kind", "resource_id")),
+        LearningPublicationBinding: (("kind", "resource_id"),),
+        LearningTransferStage: (("request_key",),),
+        LearningTransferMappingDecision: (("stage_id", "sequence"),),
+        CasePublicationReceipt: (("idempotency_key",), ("plan_id", "event_type")),
+        PublicationManifestAttestation: (("request_key",),),
+        SourcePlanReceipt: (("plan_id",),),
+        SourceHistory: (("source_pk", "version"),),
+        SourceSuccessor: (("source_pk", "successor_pk", "plan_id"),),
     }
     column_count = missing_columns = missing_uniques = 0
     required_foreign_keys = missing_foreign_keys = 0
+    required_nonnull = missing_nonnull = 0
     with connection.cursor() as cursor:
         for model in models:
             fields = model._meta.concrete_fields
             required = {field.column for field in fields}
             column_count += len(required)
+            # SQLite rowid primary keys may be reported nullable by introspection.
+            nonnull = {field.column for field in fields if not field.null and not field.primary_key}
+            required_nonnull += len(nonnull)
             must_be_unique = unique_keys.get(model, ())
             # Check the physical FK definition, not just the presence of its
             # local *_id column. Only db-enforced ORM relations are expected.
@@ -113,12 +157,15 @@ def atlas_runtime_table_evidence():
             required_foreign_keys += len(foreign_keys)
             if model._meta.db_table not in existing:
                 missing_columns += len(required)
+                missing_nonnull += len(nonnull)
                 missing_uniques += len(must_be_unique)
                 missing_foreign_keys += len(foreign_keys)
                 continue
             actual = {column.name: column for column in connection.introspection.get_table_description(
                 cursor, model._meta.db_table)}
             missing_columns += len(required - actual.keys())
+            missing_nonnull += sum(column not in actual or actual[column].null_ok is not False
+                                   for column in nonnull)
             if must_be_unique or foreign_keys:
                 constraints = connection.introspection.get_constraints(cursor, model._meta.db_table)
                 unique_indexes = (_unconditional_unique_indexes(cursor, model._meta.db_table)
@@ -147,6 +194,9 @@ def atlas_runtime_table_evidence():
         "required_runtime_column_count": column_count,
         "missing_runtime_column_count": missing_columns,
         "runtime_columns_present": missing_columns == 0,
+        "required_runtime_nonnull_count": required_nonnull,
+        "missing_runtime_nonnull_count": missing_nonnull,
+        "runtime_required_nullability_present": missing_nonnull == 0,
         "required_runtime_idempotency_unique_count": sum(
             len(keys) for keys in unique_keys.values()),
         "missing_runtime_idempotency_unique_count": missing_uniques,
@@ -216,6 +266,16 @@ class ReleaseReadinessView(OperationsHealthView):
                     "manual_decision_required": True,
                     "notice": "RUNTIME_IDEMPOTENCY_GATE_BLOCKED_NO_MODEL_INSPECTION",
                 }, status=503)
+            if not tables["runtime_required_nullability_present"]:
+                return Response({
+                    "code": "ATLAS_RUNTIME_NULLABILITY_MISMATCH",
+                    "release_ready": False, "public_apply_authorized": False,
+                    "database": migration,
+                    "hard_blockers": [*_PENDING_EXTERNAL_GATES,
+                                      "atlas_runtime_nullability_mismatch"],
+                    "manual_decision_required": True,
+                    "notice": "RUNTIME_NULLABILITY_GATE_BLOCKED_NO_MODEL_INSPECTION",
+                }, status=503)
             if not tables["runtime_foreign_keys_present"]:
                 return Response({
                     "code": "ATLAS_RUNTIME_FOREIGN_KEYS_MISSING",
@@ -236,13 +296,14 @@ class ReleaseReadinessView(OperationsHealthView):
 
         drift = {
             "case_receipt_mismatches": observed["publication_receipts"]["total_observed_mismatches"],
+            "editorial_receipt_mismatches": observed["editorial_receipts"]["total_observed_mismatches"],
             "source_receipt_mismatches": observed["source_plan_receipts"]["total_observed_mismatches"],
             "source_receipt_sample_complete": observed["source_plan_receipts"]["sample_complete"],
         }
         blockers = list(_PENDING_EXTERNAL_GATES)
         if not history_matches:
             blockers.append("atlas_migration_history_not_current")
-        if drift["case_receipt_mismatches"] or drift["source_receipt_mismatches"]:
+        if any(drift[key] for key in ("case_receipt_mismatches", "source_receipt_mismatches", "editorial_receipt_mismatches")):
             blockers.append("observed_receipt_inconsistencies")
         if not drift["source_receipt_sample_complete"]:
             blockers.append("source_receipt_audit_sample_incomplete")

@@ -3,11 +3,12 @@
 import {useEffect,useRef,useState} from "react";
 import {cms,CmsError} from "@/lib/cms";
 import {useCms} from "@/components/cms/CmsShell";
+import EditorialRelease from "@/components/cms/EditorialRelease";
 
-type Domain="learning"|"brain"|"assessment";
+type Domain="learning"|"brain"|"assessment"|"core"|"dsm"|"therapy"|"history";
 type Item={
   kind:string;resource_id:string|number;revision_id:number|null;
-  action:"create"|"update"|"activate";changed_public_fields:string[];
+  action:"create"|"update"|"activate"|"archive"|"restore";changed_public_fields:string[];
   current_public_anchor:{status:string;root_count:number;visible_count:number};
   public_reader_contract:{surfaces:Record<string,{status:string;route:string|null}>};
 };
@@ -32,6 +33,7 @@ export default function FrozenManifestPanel({
   const allowed=can("cms_publication_freeze_"+domain)&&
     can("cms_"+domain+"_preview");
   const allowedVerify=can("cms_publication_verify_"+domain);
+  const supportsAttestations=domain==="learning"||domain==="brain"||domain==="assessment";
   const [dry,setDry]=useState<DryRun>();
   const [receipt,setReceipt]=useState<FrozenReceipt>();
   const [error,setError]=useState("");
@@ -78,7 +80,7 @@ export default function FrozenManifestPanel({
       const res=await cms<FrozenReceipt>(
         "/publication/preparations/"+encodeURIComponent(dossierId)+"/freeze/",{
           method:"POST",body:JSON.stringify({
-            dossier_digest:dossierDigest,request_key:requestKey.current,
+            dossier_digest:dossierDigest,manifest_digest:dry.manifest_digest,request_key:requestKey.current,
           }),
         });
       if(stamp!==generation.current)return;
@@ -89,8 +91,16 @@ export default function FrozenManifestPanel({
       setReceipt(res.data);setRecordId(res.data.id);
       requestKey.current="";
     }catch(e){
-      if(stamp===generation.current)setError(e instanceof CmsError?e.message:
-        "ثبت مانیفست انجام نشد؛ تلاش دوباره از همان کلید Idempotency استفاده می‌کند.");
+      if(stamp===generation.current){
+        if(e instanceof CmsError&&e.code==="MANIFEST_DRY_RUN_STALE"){
+          setDry(undefined);
+          requestKey.current="";
+          setError("نتیجهٔ پیش‌نمایش تغییر کرده است. Dry-run را دوباره اجرا کنید.");
+          return;
+        }
+        setError(e instanceof CmsError?e.message:
+          "ثبت مانیفست انجام نشد؛ تلاش دوباره از همان کلید Idempotency استفاده می‌کند.");
+      }
     }finally{if(stamp===generation.current)setBusy(false);}
   }
 
@@ -130,7 +140,7 @@ export default function FrozenManifestPanel({
       <p>شناسهٔ اثرانگشت: <code dir="ltr" style={{overflowWrap:"anywhere"}}>
         {dry.manifest_digest}</code></p>
       <ul>{dry.actions.map(item=><li key={item.kind+":"+item.resource_id}>
-        {item.kind}: {item.action==="create"?"ایجاد":item.action==="update"?"اصلاح":"فعال‌سازی احتمالی"}
+        {item.kind}: {{create:"ایجاد",update:"اصلاح",archive:"بایگانی",activate:"فعال‌سازی نسخه",restore:"بازگردانی"}[item.action]}
         ؛ فیلدهای تغییر: {item.changed_public_fields.join("، ")||"نامشخص"}
         ؛ والدهای عمومی موجود: {item.current_public_anchor.visible_count.toLocaleString("fa-IR")}
         /{item.current_public_anchor.root_count.toLocaleString("fa-IR")}
@@ -153,13 +163,19 @@ export default function FrozenManifestPanel({
     {receipt&&<div className="stack" role="status">
       <p>مانیفست بررسی منجمد شد. شناسه: <code dir="ltr" style={{overflowWrap:"anywhere"}}>
         {receipt.id}</code>؛ این رسید تأیید علمی/حقوقی یا اجازهٔ Apply نیست.</p>
-      <a className="button secondary"
+      {supportsAttestations&&<a className="button secondary"
         href={"/admin-console/publication-attestations?plan_id="+encodeURIComponent(receipt.id)+
           "&domain="+encodeURIComponent(domain)}>
         بازکردن فرم مستقل ثبت سوابق بازبین
-      </a>
+      </a>}
       <p className="muted">برای تصمیم مستقل، بازبین دیگری با مجوز منبع، علمی یا حقوق و شناسهٔ مانیفست لازم است.</p>
     </div>}
+    {receipt&&<>
+      <a className="cms-link" href={"/admin-console/publication-release/"+encodeURIComponent(receipt.id)}>
+        پیوند مانیفست برای مسئول انتشار
+      </a>
+      <EditorialRelease key={receipt.id} planId={receipt.id} digest={receipt.manifest_digest}/>
+    </>}
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

@@ -140,4 +140,5 @@ def revoke_account(user):
 def security_status():
     return {"mfa": "AVAILABLE_TOTP", "recovery_codes": "AVAILABLE_ONE_TIME", "login_throttle": "SHARED_DATABASE",
         "email_sms_recovery": "UNAVAILABLE", "offline_owner_recovery": "AVAILABLE_LOCAL_COMMAND",
+        "target_account_recovery": "PROVIDER_REQUIRED",
         "production_ready": False, "blockers": ["TARGET_HTTPS_PROXY_AND_COOKIE_REHEARSAL", "STAGING_MFA_RECOVERY_REHEARSAL"]}

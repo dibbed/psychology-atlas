@@ -414,6 +414,11 @@ def validate_snapshot(kind, payload, obj=None):
     form.is_valid(raise_exception=True)
     data = {name: _json(value) for name, value in form.validated_data.items()}
     candidate = _candidate(kind, data, obj)
+    # A proposal is not a reviewed canonical write. Brain claim edits are
+    # validated as unreviewed and only the atomic publication adapter may
+    # demote/re-review the persisted record with exact evidence.
+    if spec["domain"] in {"brain", "assessment"} and hasattr(candidate, "review_status"):
+        candidate.review_status = atlas.ScientificReviewStatus.UNREVIEWED
     for name in IDENTITIES & data.keys():
         if obj and _identity(data[name]).casefold() != _identity(getattr(obj, name)).casefold():
             raise serializers.ValidationError({name: "Identity is create-only; use a successor draft/intake."})

@@ -4,7 +4,17 @@ import {cms,CmsError,type CmsPage} from "@/lib/cms";
 import {CmsState,useCms} from "@/components/cms/CmsShell";
 import FrozenManifestPanel from "@/components/cms/FrozenManifestPanel";
 
-type Domain="cases"|"learning"|"brain"|"assessment";
+const domainLabels={
+  cases:"کیس‌های آموزشی",
+  learning:"محتوای یادگیری",
+  brain:"پیشنهادهای اطلس مغز",
+  assessment:"فرادادهٔ ابزارهای سنجش",
+  core:"محتوا و مفاهیم اطلس",
+  dsm:"مجموعه‌ها و رکوردهای DSM",
+  therapy:"درمان‌ها و تکنیک‌ها",
+  history:"تاریخچه و نظریه‌ها",
+} as const;
+type Domain=keyof typeof domainLabels;
 type Entry={kind:string;resource_id:string|number;case_id?:number;version?:number;
   revision_digest?:string;content_digest?:string;proposal_digest?:string;revision_status?:string;
   dependency_ids?:Record<string,number[]>;content_issues?:string[];
@@ -59,7 +69,8 @@ type CandidatePreview={
         schema:"cms-current-public-root-v1";
         status:"learning_candidate_inactive"|"indirect_root_unmapped"|"root_not_created"|
           "root_unresolved"|"visible_public_root"|"hidden_public_root"|"mixed_public_roots";
-        root_type:"brain_anatomical_entity"|"assessment_instrument"|null;
+        root_type:"brain_anatomical_entity"|"assessment_instrument"|"category"|"disorder"|
+          "symptom"|"concept"|"dsm_corpus"|"dsm_record"|null;
         root_count:number;visible_count:number;
         candidate_public:false;post_apply_projection_available:false;
         selector?:string;scope?:string
@@ -73,7 +84,7 @@ type CandidatePreview={
         public_candidate_payload_available:false;
       };
       mapping_complete:false;after_apply:string;
-      change_intent:"create"|"update"|"potential_activation";
+      change_intent:"create"|"update"|"archive"|"potential_activation";
       before_public_visibility:boolean|null;
       change_footprint:{changed_public_fields:string[];
         unmapped_or_private_changed_count:number;
@@ -166,14 +177,12 @@ const reasons:Record<string,string>={
 };
 export default function PublicationPreflight(){
   const {can}=useCms();
-  const canCases=can("cms_publication_validate_cases")&&can("cms_cases_view");
-  const canLearning=can("cms_publication_validate_learning")&&can("cms_learning_view");
-  const canBrain=can("cms_publication_validate_brain")&&can("cms_brain_view");
-  const canAssessment=can("cms_publication_validate_assessment")&&can("cms_assessment_view");
+  const allowedDomains=(Object.keys(domainLabels) as Domain[]).filter(
+    value=>can("cms_publication_validate_"+value)&&can("cms_"+value+"_view"),
+  );
+  const canInventory=allowedDomains.length>0;
   const [domain,setDomain]=useState<Domain>("cases");
-  const activeDomain=(domain==="cases"&&canCases)||(domain==="learning"&&canLearning)||
-    (domain==="brain"&&canBrain)||(domain==="assessment"&&canAssessment)
-    ?domain:(canCases?"cases":canLearning?"learning":canBrain?"brain":"assessment");
+  const activeDomain=allowedDomains.includes(domain)?domain:allowedDomains[0]??"cases";
   const [page,setPage]=useState(1);
   const [data,setData]=useState<Inventory>();
   const [error,setError]=useState("");
@@ -396,7 +405,7 @@ export default function PublicationPreflight(){
     return ()=>{active=false;};
   },[canSelect,activeDomain,inboxVersion]);
   useEffect(()=>{
-    if(!canCases&&!canLearning&&!canBrain&&!canAssessment)return;
+    if(!canInventory)return;
     let active=true;setLoading(true);setError("");
     const query=new URLSearchParams({domain:activeDomain,page:String(page),page_size:"30"});
     void cms<Inventory>("/publication/preflight/?"+query.toString())
@@ -404,8 +413,8 @@ export default function PublicationPreflight(){
       .catch(e=>{if(active){setData(undefined);
         setError(e instanceof CmsError?e.message:"فهرست بررسی مقدماتی قابل خواندن نیست.");setLoading(false);}});
     return ()=>{active=false;};
-  },[canCases,canLearning,canBrain,canAssessment,activeDomain,page]);
-  if(!canCases&&!canLearning&&!canBrain&&!canAssessment)return <CmsState empty="بررسی مقدماتی انتشار به مجوز اختصاصی همان دامنه نیاز دارد."/>;
+  },[canInventory,activeDomain,page]);
+  if(!canInventory)return <CmsState empty="بررسی مقدماتی انتشار به مجوز اختصاصی همان دامنه نیاز دارد."/>;
   const clearSelection=()=>{
     generation.current++;
     setChosen({});setSelection(undefined);setSelectionError("");
@@ -424,13 +433,10 @@ export default function PublicationPreflight(){
     <div className="cms-title">
       <p className="eyebrow">P16 | Publication Preflight</p>
       <h1>صف انتشار، فقط بررسی مقدماتی</h1>
-      <p className="muted">این صفحه فقط پیش‌نویس‌ها و پیشنهادهای نسخه‌مند را بازرسی می‌کند. وضعیت یا اثرانگشت، مجوز انتشار مستقیم نیست؛ هر انتشار به تأیید علمی و حقوقی واقعی، مانیفست معتبر و MFA مستقل نیاز دارد. Brain، Assessment و Learning در این صفحه امکان Apply ندارند.</p>
+      <p className="muted">پیش‌نویس‌های نسخه‌مند را برای بازبینی انتخاب و پروندهٔ آماده‌سازی را ثبت کنید. انتشار به تأیید علمی و حقوقی، مانیفست معتبر و تأیید دومرحله‌ای مستقل نیاز دارد.</p>
     </div>
     <label>حوزهٔ مجاز<select value={activeDomain} onChange={e=>change(e.target.value as Domain)}>
-      {canCases&&<option value="cases">کیس‌های آموزشی</option>}
-      {canLearning&&<option value="learning">محتوای یادگیری</option>}
-      {canBrain&&<option value="brain">پیشنهادهای اطلس مغز</option>}
-      {canAssessment&&<option value="assessment">فرادهٔ ابزارهای سنجش</option>}
+      {allowedDomains.map(value=><option key={value} value={value}>{domainLabels[value]}</option>)}
     </select></label>
     {error&&<p role="alert">{error}</p>}
     {loading&&<CmsState loading/>}
@@ -621,7 +627,7 @@ export default function PublicationPreflight(){
                     <code dir="ltr">{target.route}</code>:
                     <span className="muted">برای این نوع، مسیر عمومی مستقلی وجود ندارد</span>}</li>;
                 })}</ul>
-                <p className="muted">نوع تغییر مشروط: {item.change_intent==="create"?"ایجاد":item.change_intent==="update"?"ویرایش":"فعال‌سازی احتمالی"}؛ مشاهده‌پذیری عمومی خودِ نسخهٔ انتخابی: خصوصی و منتشرنشده.</p>
+                <p className="muted">نوع تغییر مشروط: {{create:"ایجاد",update:"ویرایش",archive:"بایگانی",potential_activation:"فعال‌سازی احتمالی"}[item.change_intent]}؛ مشاهده‌پذیری عمومی خودِ نسخهٔ انتخابی: خصوصی و منتشرنشده.</p>
                 <p className="muted">ریشه‌های عمومی موجود، از همان فیلتر عمومی سایت: {item.current_public_anchor.visible_count.toLocaleString("fa-IR")} از {item.current_public_anchor.root_count.toLocaleString("fa-IR")} قابل مشاهده‌اند؛
                   {item.current_public_anchor.status==="root_unresolved"||item.current_public_anchor.status==="indirect_root_unmapped"?" ریشهٔ این رابطه هنوز قابل استنتاج قطعی نیست.":
                   " این شمارش فقط دربارهٔ والد یا رکورد قبلی است، نه مجوز نشرِ کاندیدای خصوصی."}</p>

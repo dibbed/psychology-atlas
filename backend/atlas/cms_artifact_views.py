@@ -50,13 +50,23 @@ class ArtifactListView(AdminAPIView):
                 allowed |= research_files
             learning, _ = service.learning_artifact_filter(held)
             allowed |= learning
-            if {"cms_user_view", "cms_privacy_export"} <= held:
-                allowed |= Q(kind__in=service.PRIVATE_KINDS, domain="privacy", resource_type="personal_data")
-            from .cms_governance import REGISTRY
-            for resource_type, (model, domain, *_) in REGISTRY.items():
+            if "cms_user_view" in held:
+                if "cms_privacy_export" in held:
+                    allowed |= (
+                        Q(kind="privacy_export_json", domain="privacy", resource_type="personal_data")
+                        | Q(kind="privacy_request_json", domain="privacy", resource_type="personal_data",
+                            filename="personal-request.json")
+                    )
+                if "cms_privacy_erase" in held:
+                    allowed |= Q(
+                        kind="privacy_request_json", domain="privacy", resource_type="personal_data",
+                        filename=service.PRIVACY_ERASE_REQUEST_FILENAME,
+                    )
+            from .cms_governance import REGISTRY, require_resource_scope, scoped_resource_rows
+            for resource_type, (_, domain, *_) in REGISTRY.items():
                 if "cms_" + domain + "_view" in held:
                     allowed |= Q(kind="evidence_json", domain=domain, resource_type=resource_type,
-                        resource_id__in=model.objects.values("pk"))
+                        resource_id__in=scoped_resource_rows(request.user, resource_type).values("pk"))
             scope = (request.query_params.get("resource_type"), request.query_params.get("resource_id"),
                 request.query_params.get("resource_version"))
             if any(value is not None for value in scope):
@@ -66,7 +76,9 @@ class ArtifactListView(AdminAPIView):
                 domain = entry(scope[0])[1]
                 if "cms_" + domain + "_view" not in held:
                     raise CMSFailure("NOT_FOUND", 404)
-                binding = resource_binding(scope[0], _integer(scope[1]))
+                identifier = _integer(scope[1])
+                require_resource_scope(request.user, scope[0], identifier)
+                binding = resource_binding(scope[0], identifier)
                 if binding["resource_version"] != scope[2]:
                     raise CMSFailure("NOT_FOUND", 404)
                 allowed = Q(kind="evidence_json", domain=domain, resource_type=scope[0],
@@ -164,6 +176,9 @@ class ArtifactDownloadView(AdminAPIView):
             current = service.get_artifact(actor, artifact_id, download=True, lock=True)
             if (current.version, current.sha256, current.size) != (artifact.version, artifact.sha256, artifact.size):
                 raise CMSFailure("ARTIFACT_CHANGED", 409)
+            if current.kind == "learning_export_json":
+                from .cms_learning_transfer_v2 import verify_v2_download_rights
+                verify_v2_download_rights(actor, current, raw)
             service.audit(actor, "artifact.download", "ARTIFACT_DOWNLOAD", self.request_id, artifact=current, policy=policy)
         response = HttpResponse(raw, content_type="application/json; charset=utf-8")
         response["Content-Disposition"] = content_disposition_header(True, artifact.filename)
@@ -285,7 +300,20 @@ class ResearchDecisionView(AdminAPIView):
             return versioned({"record": record}, record["version"])
 
 
+class ResearchPromotionView(AdminAPIView):
+    capability = "cms_research_promote"
+
+    def post(self, request, record_id):
+        from .cms_research_promotion import bind
+        no_query(request)
+        data = payload(request, {"state_id", "revision_id", "request_key"})
+        result, created = bind(request.user.pk, request.cms_session.pk, record_id,
+            expected_version(request), data, self.request_id)
+        return Response({"binding": result}, status=201 if created else 200)
+
+
 urlpatterns = [
+    path("research/records/<int:record_id>/promotion/", ResearchPromotionView.as_view()),
     path("artifacts/", ArtifactListView.as_view()),
     path("artifacts/<uuid:artifact_id>/", ArtifactDetailView.as_view()),
     path("artifacts/<uuid:artifact_id>/validate/", ArtifactMutationView.as_view(operation="validate")),

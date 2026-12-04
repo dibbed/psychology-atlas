@@ -16,6 +16,7 @@ const sections:{title:string;intro:string;items:{cap:string|string[];label:strin
       {cap:"cms_learning_view",label:"Quiz",href:"/admin-console/content/learning-quizzes",scope:"کلید پاسخ فقط برای محتوای بدون attempt"},
       {cap:"cms_learning_view",label:"Flashcard",href:"/admin-console/content/learning-flashcards",scope:"حفظ هویت و زمان‌بندی SRS"},
       {cap:"cms_learning_view",label:"چالش و تمرین",href:"/admin-console/content/learning-practice",scope:"سؤال، گزینه، پاسخ معتبر، preview"},
+      {cap:"cms_learning_view",label:"ورود و خروج خصوصی آموزش",href:"/admin-console/content/learning-transfer",scope:"بستهٔ قابل‌حمل v2، نگاشت منبع و پیش‌نویس ایزوله؛ بدون بازنویسی سابقه یا انتشار"},
       {cap:"cms_study_view",label:"وضعیت Study",href:"/admin-console/study-ops",scope:"شمارش واقعی و بدون دادهٔ فردی"},
     ]},
   {title:"امنیت و عملیات",intro:"برای اطلاعات و عملیات حساس از مجوز مستقل و تأیید دوباره استفاده کنید.",
@@ -23,8 +24,12 @@ const sections:{title:string;intro:string;items:{cap:string|string[];label:strin
       {cap:"cms_user_view",label:"فهرست حساب‌ها",href:"/admin-console/accounts",scope:"شناسه و وضعیت مجاز، بدون اطلاعات شخصی"},
       {cap:"cms_audit_view",label:"تاریخچهٔ Audit",href:"/admin-console/audit",scope:"اطلاعات رویداد، بدون محتوای خصوصی"},
       {cap:"cms_search",label:"جست‌وجوی داخلی",href:"/admin-console/search",scope:"کلید پژوهشی، شناسهٔ محتوا و شمارهٔ دقیق Audit با مجوز جداگانه؛ بدون متن محرمانه"},
-      {cap:["cms_publication_validate_cases","cms_publication_validate_learning","cms_publication_validate_brain","cms_publication_validate_assessment"],label:"فهرست و بازبینی محدود P16",href:"/admin-console/publication-preflight",scope:"اثرانگشت نسخه، وابستگی زنده، وضعیت بازبینی CMS و مجوز فرادادهٔ منبع؛ بدون Apply"},
-      {cap:"cms_owner",label:"سلامت عملیات",href:"/admin-console/operations",scope:"Job/DB/Artifact و مغایرت ساختاری رسید CaseRevision؛ بدون Repair یا Restore"},
+      {cap:["cms_publication_validate_cases","cms_publication_validate_learning","cms_publication_validate_brain","cms_publication_validate_assessment","cms_publication_validate_core","cms_publication_validate_dsm","cms_publication_validate_therapy","cms_publication_validate_history"],label:"فهرست و بازبینی محدود P16",href:"/admin-console/publication-preflight",scope:"اثرانگشت نسخه، وابستگی زنده، وضعیت بازبینی CMS و مجوز فرادادهٔ منبع"},
+      {cap:"cms_owner",label:"سلامت و کنترل عملیات",href:"/admin-console/operations",scope:"Job/DB/Artifact، کنترل محدود رخداد، تشخیص یکپارچگی، گیت‌های P21 و Cache؛ بدون Restore واقعی"},
+      {cap:"cms_owner",label:"تنظیمات نسخه‌دار",href:"/admin-console/settings",scope:"سیاست بازبینی، مهلت اداری، اطلاعیهٔ عمومی، محدودیت انتقال و نگهداری دادهٔ شخصی با MFA؛ پیش‌نمایش اثر و بازگشت تاریخی"},
+      {cap:"cms_owner",label:"محدودیت‌های ورود و خروج داده",href:"/admin-console/settings/transfer-limits",scope:"سقف بارگذاری، تعداد و حجم درخواست خروجی پژوهشی و تعداد آیتم خروجی آموزشی؛ کارهای پذیرفته‌شده و فایل‌های موجود محفوظ‌اند"},
+      {cap:"cms_owner",label:"نگهداری حریم خصوصی و Legal Hold",href:"/admin-console/settings/retention",scope:"پنجرهٔ نگهداری، سرکوب بازیابی و Legal Hold با MFA؛ اجرا مشروط به مجوز صریح"},
+      {cap:"cms_owner",label:"تحلیل و خروجی تجمیعی",href:"/admin-console/analytics",scope:"پوشش، وضعیت ثبت‌شده، بازهٔ عملیات و تجمیع یادگیری فقط با سیاست مصوب"},
       {cap:"cms_enter",label:"Jobهای قابل مشاهده",href:"/admin-console/jobs",scope:"Jobها طبق مجوز واقعی سرور"},
     ]},
 ];
@@ -47,7 +52,7 @@ export default function AdminHelp(){
     </section>)}
     <section className="card stack">
       <h2>چه کارهایی هنوز از این پنل آماده نیست؟</h2>
-      <p>انتشار پویای عمومی با manifest و receipt کامل P16، پاک‌سازی حریم خصوصی P14، correctionهای Study P15، بازگردانی production و تغییر آزاد تنظیمات هنوز گیت‌های تکمیل‌نشده‌اند. دریافت خروجی خصوصی یا پژوهشی فقط طبق مجوز و هدف محدود ممکن است. گزینه‌ای را صرفاً با تغییر وضعیت پایگاه داده «منتشرشده» یا «بازبینی‌شده» نکنید.</p>
+      <p>چرخه‌های انتشار چنددامنه‌ای، انتقال قابل‌حمل v2، کنترل رخداد و نگهداری/پاک‌سازی حریم خصوصی همراه با Legal Hold در محیط ایزوله پیاده‌سازی و پشت کلیدهای ایمنی قفل شده‌اند؛ تأیید علمی و حقوقی مستقل، قانون مصوب Retention/Legal Hold، نظارت زندهٔ Worker، بازگردانی نمایندهٔ Production و کلیدهای تنظیمات فاقد قرارداد معتبر هنوز بازند. دریافت خروجی خصوصی یا پژوهشی فقط طبق مجوز و هدف محدود ممکن است. گزینه‌ای را صرفاً با تغییر وضعیت پایگاه داده «منتشرشده» یا «بازبینی‌شده» نکنید.</p>
       <p>در P16، تأیید فرادادهٔ یک منبع به معنی مجوز انتشار متن، پرسشنامه، تصویر، ترجمه یا کل پیشنهاد نیست. در P18 نیز صفر بودن مغایرت رسید، معادل سلامت کامل انتشار یا وجود Backup نیست. تأیید علمی و حقوقی واقعی باید جداگانه ثبت و بازبینی شود.</p>
       <h3>در گزارش یک مشکل</h3>
       <p>مسیر مورد استفاده، کد خطای غیرحساس، زمان و مرحله را ثبت کنید. رمز عبور، توکن نشست، پروندهٔ خصوصی یادگیرنده یا متن اختصاصی آزمون را در گزارش عمومی قرار ندهید.</p>

@@ -2,10 +2,15 @@ from django.urls import include, path
 
 from . import cms_views as v
 from . import cms_privacy as privacy
+from . import cms_account_recovery as recovery
+from . import cms_privacy_erase as privacy_erase
 from . import cms_privacy_io as privacy_io
+from . import cms_privacy_retention as privacy_retention
 from . import cms_study_actions as study_actions
 from . import cms_content_views as content
 from . import cms_review_views as review
+from . import cms_system_notice_views as notices
+from . import cms_transfer_limits_views as transfer_limits
 from . import cms_source_views as sources
 from . import cms_governance_views as governance
 from . import cms_job_views as jobs
@@ -34,11 +39,21 @@ from . import cms_publication_attestation_views as publication_attestations
 from . import cms_case_publication_views as case_publication
 from . import cms_admin_search as admin_search
 from . import cms_operations_health as operations_health
+from . import cms_incident_views as incident
+from . import cms_diagnostic_views as diagnostics
 from . import cms_release_readiness as release_readiness
 from . import cms_pipeline_analytics as pipeline_analytics
+from . import cms_preferences as preferences
 from . import cms_learning_evidence_history as evidence_history
 
 urlpatterns = [
+    path("settings/transfer-limits/", transfer_limits.TransferLimitsView.as_view()),
+    path("settings/transfer-limits/preview/", transfer_limits.TransferLimitsPreviewView.as_view()),
+    path("settings/privacy-retention/", privacy_retention.PrivacyRetentionView.as_view()),
+    path("settings/privacy-retention/preview/", privacy_retention.PrivacyRetentionPreviewView.as_view()),
+    path("settings/system-notice/", notices.SystemNoticeView.as_view()),
+    path("settings/system-notice/preview/", notices.SystemNoticePreviewView.as_view()),
+    path("me/preferences/", preferences.ListPreferenceView.as_view()),
     path("learning/evidence/<str:kind>/<int:item_id>/history/", evidence_history.LearningEvidenceHistoryView.as_view()),
     path("learning/evidence/<str:kind>/<int:item_id>/", learning_evidence.LearningEvidenceView.as_view()),
     path("learning/transfer/", include(learning_io.urlpatterns)),
@@ -55,6 +70,9 @@ urlpatterns = [
     path("sources/<int:source_id>/history/", sources.SourceHistoryView.as_view()),
     path("reviews/", review.ReviewQueueView.as_view()),
     path("reviews/policy/", review.ReviewPolicyView.as_view()),
+    path("reviews/policy/preview/", review.ReviewPolicyPreviewView.as_view()),
+    path("reviews/deadline-policy/", review.ReviewDeadlinePolicyView.as_view()),
+    path("reviews/deadline-policy/preview/", review.ReviewDeadlinePreviewView.as_view()),
     path("reviews/sources/", review.ReviewSourcesView.as_view()),
     path("reviews/<str:kind>/<str:target_id>/", review.ReviewDetailView.as_view()),
     path("reviews/<str:kind>/<str:target_id>/history/", review.ReviewHistoryView.as_view()),
@@ -103,8 +121,10 @@ urlpatterns = [
     path("content/<str:kind>/<str:target_id>/archive/", content.ContentArchiveView.as_view()),
     path("content/<str:kind>/<str:target_id>/raw-preview/", domains.ContentRawView.as_view()),
     path("audit/", content.AuditView.as_view()),
+    path("audit/export.csv/", content.AuditExportView.as_view()),
     path("audit/<int:event_id>/", content.AuditView.as_view()),
     path("auth/csrf/", v.CSRFView.as_view()),
+    path("auth/account-recovery/redeem/", recovery.AccountRecoveryRedeemView.as_view()),
     path("auth/login/", v.LoginView.as_view()),
     path("auth/verify/", v.VerifyView.as_view()),
     path("auth/complete/", v.CompleteView.as_view()),
@@ -114,6 +134,8 @@ urlpatterns = [
     path("me/", v.MeView.as_view()),
     path("catalog/", v.CatalogView.as_view()),
     path("operations/health/", operations_health.OperationsHealthView.as_view()),
+    path("operations/control/", incident.IncidentControlView.as_view()),
+    path("operations/diagnostics/", diagnostics.DiagnosticView.as_view()),
     path("operations/release-readiness/", release_readiness.ReleaseReadinessView.as_view()),
     path("analytics/overview/", pipeline_analytics.PipelineAnalyticsView.as_view()),
     path("analytics/overview/export.csv/", pipeline_analytics.PipelineAnalyticsCSVExportView.as_view()),
@@ -131,6 +153,12 @@ urlpatterns = [
     path("publication/preparations/<uuid:dossier_id>/dry-run/", publication_manifest.ManifestDryRunView.as_view()),
     path("publication/preparations/<uuid:dossier_id>/freeze/", publication_manifest.ManifestFreezeView.as_view()),
     path("publication/plans/<uuid:plan_id>/", publication_manifest.ManifestReadView.as_view()),
+    path("publication/plans/<uuid:plan_id>/release/", publication_manifest.EditorialPublicationView.as_view()),
+    path("publication/plans/<uuid:plan_id>/release/approve/", publication_manifest.EditorialPublicationActionView.as_view(operation="approve")),
+    path("publication/plans/<uuid:plan_id>/release/revoke/", publication_manifest.EditorialPublicationActionView.as_view(operation="revoke")),
+    path("publication/plans/<uuid:plan_id>/release/withdraw/", publication_manifest.EditorialPublicationActionView.as_view(operation="withdraw")),
+    path("publication/plans/<uuid:plan_id>/release/emergency_withdraw/", publication_manifest.EditorialPublicationActionView.as_view(operation="emergency_withdraw")),
+    path("publication/plans/<uuid:plan_id>/release/apply/", publication_manifest.EditorialPublicationActionView.as_view(operation="apply")),
     path("publication/plans/<uuid:plan_id>/attestations/", publication_attestations.PublicationAttestationsView.as_view()),
     path("publication/cases/<int:case_id>/revisions/<int:revision_id>/reviews/", case_publication.CasePublicationReviewView.as_view()),
     path("publication/cases/<int:case_id>/revisions/<int:revision_id>/freeze/", case_publication.CasePublicationFreezeView.as_view()),
@@ -144,7 +172,11 @@ urlpatterns = [
     path("users/privacy/schema/", privacy.PrivacySchemaView.as_view()),
     path("users/<int:user_id>/", user_directory.CMSUserDetailView.as_view()),
     path("users/<int:user_id>/privacy/read/", privacy.PrivacyReadView.as_view()),
+    path("users/<int:user_id>/recovery/", recovery.AccountRecoveryView.as_view()),
+    path("users/<int:user_id>/recovery/notice/", recovery.AccountRecoveryNoticeView.as_view()),
     path("users/<int:user_id>/privacy/export/", privacy_io.PrivacyExportView.as_view()),
+    path("users/<int:user_id>/privacy/legal-hold/", privacy_erase.PrivacyLegalHoldView.as_view()),
+    path("users/<int:user_id>/privacy/erase/", privacy_erase.PrivacyEraseView.as_view()),
     path("users/<int:user_id>/study/operate/", study_actions.StudyOperationView.as_view()),
     path("roles/permissions/", v.PermissionsView.as_view()),
     path("roles/groups/", v.GroupsView.as_view()),

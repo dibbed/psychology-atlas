@@ -9,7 +9,8 @@ type Access={id:number;username:string;is_active:boolean;is_staff:boolean;is_sup
   groups:number[];permissions:string[];direct_permissions:string[]};
 type Session={id:string;created_at:string;last_seen:string;expires_at:string;revoked_at:string|null};
 type Group={id:number;name:string;permissions:string[]};
-type ProofAction="user"|"revoke_session"|"revoke_account"|"regenerate_recovery"|"revoke_mfa";
+type ProofAction="user"|"revoke_session"|"revoke_account"|"regenerate_recovery"|"revoke_mfa"|"account_recovery"|"recovery_notice";
+type Recovery={available:boolean;expires_in_seconds:number;latest:{challenge_id:string;status:string;expires_at:string;completed_at:string|null}|null};
 type Intent={action:ProofAction;target:number|string;payload:Record<string,unknown>;path:string;etag:string};
 
 export default function AccountAccess({userId,onChanged}:{userId:number;onChanged?:()=>Promise<void>}){
@@ -22,6 +23,8 @@ export default function AccountAccess({userId,onChanged}:{userId:number;onChange
   const [sessions,setSessions]=useState<CmsPage<Session>>(),[sessionTag,setSessionTag]=useState<string|null>(null);
   const [error,setError]=useState<unknown>(),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const [intent,setIntent]=useState<Intent>(),[method,setMethod]=useState("totp"),[token,setToken]=useState("");
+  const [recovery,setRecovery]=useState<Recovery>(),[recoveryTag,setRecoveryTag]=useState<string|null>(null),[caseRef,setCaseRef]=useState("");
+  const canRecover=userId!==me.user.id&&can("cms_user_view")&&can("cms_user_recovery");
   const lock=useRef(false),blocked=mutationBlocked(error);
   const ownSessionRevoke=intent?.action==="revoke_session"&&userId===me.user.id;
   const canEdit=can("cms_roles_view")&&can("cms_roles_edit");
@@ -31,6 +34,9 @@ export default function AccountAccess({userId,onChanged}:{userId:number;onChange
   useEffect(()=>{setDirty(busy||changed||!!intent);return()=>setDirty(false);},[busy,changed,intent,setDirty]);
   useEffect(()=>{
     let active=true;const abort=new AbortController();setAccess(undefined);setSessions(undefined);setError(undefined);setIntent(undefined);setToken("");
+    setRecovery(undefined);setRecoveryTag(null);
+    if(canRecover)void request<Recovery>(`/users/${userId}/recovery/`,{signal:abort.signal})
+      .then(result=>{if(active&&current()){setRecovery(result.data);setRecoveryTag(result.etag);}}).catch(()=>{});
     if(can("cms_roles_view"))void request<Access>(`/roles/users/${userId}/`,{signal:abort.signal})
       .then(result=>{if(active&&current()){
         setAccess(result.data);setTag(result.etag);setSelected(result.data.direct_permissions);setSelectedGroups(result.data.groups);
@@ -43,7 +49,7 @@ export default function AccountAccess({userId,onChanged}:{userId:number;onChange
       .then(result=>{if(active&&current()){setSessions(result.data);setSessionTag(result.etag);}})
       .catch(failure=>{if(active&&current())setError(failure);});
     return()=>{active=false;abort.abort();};
-  },[userId,reload,can,canEdit,request,current,me.user.id]);
+  },[userId,reload,can,canEdit,canRecover,request,current,me.user.id]);
   useEffect(()=>{
     if(!canEdit)return;let active=true;const abort=new AbortController();setGroups(undefined);
     void request<CmsPage<Group>>(`/roles/groups/?page=${groupPage}&page_size=20`,{signal:abort.signal})
@@ -122,6 +128,17 @@ export default function AccountAccess({userId,onChanged}:{userId:number;onChange
           onClick={()=>setIntent({action:"revoke_account",target:userId,path:`/users/${userId}/revoke-sessions/`,payload:{},etag:sessionTag!})}>بررسی لغو همهٔ نشست‌ها و توکن‌ها</button>}
       </>}
     </>}
+    {canRecover&&<div className="stack"><h4>بازیابی کنترل‌شدهٔ حساب دیگر</h4>
+      <p>رمز بازیابی فقط از کانال مستقل و تأییدشدهٔ صاحب حساب ارسال می‌شود. حساب مالک از این مسیر قابل بازیابی نیست.</p>
+      {!recovery?.available?<p>بازیابی برای این حساب یا محیط در دسترس نیست.</p>:<>
+        {recovery.latest&&<p>وضعیت آخرین درخواست: <bdi>{recovery.latest.status}</bdi>؛ انقضا: {cmsDate(recovery.latest.expires_at)}</p>}
+        <label>شناسهٔ پروندهٔ پشتیبانی<input value={caseRef} maxLength={36} onChange={event=>setCaseRef(event.target.value)} disabled={busy||!!intent}/></label>
+        <button type="button" className="button secondary" disabled={busy||changed||blocked||!!intent||!recoveryTag||!caseRef.trim()}
+          onClick={()=>setIntent({action:"account_recovery",target:userId,path:`/users/${userId}/recovery/`,etag:recoveryTag!,payload:{case_ref:caseRef.trim(),request_key:crypto.randomUUID()}})}>بررسی درخواست بازیابی حساب</button>
+        {recovery.latest?.status==="notice_pending"&&<button type="button" className="button secondary" disabled={busy||changed||blocked||!!intent||!recoveryTag}
+          onClick={()=>setIntent({action:"recovery_notice",target:userId,path:`/users/${userId}/recovery/notice/`,etag:recoveryTag!,payload:{challenge_id:recovery.latest!.challenge_id}})}>بررسی ارسال مجدد اطلاع‌رسانی</button>}
+      </>}
+    </div>}
     {me.user.id===userId&&<div className="stack"><h4>امنیت و بازیابی حساب خودم</h4>
       <p>کدهای تازه جای کدهای قبلی را می‌گیرند و فقط یک بار در صفحهٔ امن بستهٔ MFA نمایش داده می‌شوند. لغو MFA همهٔ دستگاه‌ها و نشست‌های خودتان را می‌بندد و تنظیم دوباره لازم دارد.</p>
       <button className="button secondary" type="button" disabled={busy||changed||!!intent||blocked} onClick={()=>
@@ -130,7 +147,7 @@ export default function AccountAccess({userId,onChanged}:{userId:number;onChange
         setIntent({action:"revoke_mfa",target:userId,path:"/auth/mfa/revoke/",payload:{},etag:(tag||sessionTag)!})}>بررسی لغو MFA خودم</button>
     </div>}
     {intent&&<form className="cms-conflict stack" onSubmit={commit}><h4>{ownSessionRevoke?"تأیید لغو نشست خودم":"تأیید حساس با MFA تازه"}</h4>
-      <p>{intent.action==="user"?"مجوزها یا وضعیت همین حساب تغییر می‌کند. سرور سقف واگذاری و باقی‌ماندن آخرین مالک را بررسی می‌کند.":intent.action==="regenerate_recovery"?
+      <p>{intent.action==="account_recovery"?"درخواست برای همین حساب و پرونده صادر می‌شود؛ پس از بازیابی موفق، نشست‌ها و توکن‌های قبلی حساب باطل می‌شوند.":intent.action==="recovery_notice"?"فقط اطلاع‌رسانی بازیابی انجام‌شده دوباره ارسال می‌شود؛ گذرواژه تغییر نمی‌کند.":intent.action==="user"?"مجوزها یا وضعیت همین حساب تغییر می‌کند. سرور سقف واگذاری و باقی‌ماندن آخرین مالک را بررسی می‌کند.":intent.action==="regenerate_recovery"?
         "پس از تأیید، به صفحهٔ امن کدهای بازیابی می‌روید؛ ساخت مجموعهٔ تازه در همان صفحه جداگانه تأیید می‌شود.":intent.action==="revoke_mfa"?
         "دستگاه‌های MFA خودتان حذف و نشست‌ها باطل می‌شوند. پیش از تأیید، مسیر ورود و تنظیم مجدد را بررسی کنید.":"نشست انتخاب‌شده یا تمام نشست‌های این حساب بسته می‌شود؛ اگر متعلق به شما باشد، ورود دوباره لازم است."}</p>
       <fieldset disabled={busy||blocked} className="cms-fieldset stack">
