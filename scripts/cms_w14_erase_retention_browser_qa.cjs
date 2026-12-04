@@ -241,7 +241,7 @@ async function login(page, user) {
     assert(workerOut.trim().endsWith(' succeeded'), 'Erase worker must succeed: ' + workerOut);
 
     await page2.reload();
-    await page2.getByText(/erased-/).waitFor();
+    await page2.getByRole('region', { name: 'نگه‌داری قانونی و پاک‌سازی کنترل‌شده' }).getByText(/erased-/).waitFor();
     const manifestPath = path.join(tmp, 'suppression-manifest.json');
     execFileSync(py, ['manage.py', 'reconcile_privacy_suppressions', '--export-manifest', manifestPath], {
       cwd: path.join(root, 'backend'), env: enabledEnv, encoding: 'utf8',
