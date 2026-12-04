@@ -114,6 +114,26 @@ export default function LearningTransferV2Panel({ onDirty }: { onDirty?: (dirty:
     return () => onDirty?.(false);
   }, [file, token, selected.length, busy, cardBusy, onDirty]);
 
+  const loadLists = useCallback(async (signal?: AbortSignal, isActive: () => boolean = () => true) => {
+    if (!canStage && !canExportV2) return;
+    setReadError(undefined);
+    try {
+      const [sel, stList] = await Promise.all([
+        canExportV2
+          ? request<{ results: V2SelectionEntry[]; count: number }>(`/learning/transfer/selection/?kind=${kind}&transfer_format=v2`, { signal })
+          : Promise.resolve(undefined),
+        canStage
+          ? request<{ results: TransferV2Stage[] }>("/learning/transfer/v2/stages/", { signal })
+          : Promise.resolve(undefined),
+      ]);
+      if (!isActive() || !current()) return;
+      if (sel) setSelection(sel.data);
+      if (stList) setStages(stList.data.results);
+    } catch (err) {
+      if (isActive() && current()) setReadError(err);
+    }
+  }, [canExportV2, canStage, kind, request, current]);
+
   const refreshAll = useCallback(() => setReload(v => v + 1), []);
 
   useEffect(() => {
@@ -121,23 +141,9 @@ export default function LearningTransferV2Panel({ onDirty }: { onDirty?: (dirty:
     let active = true;
     const abort = new AbortController();
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    setReadError(undefined);
-    Promise.all([
-      canExportV2
-        ? request<{ results: V2SelectionEntry[]; count: number }>(`/learning/transfer/selection/?kind=${kind}&transfer_format=v2`, { signal })
-        : Promise.resolve(undefined),
-      canStage
-        ? request<{ results: TransferV2Stage[] }>("/learning/transfer/v2/stages/", { signal })
-        : Promise.resolve(undefined),
-    ])
-      .then(([sel, stList]) => {
-        if (!active || !current()) return;
-        if (sel) setSelection(sel.data);
-        if (stList) setStages(stList.data.results);
-      })
-      .catch(err => { if (active && current()) setReadError(err); });
+    void loadLists(signal, () => active);
     return () => { active = false; abort.abort(); };
-  }, [canExportV2, canStage, kind, reload, request, current]);
+  }, [canExportV2, canStage, loadLists, reload]);
 
   async function loadStage(id: string) {
     const snap = await request<{ stage: TransferV2Stage }>(`/learning/transfer/v2/stages/${encodeURIComponent(id)}/`);
@@ -183,7 +189,7 @@ export default function LearningTransferV2Panel({ onDirty }: { onDirty?: (dirty:
       if (current()) {
         stageKey.current = undefined;
         await loadStage(res.data.stage.id);
-        refreshAll();
+        await loadLists(AbortSignal.timeout(15000));
       }
     } catch (err) {
       if (current()) setWriteError(err);
@@ -225,7 +231,7 @@ export default function LearningTransferV2Panel({ onDirty }: { onDirty?: (dirty:
       });
       if (current()) {
         setStageSnap(res);
-        refreshAll();
+        await loadLists(AbortSignal.timeout(15000));
       }
     } catch (err) {
       if (current()) { setWriteError(err); setToken(""); }
@@ -246,7 +252,7 @@ export default function LearningTransferV2Panel({ onDirty }: { onDirty?: (dirty:
         setImportJobId(res.data.job.id);
         importKey.current = undefined;
         await loadStage(stage.id);
-        refreshAll();
+        await loadLists(AbortSignal.timeout(15000));
       }
     } catch (err) {
       if (current()) setWriteError(err);

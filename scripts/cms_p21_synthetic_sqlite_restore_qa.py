@@ -192,7 +192,7 @@ def verify_restore_privacy_suppression(owned):
         }],
     }
     manifest_text = json.dumps(ext_manifest, sort_keys=True)
-    if "p21-preerase-subject" in manifest_text or "example.com" in manifest_text:
+    if "p21-preerase-subject" in manifest_text or "@" in manifest_text:
         raise RuntimeError("Suppression manifest leaked raw subject identity")
     manifest_file = owned / "suppression-manifest.json"
     manifest_file.write_text(manifest_text, encoding="utf-8")
