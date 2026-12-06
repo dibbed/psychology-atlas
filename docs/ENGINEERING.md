@@ -5,7 +5,7 @@ This document describes observable design trade-offs, not a claim about who wrot
 | Decision | Rationale and trade-off |
 | --- | --- |
 | Server-side educational scoring | Keeps grading consistent and avoids trusting client-provided scores; backend tests must cover scoring and attempt state. |
-| Django ORM with SQLite and PostgreSQL | SQLite makes local learning accessible; PostgreSQL supports stronger deployment/concurrency scenarios. Backend-specific locking behavior still needs separate tests. |
+| Django ORM with PostgreSQL 17 primary and opt-in SQLite fixtures | PostgreSQL 17 is the primary runtime database (`DB_ENGINE=postgresql`, fail-closed without silent SQLite fallback) for row-level locking, advisory locks, and production concurrency parity; explicit `DB_ENGINE=sqlite` remains available for isolated CI and local demo/browser QA fixtures. |
 | Persian-first search | Arabic/Persian character variants support practical lookup without changing stored scientific names. Ranking and alias visibility require regression coverage. |
 | Stable slugs and scientific references | Content can be linked and updated without depending on database IDs. Public projections must respect scientific and rights boundaries. |
 | Separate editorial and public state | Drafts and review actions should not accidentally become public content. The publication path must explicitly validate and preserve history. |

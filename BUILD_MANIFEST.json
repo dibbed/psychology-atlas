@@ -1,16 +1,16 @@
 {
   "project": "Psychology Atlas",
-  "version": "1.0.0",
-  "release_name": "Admin CMS, Scientific Governance, Multi-Domain Publication & Hardening",
-  "development_slice": "v1.0.0 engineering closeout prepared on 0087_w14_privacy_erase_retention; official release/deployment pending external gates",
-  "validation_context": "Legacy validation entries below retain their historical scope. Current v1.0.0 release preparation, schema gates, and external blockers: docs/RELEASE_NOTES_v1.0.0.md and docs/v1.0-p22-release-handoff.md. Published tag/release status is recorded on GitHub Releases; no deployment is implied.",
-  "content_context": "The content inventory below is the historical v0.8.4 snapshot. Current v0.9 counts, including 751 graph nodes / 1369 edges and four research archives / 2294 records, are recorded in the dated final-release audit; do not treat the older inventory as the candidate's live database.",
+  "version": "1.1.0",
+  "release_name": "PostgreSQL 17 Primary Database Migration & Hardening",
+  "development_slice": "v1.1.0 primary PostgreSQL 17 migration on 0087_w14_privacy_erase_retention (v1.0.0 preserved intact); official production rollout remains subject to external gates",
+  "validation_context": "Legacy validation entries below retain their historical scope. Current PostgreSQL migration, v1.1.0 release preparation, and external blockers: docs/RELEASE_NOTES_v1.1.0.md, docs/POSTGRESQL_MIGRATION.md, and docs/v1.0-p22-release-handoff.md. Published tag/release status is recorded on GitHub Releases; no deployment is implied.",
+  "content_context": "The content inventory below is the historical v0.8.4 snapshot. Current v0.9/v1.1.0 canonical PostgreSQL counts and verification artifacts are recorded in the v1.1.0 release notes; do not treat the older inventory as the live database.",
   "stack": {
     "frontend": "Next.js 16.4.6 + React 19.3 + TypeScript",
-    "backend": "Django 5.2 + Django REST Framework",
-    "auth": "JWT with refresh flow",
-    "database_now": "SQLite",
-    "database_future": "PostgreSQL"
+    "backend": "Django 5.2 + Django REST Framework + psycopg 3",
+    "auth": "JWT with refresh flow + django-otp / AdminSession",
+    "database_now": "PostgreSQL 17",
+    "database_isolated_override": "SQLite (explicit DB_ENGINE=sqlite for CI / disposable demos only)"
   },
   "implemented_features": [
     "accounts",

@@ -22,7 +22,7 @@ const backendOrigin = process.env.CMS_QA_API_ORIGIN || expectedApiOrigin;
 assert(backendOrigin === expectedApiOrigin && new URL(backendOrigin).hostname === '127.0.0.1',
   'Backend origin must match production build loopback API rewrite');
 const frontendPort = new URL(origin).port, backendPort = new URL(backendOrigin).port;
-const env = { ...process.env, CMS_QA_PHASE: 'p07',
+const env = { ...process.env, DB_ENGINE: 'sqlite', CMS_QA_PHASE: 'p07',
     SQLITE_PATH: path.join(temporary, 'cms-journey.sqlite3'),
     NEXT_PUBLIC_API_URL: backendOrigin + '/api', CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, DEBUG: '1' };
 const report = { stage: 'P07', environment: 'Windows/Chromium/Next production/Django/disposable SQLite/real MFA',

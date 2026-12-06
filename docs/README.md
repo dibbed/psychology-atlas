@@ -6,37 +6,42 @@ Start with the [project overview](../README.md). Keep current instructions separ
 
 - [Architecture](ARCHITECTURE.md): backend/UI and ownership boundaries.
 - [Engineering decisions](ENGINEERING.md): design trade-offs and verification.
-- [PostgreSQL migration](POSTGRESQL_MIGRATION.md): database portability.
+- [PostgreSQL 17 migration & operations](POSTGRESQL_MIGRATION.md): primary PostgreSQL 17 setup, SQLite transfer, `pg_dump`/`pg_restore`, and rollback.
 - [CI](../.github/workflows/ci.yml): reproducible checks, including curated dataset validation on disposable databases.
 - [Project specification](../PROJECT_SPEC.md): design reference, not proof of current implementation.
 
-From a fresh development environment, run the following in `backend` with the virtual environment active and disposable SQLite paths configured:
+From a fresh development environment targeting PostgreSQL 17 (or explicitly setting `DB_ENGINE=sqlite` and disposable `SQLITE_PATH` / `SQLITE_TEST_PATH`), run the following in `backend` with the virtual environment active:
 
 ```sh
-python manage.py check
+python manage.py check --fail-level WARNING
 python manage.py makemigrations --check --dry-run
 python manage.py test atlas --noinput
 ```
 
-Set `SQLITE_PATH` and `SQLITE_TEST_PATH` to separate disposable locations. Never run seed, migration or publication commands against an existing database without an authorized backup and migration plan.
+Set `POSTGRES_TEST_DB=test_psychology_atlas` (or an isolated `SQLITE_TEST_PATH` when `DB_ENGINE=sqlite`). Never run seed, migration, transfer, or publication commands against a live primary database without an authorized backup and migration plan.
 
 From `frontend`: `npm ci`, `npm run typecheck`, `npm run build`. The CI workflow is the authority for exact additional checks.
 
 ## Documentation map
 
+- [v1.1.0 release notes](RELEASE_NOTES_v1.1.0.md): PostgreSQL 17 primary database switch, asset hardening, compatibility, and rollback notes.
 - [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md): summary of implemented v1.0.0 features, migrations, and external release boundaries.
 - [P22 release handoff and rollback runbook](v1.0-p22-release-handoff.md): operator runbook, rollback procedure, and verification evidence.
 - [Account recovery architecture](cms-account-recovery.md): target-account recovery adapter contract and fail-closed defaults.
 - [Acceptance evidence ledger](v1.0-p20-acceptance-evidence-ledger.md): scenario and operations acceptance matrix (`A01–A48` / `OP01–OP34`).
 
-## Local canonical runtime, migrations and admin access (PowerShell)
+## Local PostgreSQL runtime, backups and admin access (PowerShell)
 
-When running against an existing local SQLite database (`backend/data/psychology_atlas.sqlite3`), verify pending migrations first instead of deleting, flushing, or recreating the database (outdated schemas return HTTP `503 DATABASE_SCHEMA_OUTDATED` on unmigrated tables instead of auto-migrating):
+PostgreSQL 17 (`DB_ENGINE=postgresql`) is the primary local runtime configured in `backend/.env` (using the local cluster managed by [pg_local.ps1](../scripts/pg_local.ps1)). Before starting the app or running migrations, confirm the database status, schema state, and read-only backups rather than deleting, flushing, or recreating data (outdated schemas fail closed with HTTP `503 DATABASE_SCHEMA_OUTDATED` instead of auto-migrating):
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File scripts\pg_local.ps1 -Action status
+powershell -ExecutionPolicy Bypass -File scripts\pg_local.ps1 -Action start
+powershell -ExecutionPolicy Bypass -File scripts\pg_local.ps1 -Action backup
+
 cd backend
+.\.venv\Scripts\python.exe manage.py check --fail-level WARNING
 .\.venv\Scripts\python.exe manage.py showmigrations --plan | Select-String '^\[ \]'
-# Back up backend\data\psychology_atlas.sqlite3 before applying any pending migrations:
 .\.venv\Scripts\python.exe manage.py migrate --noinput
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000 --noreload
 ```

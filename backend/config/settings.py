@@ -65,7 +65,7 @@ TEMPLATES = [{
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower().strip()
+DB_ENGINE = (os.getenv("DB_ENGINE") or "postgresql").lower().strip()
 if DB_ENGINE == "sqlite":
     sqlite_path = os.getenv("SQLITE_PATH", "./data/psychology_atlas.sqlite3")
     db_path = Path(sqlite_path)
@@ -85,17 +85,32 @@ if DB_ENGINE == "sqlite":
         }
     }
 elif DB_ENGINE in {"postgres", "postgresql"}:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ["POSTGRES_DB"],
-            "USER": os.environ["POSTGRES_USER"],
-            "PASSWORD": os.environ["POSTGRES_PASSWORD"],
-            "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1"),
-            "PORT": os.getenv("POSTGRES_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
-        }
+    missing_pg = [k for k in ("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD") if not os.getenv(k, "").strip()]
+    if missing_pg:
+        raise RuntimeError(
+            f"PostgreSQL configuration incomplete (missing {', '.join(missing_pg)}); "
+            "configure PostgreSQL environment variables or explicitly set DB_ENGINE=sqlite."
+        )
+    pg_options = {}
+    pg_sslmode = os.getenv("POSTGRES_SSLMODE", "").strip()
+    if pg_sslmode:
+        pg_options["sslmode"] = pg_sslmode
+    pg_test_db = os.getenv("POSTGRES_TEST_DB", "").strip()
+    pg_config = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["POSTGRES_DB"].strip(),
+        "USER": os.environ["POSTGRES_USER"].strip(),
+        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1").strip() or "127.0.0.1",
+        "PORT": os.getenv("POSTGRES_PORT", "5432").strip() or "5432",
+        "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
+    if pg_options:
+        pg_config["OPTIONS"] = pg_options
+    if pg_test_db:
+        pg_config["TEST"] = {"NAME": pg_test_db}
+    DATABASES = {"default": pg_config}
 else:
     raise RuntimeError(f"Unsupported DB_ENGINE={DB_ENGINE!r}")
 

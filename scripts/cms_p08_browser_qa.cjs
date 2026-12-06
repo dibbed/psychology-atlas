@@ -14,7 +14,7 @@ const expectedApiOrigin=new URL(bakedApi.destination).origin;
 const apiOrigin=process.env.CMS_QA_API_ORIGIN||expectedApiOrigin;
 assert(apiOrigin===expectedApiOrigin&&new URL(apiOrigin).hostname==='127.0.0.1',
   'Backend origin must match production build loopback API rewrite');
-const env={...process.env,CMS_QA_PHASE:'p08',SQLITE_PATH:path.join(temp,'cms-journey.sqlite3'),NEXT_PUBLIC_API_URL:apiOrigin+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1'};
+const env={...process.env,DB_ENGINE:'sqlite',CMS_QA_PHASE:'p08',SQLITE_PATH:path.join(temp,'cms-journey.sqlite3'),NEXT_PUBLIC_API_URL:apiOrigin+'/api',CSRF_TRUSTED_ORIGINS:origin,CORS_ALLOWED_ORIGINS:origin,DEBUG:'1'};
 const report={stage:'P08',status:'RUNNING',checks:[],screenshots:[],errors:[],limits:['Synthetic MFA fixture, not enrolled local owner','No P16 canonical publication','Local HTTP, no production release']};
 const procs=[];let browser;
 function check(ok,label){assert(ok,label);report.checks.push(label);}
