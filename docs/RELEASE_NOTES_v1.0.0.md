@@ -1,8 +1,8 @@
 # Psychology Atlas v1.0.0 Release Notes
 
-**Target release version:** `1.0.0`  
-**Schema baseline:** `0087_w14_privacy_erase_retention` (`201` managed runtime tables)  
-**Integration status:** Prepared for `main` integration; **official GitHub Release tagging and production deployment remain gated on external scientific, legal, infrastructure, and human sign-off (`G01–G12`)**.
+- **Version:** `1.0.0` (Source-Code Milestone)
+- **Schema baseline:** `0087_w14_privacy_erase_retention` (`201` managed runtime tables)
+- **Integration status:** Integrated on `main` and security-hardened for `v1.0.0` source-code tagging (`W22-02`); **production deployment (`W22-03`), live privacy-erasure activation (`G06`), and independent scientific/legal content publication (`G05`, `G07`, `G12`) remain externally gated**.
 
 > **Educational disclaimer:** Psychology Atlas is an educational study platform. It is not a medical device, diagnostic system, questionnaire scoring service, or substitute for qualified clinical care.
 
@@ -26,6 +26,7 @@
 - Durable job queue (`cms_jobs`, `cms_worker`) with leases, retry fencing, receipt-drift checks, bounded audit exports, and study-support operational diagnostics across `23` kind-action pairs without mutating canonical learner history.
 - Versioned runtime configuration catalogs (`ReviewPolicy`, review deadlines, `SystemNotice` with isolated `NoticeRateThrottle`, transfer limits, privacy retention) with preview, history, and rollback.
 - Fails closed with HTTP `503 DATABASE_SCHEMA_OUTDATED` when running against an unmigrated SQLite schema instead of masking missing-table errors or auto-migrating.
+- Enforces security-patched dependency floors (`Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `PyJWT >=2.15.1,<3`, `python-dotenv >=1.2.4,<2`, `next 16.4.6`).
 
 ---
 
@@ -42,8 +43,8 @@ When upgrading an existing canonical local database (such as a `0048` checkpoint
 
 ## Known Limitations & External Release Gates
 
-Engineering milestones `P00–P21` and `W22-01` handoff preparation are complete, while official public release (`W22-02`) and production rollout (`W22-03`) remain blocked pending:
+Engineering milestones `P00–P21` and `W22-01` handoff preparation are integrated on `main`. Official production rollout (`W22-03`) and public content publication remain blocked pending external operational, legal, and scientific gates (`cms_release_gate` remains intentionally fail-closed with `release_ready=false` and `public_apply_authorized=false`):
 
 - Target owner identity/MFA operational setup (`G01`) and HTTPS/TLS/secrets/CSRF configuration (`G02`)
 - Target private artifact storage & supervised worker runtime (`G03`), shared multi-instance cache topology (`G04`), and representative backup/restore + RPO/RTO rehearsal (`G08`)
-- Independent scientific/rights sign-off (`G05`), privacy retention/Legal Hold approval (`G06`), target publication authorization (`G07`), production SLA telemetry (`G10`), and explicit release/deployment approvals (`G11`, `G12`)
+- Independent scientific/rights sign-off (`G05`), privacy retention/Legal Hold approval (`G06`), target publication authorization (`G07`), production SLA telemetry (`G10`), non-Chrome browser matrix acceptance, and explicit production deployment approval (`G12`)

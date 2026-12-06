@@ -2,10 +2,15 @@
 
 All notable changes to Psychology Atlas. This project follows Semantic Versioning; a version listed here is not released until an authorized tag and GitHub Release exist.
 
-## [Unreleased] — v1.0.0 (Admin CMS)
+## [1.0.0] — 2026-12-06 (Admin CMS, Scientific Governance & Hardening — Source-Code Release)
+
+### Security
+
+- 2026-12-06 — Raised minimum dependency floors in `backend/requirements.txt` to `Django>=5.2.17,<6`, `djangorestframework>=3.18.3,<4` (remediating `CVE-2026-114138`, `CVE-2026-114136`, `CVE-2026-114137` present in `3.18.0`), `PyJWT>=2.15.1,<3` (remediating 15 PyPI/OSV advisories affecting `2.13.0`), and `python-dotenv>=1.2.4,<2`; added security regression coverage in `tests_v100_runtime_recovery.py` verifying nested-header/`alg=none` JWT rejection (`401`), non-text codec charset rejection (`400`, `charset=bz2_codec`), pathological `Accept` header handling, and anonymous fail-closed `POST /api/daily-challenge/` (`401`).
 
 ### Changed
 
+- 2026-12-06 — Aligned release metadata (`BUILD_MANIFEST.json` Next.js `16.4.6`, `README.md` dependency matrix, `docs/RELEASE_NOTES_v1.0.0.md`, and `docs/v1.0-p22-release-handoff.md`) with merged `main` baseline `b4f8bf8` (`PR #65`) and separated source-code milestone release readiness (`W22-02` / `G09`, `G11`) from open production rollout and scientific/legal gates (`W22-03` / `G01–G08`, `G10`, `G12`).
 - 2026-12-04 — Finalized `v1.0.0` application metadata (`frontend/package.json`, `frontend/package-lock.json`, `PROJECT_SPEC.md`, `BUILD_MANIFEST.json`), added [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md), removed stale `v0.8.1` UI version text in `frontend/app/study/plans/page.tsx`, aligned `backend/.env.example` with `CSRF_TRUSTED_ORIGINS`, `DRF_NOTICE_RATE`, and fail-closed privacy flags, redesigned `README.md`, refreshed public showcase screenshots in `docs/images/`, and reconciled `docs/README.md`, `docs/README-history.md`, and `docs/v1.0-p22-release-handoff.md` with `origin/main` (`#63`) while preserving original commit ancestry (`no tag/release/deploy`).
 
 ### Fixed
@@ -86,6 +91,6 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 - Portable citation/provenance transfer v2 (`0086_w13_portable_transfer_v2`) is implemented and verified locally and in hosted CI across all four learning families (`quiz`, `flashcard`, `daily`, `distortions`), while real legal/editorial redistribution clearance (`G05`) remains externally gated. Existing v1 transfer continues to reject source-bound exports with 409 rather than silently lose provenance.
 - W17 candidate preview and public Search/Graph/Compare parity are locally and CI verified (`tests_v100_w17_*`, `cms_turn08_browser_qa.cjs`), while target multi-instance shared cache topology (`G04`) stays externally gated.
-- Multi-domain publication, withdrawal, and restore mechanics are locally and CI verified across Case and the 7 editorial/learning domains (`P07–P13`, `P16`), while real scientific/rights attestations (`G05`), publishing authority (`G07`), legal/retention activation flags (`G06`), worker supervision/storage/representative backup/TLS/secrets (`G01–G03`, `G08`, `G10`), maintainer PR review/skip sign-off on `main` (`G09`), and explicit release/deployment authorization (`G11–G12`) remain `BLOCKED_EXTERNAL`.
-- Real scientific/rights attestations, retention/legal-hold policy, representative backup/restore, target TLS/secrets, hosted CI and per-model end-to-end acceptance remain open.
-- No v1.0.0 tag, release, deployment or public publication has been performed.
+- Multi-domain publication, withdrawal, and restore mechanics are locally and CI verified across Case and the 7 editorial/learning domains (`P07–P13`, `P16`), while real scientific/rights attestations (`G05`), publishing authority (`G07`), legal/retention activation flags (`G06`), worker supervision/storage/representative backup/TLS/secrets (`G01–G03`, `G08`, `G10`), non-Chrome browser matrix acceptance, and production deployment authorization (`G12` / `W22-03`) remain `BLOCKED_EXTERNAL`.
+- Real scientific/rights attestations, retention/legal-hold policy, representative backup/restore, target TLS/secrets, production monitoring, and per-model end-to-end acceptance remain open (`cms_release_gate` continues to fail closed by design).
+- Source-code release tagging (`W22-02`) is tracked on GitHub Releases once `main` integration and security checks pass; no production deployment or public content publication has been performed (`W22-03`).
