@@ -14,7 +14,7 @@ from .cms_public_rights import managed_publication, public_cache_safe, public_re
 from .serializers import DisorderListSerializer, PublicModelSerializer, PublicListSerializer, public_text
 from .models import DSMCorpus, DSMRecord, DSMRecordRelation, Disorder, SourceReference
 from .pagination import AtlasPagination
-from .search_utils import icontains_any
+from .search_utils import bound_search_query, icontains_any
 
 
 DSM_TEXT_FIELDS = {
@@ -174,12 +174,12 @@ class DSMRecordListView(generics.ListAPIView):
     pagination_class = AtlasPagination
 
     def get_queryset(self):
+        q = bound_search_query(self.request.query_params.get("q", ""))
         corpus = _active_corpus()
         if not corpus:
             return DSMRecord.objects.none()
 
         qs = public_dsm_records(corpus).filter(is_active=True).select_related("linked_disorder", "linked_disorder__category")
-        q = self.request.query_params.get("q", "").strip()
         display_type = self.request.query_params.get("type", "").strip()
         root = self.request.query_params.get("root", "").strip()
         chapter = self.request.query_params.get("chapter", "").strip()

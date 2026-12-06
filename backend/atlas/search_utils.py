@@ -12,9 +12,20 @@ _PERSIAN_TO_ARABIC = str.maketrans({
 })
 
 
+MAX_SEARCH_QUERY_LENGTH = 255
+
+
+def bound_search_query(value: str) -> str:
+    value = value.strip() if isinstance(value, str) else ""
+    if len(value) > MAX_SEARCH_QUERY_LENGTH:
+        from rest_framework.exceptions import ValidationError
+        raise ValidationError({"q": f"Search text must be at most {MAX_SEARCH_QUERY_LENGTH} characters."})
+    return value
+
+
 def search_variants(value: str) -> tuple[str, ...]:
     """Return distinct Arabic/Persian spellings in preference order."""
-    value = value.strip()
+    value = bound_search_query(value)
     if not value:
         return ()
     return tuple(dict.fromkeys((

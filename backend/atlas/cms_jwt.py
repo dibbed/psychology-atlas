@@ -63,9 +63,12 @@ class VersionedTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class VersionedTokenRefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
+        from django.contrib.auth import get_user_model
         with policy_lock():
             token = self.token_class(attrs["refresh"])
             user_id = token.get("user_id")
+            if not user_id or not get_user_model().objects.filter(pk=user_id, is_active=True).exists():
+                raise InvalidToken("User account is missing or inactive")
             if token.get("security_version", 0) != generation(user_id):
                 raise InvalidToken("Token has been revoked")
             from .cms_privacy_models import PrivacyRestoreSuppression

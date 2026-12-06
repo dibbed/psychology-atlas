@@ -139,6 +139,7 @@ REST_FRAMEWORK = {
         "user": os.getenv("DRF_USER_RATE", "600/min"),
         "notice": os.getenv("DRF_NOTICE_RATE", "600/min"),
     },
+    "NUM_PROXIES": int(os.getenv("DRF_NUM_PROXIES", "0")),
 }
 
 SIMPLE_JWT = {

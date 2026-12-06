@@ -60,7 +60,7 @@ from .models import (
     UserNote,
     UserProgress,
 )
-from .search_utils import icontains_any, ranked_public_search
+from .search_utils import bound_search_query, icontains_any, ranked_public_search
 from .serializers import (
     BookmarkSerializer,
     CaseAttemptStateSerializer,
@@ -256,7 +256,10 @@ def logout(request):
     if not isinstance(refresh, str) or not refresh.strip():
         raise ValidationError({"refresh": "توکن refresh معتبر نیست."})
     try:
-        RefreshToken(refresh.strip()).blacklist()
+        token = RefreshToken(refresh.strip())
+        if str(token.get("user_id") or "") != str(request.user.pk):
+            raise ValidationError({"refresh": "توکن refresh متعلق به کاربر فعلی نیست."})
+        token.blacklist()
     except TokenError:
         raise ValidationError({"refresh": "توکن refresh معتبر نیست یا قبلاً باطل شده است."})
     return Response(status=status.HTTP_204_NO_CONTENT)
@@ -290,7 +293,7 @@ class DisorderListView(PublicReadMixin, generics.ListAPIView):
     def get_queryset(self):
         qs = public_resources(Disorder).filter(is_active=True).select_related("category")
         category = self.request.query_params.get("category")
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         if category:
             qs = qs.filter(category__slug=category)
         if q:
@@ -905,7 +908,7 @@ class ConceptListView(PublicReadMixin, generics.ListAPIView):
         kind = self.request.query_params.get("kind", "").strip()
         domain = self.request.query_params.get("domain", "").strip()
         subtype = self.request.query_params.get("subtype", "").strip()
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         if kind:
             qs = qs.filter(kind=kind)
         if domain:
@@ -2998,7 +3001,7 @@ class TherapyListView(PublicReadMixin, generics.ListAPIView):
                 "concept_links__concept",
             )
         )
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         family = self.request.query_params.get("family", "").strip()
         classification = self.request.query_params.get("classification", "").strip()
         disorder = self.request.query_params.get("disorder", "").strip()
@@ -3201,7 +3204,7 @@ class TechniqueListView(PublicReadMixin, generics.ListAPIView):
             "therapy_links__therapy__family",
             "concept_links__concept",
         )
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         therapy = self.request.query_params.get("therapy", "").strip()
         concept = self.request.query_params.get("concept", "").strip()
         if q:
@@ -3606,7 +3609,7 @@ class PsychologistListView(PublicReadMixin, generics.ListAPIView):
 
     def get_queryset(self):
         qs = public_resources(atlas_models.Psychologist).filter(is_active=True).prefetch_related("aliases")
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         review_status = _v063_choice_param(
             self.request,
             "review_status",
@@ -3676,7 +3679,7 @@ class TheoryListView(PublicReadMixin, generics.ListAPIView):
 
     def get_queryset(self):
         qs = public_resources(atlas_models.Theory).filter(is_active=True).prefetch_related("aliases")
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         review_status = _v063_choice_param(
             self.request,
             "review_status",
@@ -3750,7 +3753,7 @@ class TimelineEventListView(PublicReadMixin, generics.ListAPIView):
 
     def get_queryset(self):
         qs = public_resources(atlas_models.TimelineEvent).filter(is_active=True)
-        q = self.request.query_params.get("q", "").strip()
+        q = bound_search_query(self.request.query_params.get("q", ""))
         event_type = _v063_choice_param(
             self.request,
             "event_type",
@@ -3890,9 +3893,10 @@ def study_scope_catalog_view(request):
                 "محدودیت نتایج نامعتبر است.",
                 errors={"limit": "must_be_integer"},
             )
+        query = bound_search_query(request.query_params.get("q", ""))
         items = study_scope_catalog(
             target_type=request.query_params.get("target_type", "").strip(),
-            query=request.query_params.get("q", ""),
+            query=query,
             limit=int(raw_limit),
         )
         return Response({"items": items})
