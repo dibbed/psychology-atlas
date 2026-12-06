@@ -1,8 +1,10 @@
 # Psychology Atlas Product Spec
 
-## Current implementation: v1.0.0 — Admin CMS, Scientific Governance & Hardening
+## Current implementation: v1.1.0 — PostgreSQL 17 Primary Runtime & Hardening (on v1.0.0 baseline)
 
-The v0.7 Clinical Case line, v0.8 Study Planning/Blocks/Recommendations V2/Sessions/Today orchestration, and v0.9 Brain and Assessments atlases are integrated with the v1.0.0 capability-based Admin CMS, revision-bound scientific and source/rights governance, multi-domain publication workflows, portable citation transfer v2, purpose-bound privacy/erasure/retention controls, and schema/release hardening (through migration `0087_w14_privacy_erase_retention`). Validation and release preparation are recorded in [v1.0.0 release notes](docs/RELEASE_NOTES_v1.0.0.md) and [P22 release handoff](docs/v1.0-p22-release-handoff.md); published tag/release status is maintained on [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases).
+The v1.1.0 release transitions primary runtime persistence to **PostgreSQL 17** (`DB_ENGINE=postgresql`, fail-closed without silent SQLite fallback, with verified canonical SQLite-to-PostgreSQL data migration in `migrate_sqlite_to_postgres` and self-hosted `/favicon.ico` + `/account/two_factor/` assets) atop the preserved v1.0.0 baseline. Validation and migration procedures are recorded in [v1.1.0 release notes](docs/RELEASE_NOTES_v1.1.0.md) and [PostgreSQL 17 migration guide](docs/POSTGRESQL_MIGRATION.md); prior `v1.0.0` validation remains recorded in [v1.0.0 release notes](docs/RELEASE_NOTES_v1.0.0.md) and [P22 release handoff](docs/v1.0-p22-release-handoff.md).
+
+The v0.7 Clinical Case line, v0.8 Study Planning/Blocks/Recommendations V2/Sessions/Today orchestration, and v0.9 Brain and Assessments atlases are integrated with the v1.0.0 capability-based Admin CMS, revision-bound scientific and source/rights governance, multi-domain publication workflows, portable citation transfer v2, purpose-bound privacy/erasure/retention controls, and schema/release hardening (through migration `0087_w14_privacy_erase_retention`). Published tag/release status is maintained on [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases).
 
 ### v0.9–v1.0.0 implemented boundaries
 

@@ -7,7 +7,7 @@
 [![CI](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml)
 [![Latest GitHub Release](https://img.shields.io/github/v/release/dibbed/psychology-atlas)](https://github.com/dibbed/psychology-atlas/releases)
-![Version](https://img.shields.io/badge/version-1.0.0-0f766e)
+![Version](https://img.shields.io/badge/version-1.1.0-0f766e)
 ![Stack](https://img.shields.io/badge/stack-Django%205.2%20%7C%20Next.js%2016.4-1e293b)
 
 *اطلس روان‌شناسی یک وب‌اپ آموزشی فارسی و راست‌به‌چپ برای مطالعهٔ پیوسته، کاوش گراف دانش، تمرین فعال و مدیریت علمی نسخه‌مند مفاهیم و داده‌های روان‌شناسی است.*
@@ -31,7 +31,7 @@
 - [Admin Authentication & MFA](#-admin-authentication--mfa)
 - [Testing, CI & Quality Assurance](#-testing-ci--quality-assurance)
 - [Documentation Navigation](#-documentation-navigation)
-- [v1.0.0 Maturity & External Release Gates](#-v100-maturity--external-release-gates)
+- [v1.1.0 Maturity & External Release Gates](#-v110-maturity--external-release-gates)
 - [Usage Notice & Third-Party Attribution](#-usage-notice--third-party-attribution)
 
 ---
@@ -103,7 +103,7 @@ flowchart LR
     CmsAPI --> PolicyLock["policy_lock & Capability RBAC<br/>(ETag / Audit / Worker Leases)"]
     PubGate --> ORM["Django 5.2 ORM"]
     PolicyLock --> ORM
-    ORM --> DB["SQLite (IMMEDIATE lock) or PostgreSQL 17"]
+    ORM --> DB["PostgreSQL 17 (primary) or explicit SQLite override"]
 ```
 
 Key architectural invariants documented in [Architecture](docs/ARCHITECTURE.md) and [Engineering Decisions](docs/ENGINEERING.md):
@@ -119,10 +119,10 @@ Key architectural invariants documented in [Architecture](docs/ARCHITECTURE.md) 
 
 | Layer | Verified Stack | Notes / Versions |
 |---|---|---|
-| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `djangorestframework-simplejwt >=5.3,<6` (`PyJWT >=2.15.1,<3`), `django-cors-headers >=4.4,<5`, `python-dotenv >=1.2.4,<2` |
+| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `djangorestframework-simplejwt >=5.3,<6` (`PyJWT >=2.15.1,<3`), `django-cors-headers >=4.4,<5`, `python-dotenv >=1.2.4,<2`, `psycopg[binary] >=3.2,<4` |
 | **Admin MFA** | OTP & 2FA | `django-two-factor-auth[phonenumberslite]==1.18.1`, `django-otp==1.7.3` |
 | **Frontend** | Next.js · React · TypeScript | `next 16.4.6` (Turbopack), `react 19.3`, `typescript ^5.7.0`, `lucide-react`, Node.js `>=20.9` (`22` tested in CI) |
-| **Database** | SQLite / PostgreSQL | SQLite (`IMMEDIATE` transaction mode locally) and PostgreSQL `17` (tested in CI); schema through migration `0087_w14_privacy_erase_retention` (`201` managed tables) |
+| **Database** | PostgreSQL 17 (primary) | PostgreSQL `17` (`DB_ENGINE=postgresql` default, fail-closed without silent fallback); explicit `DB_ENGINE=sqlite` (`IMMEDIATE` mode) for isolated demos/CI; schema `0087_w14_privacy_erase_retention` (`201` managed tables) |
 
 ---
 
@@ -146,14 +146,14 @@ psychology-atlas/
 ├── .github/workflows/         # CI (10 jobs), CodeQL (python & js/ts), Dependabot & Dependency Review
 ├── CHANGELOG.md               # Repository change history
 ├── PROJECT_SPEC.md            # Product specification and domain invariants
-└── BUILD_MANIFEST.json        # Machine-readable build & verification manifest (v1.0.0)
+└── BUILD_MANIFEST.json        # Machine-readable build & verification manifest (v1.1.0)
 ```
 
 ---
 
 ## Quick Start (Windows / PowerShell)
 
-The steps below launch a **clean disposable demo instance** without touching any existing canonical database or user data.
+Primary local and production deployments run on **PostgreSQL 17** (`backend/.env.example`, managed via [pg_local.ps1](scripts/pg_local.ps1) and documented in [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md)). For a **quick clean disposable demo** without setting up PostgreSQL first, explicitly opt into `$env:DB_ENGINE = "sqlite"` as shown below:
 
 ### 1. Configure & Start the Backend (Terminal 1)
 
@@ -188,15 +188,15 @@ npm run dev -- --hostname 127.0.0.1
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to browse disorders, concepts, knowledge graph, brain anatomy, assessments, and study tools.
 
-> **Important Configuration Notes:** Keep environment files (`backend/.env`), `.sqlite3` databases, and credentials untracked. Use [backend/.env.example](backend/.env.example) as a baseline (`ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, `DRF_NOTICE_RATE`, and fail-closed `CMS_PRIVACY_ERASE_ENABLED=0` / `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0`). Keep browser origin and Django origin hostnames aligned (`127.0.0.1` or `localhost`) so session/CSRF cookies match.
+> **Important Configuration Notes:** Keep environment files (`backend/.env`), `.sqlite3` databases, `.local-runtime/`, and credentials untracked. Primary runtime configuration defaults to **PostgreSQL 17** (`DB_ENGINE=postgresql` in [backend/.env.example](backend/.env.example)) and fails closed when `POSTGRES_*` variables are incomplete or unreachable (use `DB_ENGINE=sqlite` only for isolated demo/CI fixtures). Keep browser origin and Django origin hostnames aligned (`127.0.0.1` or `localhost`) so session/CSRF cookies match, and keep `CMS_PRIVACY_ERASE_ENABLED=0` / `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0`.
 
 ---
 
 ## Database Migrations, Backups & Recovery
 
-- **Never delete, flush, or blindly re-seed an existing canonical SQLite database.** Always back up first using SQLite's online backup API (`sqlite3.Connection.backup()`), rehearse pending migrations on a disposable copy, verify foreign keys (`PRAGMA foreign_key_check`) and integrity (`PRAGMA integrity_check`), and then migrate the target file cleanly (`manage.py migrate --noinput`).
+- **PostgreSQL 17 primary workflow:** Configure `backend/.env` for PostgreSQL 17 (`POSTGRES_DB=psychology_atlas`, `POSTGRES_TEST_DB=test_psychology_atlas`), manage the local loopback cluster and verified `pg_dump`/`pg_restore` backups with [pg_local.ps1](scripts/pg_local.ps1), and follow [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md).
+- **Never delete, flush, or blindly re-seed an existing canonical database.** When migrating an existing canonical SQLite snapshot into PostgreSQL, preserve the original file read-only, create an online SHA-256-verified backup first, apply `manage.py migrate --noinput`, and run `manage.py migrate_sqlite_to_postgres --source ... --apply` + `--verify-only` to validate all `201` tables, sequences, and `369` foreign keys.
 - **Migration graph:** Schema state spans `0001_initial` through `0087_w14_privacy_erase_retention` (`201` managed runtime tables).
-- **PostgreSQL portability:** Production deployments target PostgreSQL (`DB_ENGINE=postgresql`). Never copy SQLite autoincrement primary keys directly; migrate user data using slug resolution as documented in [PostgreSQL Migration Guide](docs/POSTGRESQL_MIGRATION.md).
 
 ---
 
@@ -214,7 +214,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to browse disorders, concept
 All automated checks run via [GitHub Actions CI](.github/workflows/ci.yml) and [CodeQL](.github/workflows/codeql.yml) across SQLite, PostgreSQL 17, Next.js build/typecheck, headless Chromium E2E, and PR Dependency Review:
 
 ```powershell
-# Backend static checks & test suite (against a disposable SQLITE_TEST_PATH)
+# Backend static checks & test suite (PostgreSQL 17 default or explicit DB_ENGINE=sqlite)
 cd backend
 .\.venv\Scripts\python.exe manage.py check --fail-level WARNING
 .\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
@@ -238,7 +238,8 @@ Historical browser reports and per-milestone verification logs belong in `docs/`
 
 | Document | Purpose |
 |---|---|
-| [v1.0.0 Release Notes](docs/RELEASE_NOTES_v1.0.0.md) | Feature summary, upgrade notes, and external gate boundaries for `1.0.0` |
+| [v1.1.0 Release Notes](docs/RELEASE_NOTES_v1.1.0.md) | PostgreSQL 17 primary database migration, asset hardening, and rollback guide (`1.1.0`) |
+| [v1.0.0 Release Notes](docs/RELEASE_NOTES_v1.0.0.md) | Baseline `1.0.0` feature summary, upgrade notes, and external gate boundaries |
 | [Security Policy](SECURITY.md) | Supported versions, trust boundaries, scope, and private vulnerability reporting |
 | [Application Security Audit Report](docs/security/SECURITY_AUDIT_v1.0.0.md) | Comprehensive `v1.0.0` security audit, remediations (`SEC-01`–`SEC-05`), and threat/verification links |
 | [Development & Canonical Recovery Guide](docs/README.md) | Developer commands, canonical SQLite recovery, MFA setup, and admin troubleshooting |
@@ -246,7 +247,7 @@ Historical browser reports and per-milestone verification logs belong in `docs/`
 | [Engineering Decisions](docs/ENGINEERING.md) | Key technical trade-offs and contributor review expectations |
 | [P22 Release Handoff & Rollback Runbook](docs/v1.0-p22-release-handoff.md) | Release checklist, verification ledger, and rollback procedure |
 | [Acceptance Evidence Ledger](docs/v1.0-p20-acceptance-evidence-ledger.md) | Full `A01–A48` and `OP01–OP34` acceptance coverage matrix |
-| [PostgreSQL Migration Guide](docs/POSTGRESQL_MIGRATION.md) | Slug-safe SQLite-to-PostgreSQL data migration procedure |
+| [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md) | Primary PostgreSQL runtime, SQLite transfer, `pg_dump`/`pg_restore`, and rollback procedure |
 | [Target-Account Recovery (P14.04)](docs/cms-account-recovery.md) | Verified-channel recovery adapter contract and security invariants |
 | [Public Repository Operations](docs/PUBLIC_REPOSITORY_OPERATIONS.md) | Protected branch rules, CI gates, CodeQL, and Dependabot configuration |
 | [Contributing Guide](CONTRIBUTING.md) | Workflow, safety rules, and verification expectations for contributors |
@@ -256,7 +257,7 @@ Historical browser reports and per-milestone verification logs belong in `docs/`
 
 ---
 
-## v1.0.0 Maturity & External Release Gates
+## v1.1.0 Maturity & External Release Gates
 
 Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release preparation are integrated on `main` (`0087_w14_privacy_erase_retention`, `201` managed tables). **Source-code milestone status** (`W22-02` / GitHub Releases) is distinct from **production deployment and clinical/scientific/legal approval** (`W22-03` / `cms_release_gate`, which intentionally fails closed until real operational, legal, and scientific gates close):
 

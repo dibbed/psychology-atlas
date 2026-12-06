@@ -2,6 +2,22 @@
 
 All notable changes to Psychology Atlas. This project follows Semantic Versioning; a version listed here is not released until an authorized tag and GitHub Release exist.
 
+## [1.1.0] — 2026-12-06 (PostgreSQL 17 Primary Database Migration & Hardening)
+
+### Changed
+
+- 2026-12-06 — Switched primary runtime database configuration in `backend/config/settings.py` and `backend/.env.example` from SQLite to PostgreSQL (`DB_ENGINE=postgresql`, `CONN_HEALTH_CHECKS=True`, `POSTGRES_CONN_MAX_AGE`, `POSTGRES_TEST_DB=test_psychology_atlas`) backed by `psycopg[binary]>=3.2,<4` in `backend/requirements.txt`. Missing or unreachable PostgreSQL configuration fails closed instead of silently falling back to SQLite; isolated SQLite mode remains available only when `DB_ENGINE=sqlite` is explicitly set (updated CI/browser QA scripts under `scripts/` accordingly).
+- 2026-12-06 — Updated documentation (`README.md`, `docs/README.md`, `docs/POSTGRESQL_MIGRATION.md`, `docs/ENGINEERING.md`, `BUILD_MANIFEST.json`, `docs/RELEASE_NOTES_v1.1.0.md`) for PostgreSQL 17 operations, backup/restore, data transfer, and rollback while preserving `v1.0.0` history and release artifacts intact.
+
+### Added
+
+- 2026-12-06 — Added management command `migrate_sqlite_to_postgres` (`backend/atlas/management/commands/migrate_sqlite_to_postgres.py`) providing read-only SQLite integrity/FK prechecks, migration parity validation, duplicate-import guards, atomic topological data transfer (`SET CONSTRAINTS ALL DEFERRED` -> `IMMEDIATE`), sequence synchronization, and normalized per-table SHA-256 verification (`--verify-only`) across all `201` managed tables and `369` validated foreign keys.
+- 2026-12-06 — Added local PostgreSQL 17 cluster lifecycle and `pg_dump` / `pg_restore` helper script (`scripts/pg_local.ps1`) and regression suite (`backend/atlas/tests_v100_pg_migration.py`).
+
+### Fixed
+
+- 2026-12-06 — Added `frontend/app/favicon.ico` matching the platform SVG icon and overridden `backend/atlas/templates/two_factor/_base.html` with self-hosted RTL styling and an inline icon (removing external `cdnjs.cloudflare.com` CDN script/stylesheet links) to eliminate `/favicon.ico` console 404 errors across public, learner, and `/account/two_factor/` routes.
+
 ## [1.0.0] — 2026-12-06 (Admin CMS, Scientific Governance & Hardening — Source-Code Release)
 
 ### Security
