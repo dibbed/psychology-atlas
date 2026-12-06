@@ -53,7 +53,7 @@ async function ready(url, child) {
   throw new Error("Readiness deadline: " + url);
 }
 async function startBackend(database = process.env.SQLITE_PATH) {
-  backend = start("python", ["manage.py", "runserver", "127.0.0.1:8015", "--noreload"], path.join(root, "backend"), { SQLITE_PATH: database }, "backend");
+  backend = start("python", ["manage.py", "runserver", "127.0.0.1:8015", "--noreload"], path.join(root, "backend"), { DB_ENGINE: "sqlite", SQLITE_PATH: database }, "backend");
   await ready(api + "/brain-anatomy/", backend);
 }
 async function newPage() {

@@ -16,7 +16,7 @@ const bakedApi = builtRewrites.find(rule => rule.source === "/api/admin/:path*")
 assert(bakedApi, "Production Next build has no CMS API rewrite");
 const backendOrigin = new URL(bakedApi.destination).origin;
 assert(new URL(backendOrigin).hostname === "127.0.0.1", "Browser fixture requires a loopback backend");
-const env = { ...process.env, CMS_QA_PHASE: "p04", NEXT_PUBLIC_API_URL: backendOrigin + "/api",
+const env = { ...process.env, DB_ENGINE: "sqlite", CMS_QA_PHASE: "p04", NEXT_PUBLIC_API_URL: backendOrigin + "/api",
   SQLITE_PATH: path.join(temporary, "cms-journey.sqlite3"), CSRF_TRUSTED_ORIGINS: origin, CORS_ALLOWED_ORIGINS: origin, DEBUG: "1" };
 const report = { runtime: "Production Next / real Django session, MFA, CSRF, services / synthetic disposable SQLite / Chromium",
   checks: [], journey: [], browserErrors: [], screenshots: [], limitations: ["Chromium desktop and 320px viewport only", "Synthetic evidence, not scientific content", "Source mutation is a guarded fixture injection; P05 source editor is separate", "Local HTTP, no deployment rehearsal"] };
