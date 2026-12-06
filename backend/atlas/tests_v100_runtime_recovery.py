@@ -99,12 +99,13 @@ class RuntimeRecoveryRegressionTests(SecurityFixture, TestCase):
             anon.post("/api/daily-challenge/", data=json.dumps({"choice_id": 1}), content_type="application/json").status_code,
             401,
         )
-        # Pathological deeply nested JWT header / alg=none must fail cleanly with 401, never 500 or RecursionError.
-        for alg in ("HS256", "none"):
-            nested_raw = f'{{"alg":"{alg}",' + '"x":' * 1200 + '1' + '}' * 1200 + '}'
-            hdr_b64 = base64.urlsafe_b64encode(nested_raw.encode("ascii")).decode("ascii").rstrip("=")
-            pay_b64 = base64.urlsafe_b64encode(b'{"user_id":1}').decode("ascii").rstrip("=")
-            self.assertEqual(anon.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {hdr_b64}.{pay_b64}.").status_code, 401)
+        # Valid alg=none header and genuinely deep (RecursionError-triggering) nested JSON header must both return 401.
+        alg_none_b64 = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode("ascii").rstrip("=")
+        nested_raw = '{"alg":"HS256","x":' + '{"x":' * 3000 + '1' + '}' * 3000 + '}'
+        nested_b64 = base64.urlsafe_b64encode(nested_raw.encode("ascii")).decode("ascii").rstrip("=")
+        pay_b64 = base64.urlsafe_b64encode(b'{"user_id":1}').decode("ascii").rstrip("=")
+        self.assertEqual(anon.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {alg_none_b64}.{pay_b64}.").status_code, 401)
+        self.assertEqual(anon.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {nested_b64}.{pay_b64}.sig").status_code, 401)
         # Non-text bytes-to-bytes codec (e.g. bz2_codec / CVE-2026-114136) must be rejected with 400 (DRF >=3.18.2).
         res_charset = anon.generic(
             "POST", "/api/auth/login/", b'{"username":"x","password":"y"}', content_type="application/json; charset=bz2_codec"
