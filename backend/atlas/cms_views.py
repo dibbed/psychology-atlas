@@ -25,9 +25,10 @@ from .cms_sessions import (binding, consume_step_up, current_session, establish_
 
 class PendingSessionAuthentication(SessionAuthentication):
     def enforce_csrf(self, request):
+        raw_request = getattr(request, "_request", request)
         check = CSRFCheck(lambda r: None)
-        check.process_request(request)
-        if check.process_view(request, None, (), {}):
+        check.process_request(raw_request)
+        if check.process_view(raw_request, None, (), {}):
             raise CMSFailure("CSRF_FAILED")
 
 

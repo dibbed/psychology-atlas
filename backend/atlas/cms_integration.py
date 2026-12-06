@@ -213,10 +213,10 @@ class CMSIntegrationMiddleware:
                 return JsonResponse({"code": "PERMISSION_DENIED"}, status=403)
             if request.session.get("cms_security_version") != generation(request.user.pk):
                 return JsonResponse({"code": "UNAUTHENTICATED"}, status=403)
-            if request.path in {"/account/two_factor/setup/", "/account/two_factor/qrcode/"}:
+            if request.path in {"/account/two_factor/setup/", "/account/two_factor/qrcode/", "/account/two_factor/setup/complete/"}:
                 if request.session.get("cms_pending_until", 0) <= timezone.now().timestamp() and not request.session.get("cms_verified_at"):
                     return JsonResponse({"code": "UNAUTHENTICATED"}, status=403)
-            elif request.path == "/account/two_factor/backup/tokens/":
+            else:
                 from .cms_policy import policy_lock
                 from .cms_sessions import current_session
                 try:

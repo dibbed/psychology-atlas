@@ -239,6 +239,8 @@ Historical browser reports and per-milestone verification logs belong in `docs/`
 | Document | Purpose |
 |---|---|
 | [v1.0.0 Release Notes](docs/RELEASE_NOTES_v1.0.0.md) | Feature summary, upgrade notes, and external gate boundaries for `1.0.0` |
+| [Security Policy](SECURITY.md) | Supported versions, trust boundaries, scope, and private vulnerability reporting |
+| [Application Security Audit Report](docs/security/SECURITY_AUDIT_v1.0.0.md) | Comprehensive `v1.0.0` security audit, remediations (`SEC-01`–`SEC-05`), and threat/verification links |
 | [Development & Canonical Recovery Guide](docs/README.md) | Developer commands, canonical SQLite recovery, MFA setup, and admin troubleshooting |
 | [Architecture](docs/ARCHITECTURE.md) | Service boundaries, ORM isolation, and public vs. editorial separation |
 | [Engineering Decisions](docs/ENGINEERING.md) | Key technical trade-offs and contributor review expectations |

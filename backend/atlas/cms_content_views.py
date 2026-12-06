@@ -38,8 +38,12 @@ class ContentCreateView(AdminAPIView):
             return Response({**meta, "results": [revision_data(item) for item in items]})
 
     def get_permissions(self):
-        # Collection reads and draft creation have distinct existing capabilities.
-        self.capability = capability(self.kwargs["kind"], "view" if self.request.method in {"GET", "HEAD"} else "create")
+        # Collection reads and draft creation have distinct existing capabilities; resolve unknown kinds after auth.
+        kind = self.kwargs.get("kind")
+        if kind in REGISTRY:
+            self.capability = capability(kind, "view" if self.request.method in {"GET", "HEAD"} else "create")
+        else:
+            self.capability = "cms_enter"
         return super().get_permissions()
 
     def post(self, request, kind):
