@@ -26,7 +26,7 @@
 - Durable job queue (`cms_jobs`, `cms_worker`) with leases, retry fencing, receipt-drift checks, bounded audit exports, and study-support operational diagnostics across `23` kind-action pairs without mutating canonical learner history.
 - Versioned runtime configuration catalogs (`ReviewPolicy`, review deadlines, `SystemNotice` with isolated `NoticeRateThrottle`, transfer limits, privacy retention) with preview, history, and rollback.
 - Fails closed with HTTP `503 DATABASE_SCHEMA_OUTDATED` when running against an unmigrated SQLite schema instead of masking missing-table errors or auto-migrating.
-- Enforces security-patched dependency floors (`Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `PyJWT >=2.15.1,<3`, `python-dotenv >=1.2.4,<2`, `next 16.4.6`).
+- Enforces security-patched dependency floors (`Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `PyJWT >=2.15.1,<3`, `python-dotenv >=1.2.4,<2`, `next 16.4.6`) and application-level security hardening (`DRF_NUM_PROXIES=0`, strict `/account/two_factor/` `AdminSession`/pending gates, refresh active-user & logout ownership checks, uniform `255`-char `?q=` bounds, post-auth `<kind>` resolution, and [Security Audit v1.0.0](security/SECURITY_AUDIT_v1.0.0.md)).
 
 ---
 
