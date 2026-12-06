@@ -7,7 +7,7 @@
 [![CI](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml)
 [![Latest GitHub Release](https://img.shields.io/github/v/release/dibbed/psychology-atlas)](https://github.com/dibbed/psychology-atlas/releases)
-![Version](https://img.shields.io/badge/target%20version-1.0.0-0f766e)
+![Version](https://img.shields.io/badge/version-1.0.0-0f766e)
 ![Stack](https://img.shields.io/badge/stack-Django%205.2%20%7C%20Next.js%2016.4-1e293b)
 
 *اطلس روان‌شناسی یک وب‌اپ آموزشی فارسی و راست‌به‌چپ برای مطالعهٔ پیوسته، کاوش گراف دانش، تمرین فعال و مدیریت علمی نسخه‌مند مفاهیم و داده‌های روان‌شناسی است.*
@@ -119,7 +119,7 @@ Key architectural invariants documented in [Architecture](docs/ARCHITECTURE.md) 
 
 | Layer | Verified Stack | Notes / Versions |
 |---|---|---|
-| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.1,<6` (`5.2.x` verified), `djangorestframework >=3.15,<4`, `djangorestframework-simplejwt >=5.3,<6`, `django-cors-headers >=4.4,<5` |
+| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `djangorestframework-simplejwt >=5.3,<6` (`PyJWT >=2.15.1,<3`), `django-cors-headers >=4.4,<5`, `python-dotenv >=1.2.4,<2` |
 | **Admin MFA** | OTP & 2FA | `django-two-factor-auth[phonenumberslite]==1.18.1`, `django-otp==1.7.3` |
 | **Frontend** | Next.js · React · TypeScript | `next 16.4.6` (Turbopack), `react 19.3`, `typescript ^5.7.0`, `lucide-react`, Node.js `>=20.9` (`22` tested in CI) |
 | **Database** | SQLite / PostgreSQL | SQLite (`IMMEDIATE` transaction mode locally) and PostgreSQL `17` (tested in CI); schema through migration `0087_w14_privacy_erase_retention` (`201` managed tables) |
@@ -256,11 +256,11 @@ Historical browser reports and per-milestone verification logs belong in `docs/`
 
 ## v1.0.0 Maturity & External Release Gates
 
-Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release preparation are complete and integrated with full schema parity (`201` managed tables, `0087_w14_privacy_erase_retention`). Before tagging an official GitHub Release or deploying to production, external operational, legal, and scientific gates (**`G01–G12`**) remain explicitly required:
+Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release preparation are integrated on `main` (`0087_w14_privacy_erase_retention`, `201` managed tables). **Source-code milestone status** (`W22-02` / GitHub Releases) is distinct from **production deployment and clinical/scientific/legal approval** (`W22-03` / `cms_release_gate`, which intentionally fails closed until real operational, legal, and scientific gates close):
 
 - Production owner MFA identity provisioning (`G01`) & HTTPS/TLS/secrets/CSRF configuration (`G02`)
 - Target supervised worker & private artifact storage adapters (`G03`), shared multi-instance cache topology (`G04`), and representative backup/restore + RPO/RTO verification (`G08`)
-- Independent scientific/rights sign-off (`G05`), privacy retention & Legal Hold policy approval (`G06`), target publication authorization (`G07`), production SLA monitoring (`G10`), non-Chrome browser matrix acceptance, and explicit human release/deployment approval (`G11`, `G12`)
+- Independent scientific/rights sign-off (`G05`), privacy retention & Legal Hold policy approval (`G06`), target publication authorization (`G07`), production SLA monitoring (`G10`), non-Chrome browser matrix acceptance, and explicit human rollout authorization (`G12`)
 
 ---
 

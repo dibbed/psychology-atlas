@@ -88,3 +88,27 @@ class RuntimeRecoveryRegressionTests(SecurityFixture, TestCase):
         # Signed-in CMS owner retains full read-only /admin/ access.
         cms_client = self.sign_in(self.owner)
         self.assertEqual(cms_client.get("/admin/").status_code, 200)
+
+    def test_security_boundaries_reject_nested_jwt_bad_charset_and_anon_daily_post(self):
+        import base64
+        import json
+
+        anon = Client()
+        # Anonymous mutation against AllowAny-GET /api/daily-challenge/ must still fail closed.
+        self.assertEqual(
+            anon.post("/api/daily-challenge/", data=json.dumps({"choice_id": 1}), content_type="application/json").status_code,
+            401,
+        )
+        # Pathological deeply nested JWT header / alg=none must fail cleanly with 401, never 500 or RecursionError.
+        for alg in ("HS256", "none"):
+            nested_raw = f'{{"alg":"{alg}",' + '"x":' * 1200 + '1' + '}' * 1200 + '}'
+            hdr_b64 = base64.urlsafe_b64encode(nested_raw.encode("ascii")).decode("ascii").rstrip("=")
+            pay_b64 = base64.urlsafe_b64encode(b'{"user_id":1}').decode("ascii").rstrip("=")
+            self.assertEqual(anon.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {hdr_b64}.{pay_b64}.").status_code, 401)
+        # Non-text bytes-to-bytes codec (e.g. bz2_codec / CVE-2026-114136) must be rejected with 400 (DRF >=3.18.2).
+        res_charset = anon.generic(
+            "POST", "/api/auth/login/", b'{"username":"x","password":"y"}', content_type="application/json; charset=bz2_codec"
+        )
+        self.assertEqual(res_charset.status_code, 400)
+        res_accept = anon.get("/api/atlas-overview/", HTTP_ACCEPT="application/json" + ';q="0.9"' * 64)
+        self.assertIn(res_accept.status_code, (200, 406))
