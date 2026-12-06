@@ -26,6 +26,24 @@ function Get-DotEnvMap([string]$Path) {
   return $map
 }
 
+function Get-PgConnectionConfig([string]$Path) {
+  $cfg = Get-DotEnvMap $Path
+  $pick = {
+    param([string]$Key, [string]$Default = "")
+    $envVal = [Environment]::GetEnvironmentVariable($Key)
+    if (-not [string]::IsNullOrWhiteSpace($envVal)) { return $envVal.Trim() }
+    if ($cfg.ContainsKey($Key) -and -not [string]::IsNullOrWhiteSpace($cfg[$Key])) { return $cfg[$Key].Trim() }
+    return $Default
+  }
+  return @{
+    Db       = & $pick "POSTGRES_DB"
+    User     = & $pick "POSTGRES_USER"
+    Password = & $pick "POSTGRES_PASSWORD"
+    Host     = & $pick "POSTGRES_HOST" "127.0.0.1"
+    Port     = & $pick "POSTGRES_PORT" "5432"
+  }
+}
+
 switch ($Action) {
   "status" {
     & (Join-Path $PgBin "pg_ctl.exe") -D $PgData status
@@ -45,22 +63,19 @@ switch ($Action) {
     exit $LASTEXITCODE
   }
   "backup" {
-    $cfg = Get-DotEnvMap $EnvPath
-    $db = if ($cfg["POSTGRES_DB"]) { $cfg["POSTGRES_DB"] } else { $env:POSTGRES_DB }
-    $user = if ($cfg["POSTGRES_USER"]) { $cfg["POSTGRES_USER"] } else { $env:POSTGRES_USER }
-    $pw = if ($cfg["POSTGRES_PASSWORD"]) { $cfg["POSTGRES_PASSWORD"] } else { $env:POSTGRES_PASSWORD }
-    $pgHost = if ($cfg["POSTGRES_HOST"]) { $cfg["POSTGRES_HOST"] } else { "127.0.0.1" }
-    $pgPort = if ($cfg["POSTGRES_PORT"]) { $cfg["POSTGRES_PORT"] } else { "55432" }
-    if (-not $db -or -not $user -or -not $pw) { throw "Missing PostgreSQL credentials in backend/.env or environment." }
+    $conn = Get-PgConnectionConfig $EnvPath
+    if (-not $conn.Db -or -not $conn.User -or -not $conn.Password) {
+      throw "Missing PostgreSQL credentials in environment or backend/.env."
+    }
     if (-not $BackupFile) {
       $ts = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
       $BackupDir = Join-Path $RepoRoot ".local-runtime\pg17\backups"
       New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-      $BackupFile = Join-Path $BackupDir "$db-$ts.dump"
+      $BackupFile = Join-Path $BackupDir "$($conn.Db)-$ts.dump"
     }
-    $env:PGPASSWORD = $pw
+    $env:PGPASSWORD = $conn.Password
     try {
-      & (Join-Path $PgBin "pg_dump.exe") -h $pgHost -p $pgPort -U $user -Fc -f $BackupFile $db
+      & (Join-Path $PgBin "pg_dump.exe") -h $conn.Host -p $conn.Port -U $conn.User -Fc -f $BackupFile $conn.Db
       if ($LASTEXITCODE -ne 0) { throw "pg_dump failed ($LASTEXITCODE)" }
       $sha = & (Join-Path $RepoRoot "backend\.venv\Scripts\python.exe") -c "import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())" $BackupFile
       Write-Output "BACKUP_OK file=$BackupFile sha256=$sha"
@@ -71,17 +86,13 @@ switch ($Action) {
   "restore" {
     if (-not $BackupFile -or -not (Test-Path $BackupFile)) { throw "Valid -BackupFile is required for restore." }
     if (-not $TargetDb) { throw "-TargetDb is required (never overwrite an active primary DB silently)." }
-    $cfg = Get-DotEnvMap $EnvPath
-    $user = if ($cfg["POSTGRES_USER"]) { $cfg["POSTGRES_USER"] } else { $env:POSTGRES_USER }
-    $pw = if ($cfg["POSTGRES_PASSWORD"]) { $cfg["POSTGRES_PASSWORD"] } else { $env:POSTGRES_PASSWORD }
-    $pgHost = if ($cfg["POSTGRES_HOST"]) { $cfg["POSTGRES_HOST"] } else { "127.0.0.1" }
-    $pgPort = if ($cfg["POSTGRES_PORT"]) { $cfg["POSTGRES_PORT"] } else { "55432" }
-    if (-not $user -or -not $pw) { throw "Missing PostgreSQL credentials in backend/.env or environment." }
-    $env:PGPASSWORD = $pw
+    $conn = Get-PgConnectionConfig $EnvPath
+    if (-not $conn.User -or -not $conn.Password) { throw "Missing PostgreSQL credentials in environment or backend/.env." }
+    $env:PGPASSWORD = $conn.Password
     try {
-      & (Join-Path $PgBin "createdb.exe") -h $pgHost -p $pgPort -U $user -E UTF8 --lc-collate=C --lc-ctype=C -T template0 $TargetDb
+      & (Join-Path $PgBin "createdb.exe") -h $conn.Host -p $conn.Port -U $conn.User -E UTF8 --lc-collate=C --lc-ctype=C -T template0 $TargetDb
       if ($LASTEXITCODE -ne 0) { throw "createdb $TargetDb failed ($LASTEXITCODE)" }
-      & (Join-Path $PgBin "pg_restore.exe") -h $pgHost -p $pgPort -U $user --dbname $TargetDb --exit-on-error --single-transaction --no-owner --no-acl $BackupFile
+      & (Join-Path $PgBin "pg_restore.exe") -h $conn.Host -p $conn.Port -U $conn.User --dbname $TargetDb --exit-on-error --single-transaction --no-owner --no-acl $BackupFile
       if ($LASTEXITCODE -ne 0) { throw "pg_restore failed ($LASTEXITCODE)" }
       Write-Output "RESTORE_OK target_db=$TargetDb source=$BackupFile"
     } finally {
@@ -92,19 +103,14 @@ switch ($Action) {
     if (-not $TargetDb -or $TargetDb -in @("psychology_atlas", "postgres", "template0", "template1")) {
       throw "Refusing to drop protected or empty database '$TargetDb'."
     }
-    $cfg = Get-DotEnvMap $EnvPath
-    $primaryDb = if ($cfg["POSTGRES_DB"]) { $cfg["POSTGRES_DB"] } else { $env:POSTGRES_DB }
-    if ($primaryDb -and $TargetDb -eq $primaryDb) {
+    $conn = Get-PgConnectionConfig $EnvPath
+    if ($conn.Db -and $TargetDb -eq $conn.Db) {
       throw "Refusing to drop primary configured database '$TargetDb'."
     }
-    $user = if ($cfg["POSTGRES_USER"]) { $cfg["POSTGRES_USER"] } else { $env:POSTGRES_USER }
-    $pw = if ($cfg["POSTGRES_PASSWORD"]) { $cfg["POSTGRES_PASSWORD"] } else { $env:POSTGRES_PASSWORD }
-    $pgHost = if ($cfg["POSTGRES_HOST"]) { $cfg["POSTGRES_HOST"] } else { "127.0.0.1" }
-    $pgPort = if ($cfg["POSTGRES_PORT"]) { $cfg["POSTGRES_PORT"] } else { "55432" }
-    if (-not $user -or -not $pw) { throw "Missing PostgreSQL credentials in backend/.env or environment." }
-    $env:PGPASSWORD = $pw
+    if (-not $conn.User -or -not $conn.Password) { throw "Missing PostgreSQL credentials in environment or backend/.env." }
+    $env:PGPASSWORD = $conn.Password
     try {
-      & (Join-Path $PgBin "dropdb.exe") -h $pgHost -p $pgPort -U $user --if-exists -f $TargetDb
+      & (Join-Path $PgBin "dropdb.exe") -h $conn.Host -p $conn.Port -U $conn.User --if-exists -f $TargetDb
       if ($LASTEXITCODE -ne 0) { throw "dropdb $TargetDb failed ($LASTEXITCODE)" }
       Write-Output "DROP_OK target_db=$TargetDb"
     } finally {
