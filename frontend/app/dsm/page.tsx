@@ -44,6 +44,18 @@ export default async function DSMPage() {
         </aside>
       </section>
 
+      <nav className="card dsm-contents" aria-labelledby="dsm-contents-title">
+        <h2 id="dsm-contents-title">دسترسی سریع به بخش‌های مرجع</h2>
+        <ul>
+          <li><a href="#dsm-classification">راهنمای طبقه‌بندی</a></li>
+          <li><a href="#dsm-explorer">جست‌وجو و رکوردها</a></li>
+          <li><a href="#dsm-chapters">پوشش فصل‌ها</a></li>
+          <li><a href="#dsm-reading-guide">روش مطالعه و زمینهٔ فرهنگی</a></li>
+          <li><a href="#dsm-provenance">وضعیت و ممیزی مرجع</a></li>
+          <li><a href="#dsm-sources">منابع ثبت‌شده</a></li>
+        </ul>
+      </nav>
+
       <section className="dsm-stats-grid" aria-label="آمار DSM MASTER">
         <div><strong>{faNumber(overview.counts.records)}</strong><span>گره آدرس‌پذیر</span></div>
         <div><strong>{faNumber(typeCounts.diagnosis || 0)}</strong><span>{dsmTypeLabel("diagnosis")}</span></div>
@@ -53,7 +65,7 @@ export default async function DSMPage() {
         <div><strong>{faNumber(overview.counts.linked_atlas_disorders)}</strong><span>اتصال به Atlas فعلی</span></div>
       </section>
 
-      <section className="dsm-classification-note">
+      <section id="dsm-classification" tabIndex={-1} className="dsm-classification-note">
         <div className="meta">Classification first</div>
         <h2>همه عنوان‌های این فایل «اختلال مستقل» نیستند.</h2>
         <p>{overview.corpus.clinical_note}</p>
@@ -66,11 +78,11 @@ export default async function DSMPage() {
         </div>
       </section>
 
-      <div id="dsm-explorer">
+      <div id="dsm-explorer" tabIndex={-1}>
         <DSMExplorer overview={overview} />
       </div>
 
-      <section className="dsm-chapter-overview stack">
+      <section id="dsm-chapters" tabIndex={-1} className="dsm-chapter-overview stack">
         <div className="section-heading-row">
           <div>
             <div className="meta">۲۰ فصل اصلی</div>
@@ -89,7 +101,7 @@ export default async function DSMPage() {
         </div>
       </section>
 
-      <section className="dsm-overview-columns">
+      <section id="dsm-reading-guide" tabIndex={-1} className="dsm-overview-columns" aria-label="روش مطالعه و زمینهٔ فرهنگی">
         <div className="card dsm-study-guide">
           <div className="meta">روش مطالعه پیشنهادشده در خود فایل</div>
           <h2>MASTER را چطور بخوانیم؟</h2>
@@ -103,7 +115,7 @@ export default async function DSMPage() {
         </div>
       </section>
 
-      <section className="dsm-meta-panels">
+      <section id="dsm-provenance" tabIndex={-1} className="dsm-meta-panels" aria-label="وضعیت و ممیزی مرجع">
         <details className="card" open>
           <summary>وضعیت رسمی و پیشنهادهای غیرنهایی</summary>
           <StructuredValue value={overview.official_status} />
@@ -127,7 +139,7 @@ export default async function DSMPage() {
         <DSMMetadataPanel />
       </section>
 
-      <section className="dsm-source-registry card">
+      <section id="dsm-sources" tabIndex={-1} className="dsm-source-registry card">
         <div className="meta">ثبت منابع MASTER</div>
         <h2>منابعی که خود فایل به آن‌ها ارجاع داده است</h2>
         <div className="dsm-source-registry-grid">

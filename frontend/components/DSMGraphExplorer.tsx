@@ -99,7 +99,7 @@ export default function DSMGraphExplorer({ data, initialNodeId }: { data: DSMGra
           <div className="map-list-summary"><span>{filtered.length.toLocaleString("fa-IR")} نتیجه</span><span>Degree واقعی</span></div>
           <div className="map-node-list map-node-list-v2 dsm-graph-node-list">
             {filtered.map(node => (
-              <button key={node.id} className={`map-list-node ${selected.id === node.id ? "active" : ""}`} onClick={() => selectNode(node.id)}>
+              <button key={node.id} className={`map-list-node ${selected.id === node.id ? "active" : ""}`} aria-pressed={selected.id === node.id} onClick={() => selectNode(node.id)}>
                 <div><span>{node.label}</span><small>{node.id} · {dsmTypeLabel(node.display_type)}</small></div>
                 <b>{node.degree.toLocaleString("fa-IR")}</b>
               </button>
@@ -141,7 +141,7 @@ export default function DSMGraphExplorer({ data, initialNodeId }: { data: DSMGra
             <div><strong>روابط MASTER</strong><span>{neighbors.length.toLocaleString("fa-IR")} رابطه در فیلتر فعلی</span></div>
             <div className="relation-filter-row">
               {(["all", "hierarchy", "nearby", "differential"] as const).map(value => (
-                <button key={value} className={`chip ${kind === value ? "active" : ""}`} onClick={() => setKind(value)}>
+                <button key={value} className={`chip ${kind === value ? "active" : ""}`} aria-pressed={kind === value} onClick={() => setKind(value)}>
                   {value === "all" ? "همه" : edgeLabels[value]}
                 </button>
               ))}
@@ -157,7 +157,7 @@ export default function DSMGraphExplorer({ data, initialNodeId }: { data: DSMGra
                 {edge.explanation && <p>{edge.explanation}</p>}
               </button>
             ))}
-            {!neighbors.length && <div className="empty-relation">رابطه‌ای برای این فیلتر ثبت نشده است.</div>}
+            {!neighbors.length && <div className="empty-relation" role="status">رابطه‌ای برای این فیلتر ثبت نشده است.</div>}
           </div>
         </section>
       </div>
