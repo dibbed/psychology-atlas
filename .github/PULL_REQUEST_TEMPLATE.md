@@ -1,23 +1,28 @@
 ## Summary
 
-Describe the change and why it is needed.
+What user or maintenance problem does this change solve? Link the relevant issue or evidence if available.
+
+## Changes
+
+Describe the affected routes, components, documentation or data contracts. Include actual screenshots for visible changes when useful.
 
 ## Validation
 
-- [ ] Relevant backend tests pass
-- [ ] Frontend typecheck/build pass when frontend code changes
+List the exact checks executed, environment, results and any failures, skips or limitations. Mark irrelevant checks as not applicable.
+
+- [ ] Relevant backend tests pass, when affected
+- [ ] Frontend typecheck/build and affected browser workflows pass, when affected
+- [ ] Documentation links and commands checked, when affected
 - [ ] `git diff --check` passes
-- [ ] No local secrets, database files, credentials, or machine-specific paths are introduced
+- [ ] No secrets, private data, local databases or machine-specific paths introduced
 
-## Psychology Atlas integrity checks
+## Integrity and compatibility
 
-- [ ] Scientific/provenance semantics are unchanged, or the change is source-backed and documented
-- [ ] Educational content is not presented as diagnosis, treatment advice, or clinical-competence assessment
-- [ ] Historical/revision-bound user data remains backward-compatible when schema or case logic changes
-- [ ] API/auth changes preserve user ownership and cross-user isolation
+- [ ] Scientific/provenance semantics preserved or source-backed and documented
+- [ ] Educational content is not presented as diagnosis, treatment or clinical-competence assessment
+- [ ] User-data ownership, revision history and authorization boundaries preserved
+- [ ] Migration and release documentation updated only where required
 
-## Release/documentation impact
+## Remaining limitations
 
-- [ ] README / PROJECT_SPEC / BUILD_MANIFEST updated when release behavior changes
-- [ ] Migration included when the Django model state changes
-- [ ] Release or handoff documentation updated when crossing a version boundary
+State anything not tested or blocked. A green local check is not production deployment authorization.
