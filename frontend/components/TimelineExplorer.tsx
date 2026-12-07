@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { normalizePersianSearch } from "@/lib/text";
 import type { TimelineEvent } from "@/lib/types";
 import { faNumber, humanizeCode, ReviewStatus } from "./ScientificMeta";
+import PaginationBar from "./ui/PaginationBar";
 
 type SortMode = "asc" | "desc";
 type LinkFilter = "" | "psychologist" | "theory" | "therapy" | "technique" | "concept";
@@ -63,6 +64,11 @@ export default function TimelineExplorer({ items }: { items: TimelineEvent[] }) 
   const [review, setReview] = useState("");
   const [linkFilter, setLinkFilter] = useState<LinkFilter>("");
   const [sort, setSort] = useState<SortMode>("asc");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [deferredQuery, category, review, linkFilter, sort]);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -84,16 +90,19 @@ export default function TimelineExplorer({ items }: { items: TimelineEvent[] }) 
     });
   }, [items, deferredQuery, category, review, linkFilter, sort]);
 
+  const pageSize = 14;
+  const pagedRows = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page]);
+
   const grouped = useMemo(() => {
     const groups = new Map<string, TimelineEvent[]>();
-    rows.forEach(item => {
+    pagedRows.forEach(item => {
       const label = item.year_start ? `${Math.floor(item.year_start / 10) * 10}s` : "unknown";
       const existing = groups.get(label) || [];
       existing.push(item);
       groups.set(label, existing);
     });
     return Array.from(groups, ([label, events]) => ({ label, events }));
-  }, [rows]);
+  }, [pagedRows]);
 
   const years = items.flatMap(item => item.year_start ? [item.year_start] : []);
   const minYear = years.length ? Math.min(...years) : null;
@@ -155,45 +164,48 @@ export default function TimelineExplorer({ items }: { items: TimelineEvent[] }) 
       </div>
 
       {grouped.length ? (
-        <div className="timeline-stream">
-          {grouped.map(group => (
-            <section className="timeline-decade-block" key={group.label}>
-              <div className="timeline-decade-marker">
-                <strong>{group.label === "unknown" ? "نامشخص" : group.label.replace("s", "")}</strong>
-                <span>{faNumber(group.events.length)} رویداد</span>
-              </div>
-              <div className="timeline-decade-events">
-                {group.events.map(item => (
-                  <Link href={`/timeline/${item.slug}`} className="timeline-event-row" key={item.slug}>
-                    <div className="timeline-event-date" dir={item.date_precision === "exact_date" ? "ltr" : undefined}>{displayDate(item)}</div>
-                    <div className="timeline-event-node" aria-hidden="true"><span /></div>
-                    <article className="card timeline-event-card">
-                      <div className="timeline-event-topline">
-                        <span>{eventTypeLabels[item.event_type] || item.event_type_label || humanizeCode(item.event_type)}</span>
-                        {item.category && <small>{humanizeCode(item.category)}</small>}
-                        <ReviewStatus status={item.review_status} compact />
-                      </div>
-                      <h2>{item.title_fa || item.title_en}</h2>
-                      {item.title_fa && item.title_en && <div className="latin-title">{item.title_en}</div>}
-                      <div className="timeline-event-links">
-                        {item.psychologist_count > 0 && <span>{faNumber(item.psychologist_count)} شخص</span>}
-                        {item.theory_count > 0 && <span>{faNumber(item.theory_count)} نظریه</span>}
-                        {item.therapy_count > 0 && <span>{faNumber(item.therapy_count)} درمان</span>}
-                        {item.technique_count > 0 && <span>{faNumber(item.technique_count)} تکنیک</span>}
-                        {item.concept_count > 0 && <span>{faNumber(item.concept_count)} مفهوم</span>}
-                        {linkCount(item) === 0 && <span>بدون پیوند ثبت‌شده با بخش‌های دیگر</span>}
-                      </div>
-                      <div className="timeline-event-footer">
-                        <span>{item.date_precision_label || humanizeCode(item.date_precision)}</span>
-                        <b>جزئیات رویداد ←</b>
-                      </div>
-                    </article>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        <>
+          <div className="timeline-stream">
+            {grouped.map(group => (
+              <section className="timeline-decade-block" key={group.label}>
+                <div className="timeline-decade-marker">
+                  <strong>{group.label === "unknown" ? "نامشخص" : group.label.replace("s", "")}</strong>
+                  <span>{faNumber(group.events.length)} رویداد</span>
+                </div>
+                <div className="timeline-decade-events">
+                  {group.events.map(item => (
+                    <Link href={`/timeline/${item.slug}`} className="timeline-event-row" key={item.slug}>
+                      <div className="timeline-event-date" dir={item.date_precision === "exact_date" ? "ltr" : undefined}>{displayDate(item)}</div>
+                      <div className="timeline-event-node" aria-hidden="true"><span /></div>
+                      <article className="card timeline-event-card">
+                        <div className="timeline-event-topline">
+                          <span>{eventTypeLabels[item.event_type] || item.event_type_label || humanizeCode(item.event_type)}</span>
+                          {item.category && <small>{humanizeCode(item.category)}</small>}
+                          <ReviewStatus status={item.review_status} compact />
+                        </div>
+                        <h2>{item.title_fa || item.title_en}</h2>
+                        {item.title_fa && item.title_en && <div className="latin-title">{item.title_en}</div>}
+                        <div className="timeline-event-links">
+                          {item.psychologist_count > 0 && <span>{faNumber(item.psychologist_count)} شخص</span>}
+                          {item.theory_count > 0 && <span>{faNumber(item.theory_count)} نظریه</span>}
+                          {item.therapy_count > 0 && <span>{faNumber(item.therapy_count)} درمان</span>}
+                          {item.technique_count > 0 && <span>{faNumber(item.technique_count)} تکنیک</span>}
+                          {item.concept_count > 0 && <span>{faNumber(item.concept_count)} مفهوم</span>}
+                          {linkCount(item) === 0 && <span>بدون پیوند ثبت‌شده با بخش‌های دیگر</span>}
+                        </div>
+                        <div className="timeline-event-footer">
+                          <span>{item.date_precision_label || humanizeCode(item.date_precision)}</span>
+                          <b>جزئیات رویداد ←</b>
+                        </div>
+                      </article>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <PaginationBar page={page} totalItems={rows.length} pageSize={pageSize} itemLabel="رویداد" onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+        </>
       ) : <div className="card scientific-empty"><h3>رویدادی پیدا نشد</h3><p>جست‌وجو یا فیلترهای Timeline را تغییر بده.</p></div>}
 
       <aside className="card v6-method-note timeline-precision-note">

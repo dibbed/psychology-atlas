@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { normalizePersianSearch } from "@/lib/text";
 import type { Theory } from "@/lib/types";
 import { faNumber, humanizeCode, ReviewStatus } from "./ScientificMeta";
+import PaginationBar from "./ui/PaginationBar";
 
 type SortMode = "connections" | "name" | "timeline" | "people";
 type ViewMode = "grid" | "compact";
@@ -40,6 +41,11 @@ export default function TheoryExplorer({ items }: { items: Theory[] }) {
   const [review, setReview] = useState("");
   const [sort, setSort] = useState<SortMode>("connections");
   const [view, setView] = useState<ViewMode>("grid");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [deferredQuery, domain, modern, review, sort, view]);
 
   const domains = useMemo(() => {
     const counts = new Map<string, number>();
@@ -65,6 +71,8 @@ export default function TheoryExplorer({ items }: { items: Theory[] }) {
 
   const sourcedCount = items.filter(item => item.review_status === "source_checked" || item.review_status === "reviewed").length;
   const activeCount = items.filter(item => statusGroup(item.modern_status) === "active").length;
+  const pageSize = view === "grid" ? 12 : 24;
+  const pagedRows = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page, pageSize]);
 
   function clearFilters() {
     setQuery("");
@@ -123,50 +131,55 @@ export default function TheoryExplorer({ items }: { items: Theory[] }) {
         </div>
       </div>
 
-      {rows.length ? view === "grid" ? (
-        <div className="v6-card-grid theory-card-grid">
-          {rows.map(item => (
-            <Link href={`/theories/${item.slug}`} className="card v6-entity-card theory-card" key={item.slug}>
-              <div className="v6-card-topline">
-                <span>{humanizeCode(item.domain)}</span>
-                <ReviewStatus status={item.review_status} compact />
-              </div>
-              <div className="v6-entity-title">
-                <h2>{item.name_fa || item.name_en}</h2>
-                <div className="latin-title">{item.name_en}</div>
-              </div>
-              <div className="v6-theory-status-row">
-                {item.period_text && <span>{humanizeCode(item.period_text)}</span>}
-                {item.modern_status && <span>{humanizeCode(item.modern_status)}</span>}
-              </div>
-              {(item.summary_fa || item.summary_en) ? (
-                <p className={!item.summary_fa && item.summary_en ? "ltr-summary" : ""} lang={!item.summary_fa && item.summary_en ? "en" : undefined} dir={!item.summary_fa && item.summary_en ? "ltr" : undefined}>
-                  {item.summary_fa || item.summary_en}
-                </p>
-              ) : <p className="v6-data-note">summary مستقیمی ثبت نشده؛ جزئیات صفحه از proposition، relation و sourceهای موجود ساخته می‌شود.</p>}
-              {!!item.aliases.length && <div className="v6-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
-              <div className="v6-card-metrics five-col">
-                <div><strong>{faNumber(item.psychologist_count)}</strong><span>شخص</span></div>
-                <div><strong>{faNumber(item.concept_count)}</strong><span>مفهوم</span></div>
-                <div><strong>{faNumber(item.therapy_count)}</strong><span>درمان</span></div>
-                <div><strong>{faNumber(item.technique_count)}</strong><span>تکنیک</span></div>
-                <div><strong>{faNumber(item.timeline_event_count)}</strong><span>رویداد</span></div>
-              </div>
-              <span className="v6-card-cta">باز کردن پروفایل نظریه ←</span>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="v6-compact-list">
-          {rows.map(item => (
-            <Link href={`/theories/${item.slug}`} className="v6-compact-row theory-compact-row" key={item.slug}>
-              <div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
-              <span>{humanizeCode(item.domain)}</span>
-              <span>{faNumber(score(item))} اتصال</span>
-              <ReviewStatus status={item.review_status} compact />
-            </Link>
-          ))}
-        </div>
+      {rows.length ? (
+        <>
+          {view === "grid" ? (
+            <div className="v6-card-grid theory-card-grid">
+              {pagedRows.map(item => (
+                <Link href={`/theories/${item.slug}`} className="card v6-entity-card theory-card" key={item.slug}>
+                  <div className="v6-card-topline">
+                    <span>{humanizeCode(item.domain)}</span>
+                    <ReviewStatus status={item.review_status} compact />
+                  </div>
+                  <div className="v6-entity-title">
+                    <h2>{item.name_fa || item.name_en}</h2>
+                    <div className="latin-title">{item.name_en}</div>
+                  </div>
+                  <div className="v6-theory-status-row">
+                    {item.period_text && <span>{humanizeCode(item.period_text)}</span>}
+                    {item.modern_status && <span>{humanizeCode(item.modern_status)}</span>}
+                  </div>
+                  {(item.summary_fa || item.summary_en) ? (
+                    <p className={!item.summary_fa && item.summary_en ? "ltr-summary" : ""} lang={!item.summary_fa && item.summary_en ? "en" : undefined} dir={!item.summary_fa && item.summary_en ? "ltr" : undefined}>
+                      {item.summary_fa || item.summary_en}
+                    </p>
+                  ) : <p className="v6-data-note">summary مستقیمی ثبت نشده؛ جزئیات صفحه از proposition، relation و sourceهای موجود ساخته می‌شود.</p>}
+                  {!!item.aliases.length && <div className="v6-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
+                  <div className="v6-card-metrics five-col">
+                    <div><strong>{faNumber(item.psychologist_count)}</strong><span>شخص</span></div>
+                    <div><strong>{faNumber(item.concept_count)}</strong><span>مفهوم</span></div>
+                    <div><strong>{faNumber(item.therapy_count)}</strong><span>درمان</span></div>
+                    <div><strong>{faNumber(item.technique_count)}</strong><span>تکنیک</span></div>
+                    <div><strong>{faNumber(item.timeline_event_count)}</strong><span>رویداد</span></div>
+                  </div>
+                  <span className="v6-card-cta">باز کردن پروفایل نظریه ←</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="v6-compact-list">
+              {pagedRows.map(item => (
+                <Link href={`/theories/${item.slug}`} className="v6-compact-row theory-compact-row" key={item.slug}>
+                  <div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
+                  <span>{humanizeCode(item.domain)}</span>
+                  <span>{faNumber(score(item))} اتصال</span>
+                  <ReviewStatus status={item.review_status} compact />
+                </Link>
+              ))}
+            </div>
+          )}
+          <PaginationBar page={page} totalItems={rows.length} pageSize={pageSize} itemLabel="نظریه" onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+        </>
       ) : <div className="card scientific-empty"><h3>نظریه‌ای پیدا نشد</h3><p>عبارت جست‌وجو یا فیلترها را تغییر بده.</p></div>}
 
       <aside className="card v6-method-note theory-method-note">

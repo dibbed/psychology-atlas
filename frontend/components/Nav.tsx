@@ -2,10 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenText, ChevronDown, GraduationCap, LayoutDashboard, Menu, Search } from "lucide-react";
+import { BookOpenText, ChevronDown, ChevronLeft, GraduationCap, LayoutDashboard, Menu, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
 import { clearTokens, getRefreshToken, hasToken } from "@/lib/auth";
+
+function BrandMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.75" />
+      <ellipse cx="12" cy="12" rx="8.5" ry="3.8" transform="rotate(-32 12 12)" stroke="currentColor" strokeWidth="1.5" opacity="0.82" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+    </svg>
+  );
+}
 
 type NavItem = { href: string; label: string };
 const atlasGroups: { title: string; items: NavItem[] }[] = [
@@ -30,7 +41,13 @@ const personalItems: NavItem[] = [
   { href: "/dashboard", label: "داشبورد" }, { href: "/saved", label: "ذخیره‌شده‌ها" },
   { href: "/notes", label: "یادداشت‌ها" }, { href: "/case-analytics", label: "تحلیل کیس‌ها" },
 ];
-const allItems = [...atlasGroups.flatMap(group => group.items), ...studyItems, ...personalItems];
+const extraRouteLabels: NavItem[] = [
+  { href: "/login", label: "ورود به حساب" },
+  { href: "/register", label: "ساخت حساب" },
+  { href: "/account-recovery", label: "بازیابی حساب" },
+  { href: "/search", label: "جست‌وجوی پیشرفته" },
+];
+const allItems = [...atlasGroups.flatMap(group => group.items), ...studyItems, ...personalItems, ...extraRouteLabels];
 function active(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`) || (href === "/therapies" && path.startsWith("/techniques/"));
 }
@@ -53,12 +70,27 @@ export default function Nav() {
   useEffect(() => {
     [atlasRef, mobileRef].forEach(ref => { if (ref.current) ref.current.open = false; });
   }, [pathname]);
+  useEffect(() => {
+    const closeAll = () => [atlasRef, mobileRef].forEach(ref => { if (ref.current) ref.current.open = false; });
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closeAll(); };
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (atlasRef.current?.open && target && !atlasRef.current.contains(target)) atlasRef.current.open = false;
+      if (mobileRef.current?.open && target && !mobileRef.current.contains(target)) mobileRef.current.open = false;
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, []);
 
   const current = [...allItems].sort((a, b) => b.href.length - a.href.length).find(item => active(pathname, item.href));
   const inAtlas = atlasGroups.some(group => group.items.some(item => active(pathname, item.href)));
   const inStudy = studyItems.some(item => active(pathname, item.href));
   const inPersonal = personalItems.some(item => active(pathname, item.href));
-  const related = inAtlas ? atlasGroups.flatMap(group => group.items) : inStudy ? studyItems : inPersonal ? personalItems : [];
+  const related = inStudy ? studyItems : inPersonal ? personalItems : [];
   async function signOut() {
     const refresh = getRefreshToken();
     try {
@@ -71,14 +103,14 @@ export default function Nav() {
     }
   }
 
-  return <header className="nav site-nav">
+  return <header className="nav site-nav site-header">
     <a className="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
     <div className="shell site-nav-main">
-      <Link href="/" className="brand site-brand" aria-label="اطلس روان‌شناسی، خانه"><span className="site-brand-symbol" aria-hidden="true">✳</span><span>اطلس <em>روان‌شناسی</em></span></Link>
+      <Link href="/" className="brand site-brand" aria-label="اطلس روان‌شناسی، خانه"><span className="site-brand-symbol" aria-hidden="true"><BrandMark /></span><span>اطلس <em>روان‌شناسی</em></span></Link>
       <nav className="site-primary" aria-label="ناوبری اصلی">
         <Link href="/" className={pathname === "/" ? "active" : ""} aria-current={pathname === "/" ? "page" : undefined}>خانه</Link>
         <details ref={atlasRef} className={`site-menu ${inAtlas ? "active" : ""}`}>
-          <summary>اطلس <ChevronDown size={14} aria-hidden="true" /></summary>
+          <summary>اطلس <ChevronDown size={15} aria-hidden="true" /></summary>
           <div className="site-menu-panel site-atlas-menu">{atlasGroups.map(group => <div key={group.title}><span className="site-menu-label">{group.title}</span><NavList items={group.items} pathname={pathname} /></div>)}</div>
         </details>
         <Link href="/study" className={inStudy ? "active" : ""} aria-current={pathname === "/study" ? "page" : undefined}>مطالعه</Link>
@@ -86,11 +118,16 @@ export default function Nav() {
       </nav>
       <Link href="/search" className="site-search-link" aria-label="جست‌وجو در اطلس"><Search size={17} aria-hidden="true" /><span>جست‌وجو در اطلس</span></Link>
       <div className="site-nav-actions">
-        {loggedIn ? <button className="button ghost" type="button" onClick={signOut}>خروج</button> : <Link className="button" href="/login">ورود</Link>}
+        <ThemeToggle />
+        {loggedIn ? <button className="button ghost" type="button" onClick={signOut}>خروج</button> : <Link className="button primary" href="/login">ورود</Link>}
       </div>
       <details ref={mobileRef} className="site-mobile-menu">
         <summary aria-label="باز کردن فهرست بخش‌ها"><Menu size={23} aria-hidden="true" /></summary>
         <nav className="site-mobile-panel" aria-label="ناوبری موبایل">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <span className="eyebrow">ناوبری و ظاهر</span>
+            <ThemeToggle />
+          </div>
           <div className="site-mobile-quick"><Link href="/">خانه</Link><Link href="/search">جست‌وجو</Link><Link href="/study">مطالعه</Link><Link href="/dashboard">فضای من</Link></div>
           {atlasGroups.map(group => <section key={group.title}><h2>{group.title}</h2><NavList items={group.items} pathname={pathname} /></section>)}
           <section><h2>یادگیری و تمرین</h2><NavList items={studyItems} pathname={pathname} /></section>
@@ -99,9 +136,17 @@ export default function Nav() {
         </nav>
       </details>
     </div>
-    <div className="site-subnav"><div className="shell site-subnav-inner">
-      <div className="site-location"><span>{inAtlas ? <BookOpenText size={15} /> : inStudy ? <GraduationCap size={15} /> : <LayoutDashboard size={15} />}</span><span>{inAtlas ? "اطلس" : inStudy ? "مطالعه" : inPersonal ? "فضای من" : "خانه"}</span>{current && <><span aria-hidden="true">/</span><strong>{current.label}</strong></>}</div>
+    {pathname !== "/" && <div className="pa-breadcrumbs-bar"><div className="shell site-subnav-inner">
+      <nav className="pa-breadcrumbs" aria-label="مسیر صفحه">
+        <Link href="/">خانه</Link>
+        <ChevronLeft size={14} aria-hidden="true" />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {inAtlas ? <BookOpenText size={14} aria-hidden="true" /> : inStudy ? <GraduationCap size={14} aria-hidden="true" /> : <LayoutDashboard size={14} aria-hidden="true" />}
+          {inAtlas ? "اطلس دانش" : inStudy ? "فضای مطالعه" : inPersonal ? "فضای شخصی" : "بخش‌ها"}
+        </span>
+        {current && <><ChevronLeft size={14} aria-hidden="true" /><span aria-current="page">{current.label}</span></>}
+      </nav>
       {related.length > 0 && <nav className="site-related" aria-label="بخش‌های مرتبط"><NavList items={related} pathname={pathname} /></nav>}
-    </div></div>
+    </div></div>}
   </header>;
 }

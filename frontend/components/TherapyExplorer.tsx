@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { normalizePersianSearch } from "@/lib/text";
 import type { Technique, Therapy, TherapyTaxonomy } from "@/lib/types";
+import PaginationBar from "./ui/PaginationBar";
 
 type ExplorerMode = "therapies" | "techniques";
 type TherapySort = "connections" | "name";
@@ -58,6 +59,7 @@ export default function TherapyExplorer({
   const [classification, setClassification] = useState("");
   const [sort, setSort] = useState<TherapySort>("connections");
   const [view, setView] = useState<"grid" | "compact">("grid");
+  const [page, setPage] = useState(1);
 
   const familyCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -96,6 +98,14 @@ export default function TherapyExplorer({
         return (a.name_fa || a.name_en).localeCompare(b.name_fa || b.name_en, "fa");
       });
   }, [techniques, query, sort]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [mode, query, family, classification, sort, view]);
+
+  const pageSize = view === "grid" ? 12 : 24;
+  const pagedTherapies = useMemo(() => filteredTherapies.slice((page - 1) * pageSize, page * pageSize), [filteredTherapies, page, pageSize]);
+  const pagedTechniques = useMemo(() => filteredTechniques.slice((page - 1) * pageSize, page * pageSize), [filteredTechniques, page, pageSize]);
 
   function reset() {
     setQuery("");
@@ -170,83 +180,89 @@ export default function TherapyExplorer({
 
       {mode === "therapies" ? (
         filteredTherapies.length ? (
-          view === "grid" ? (
-            <div className="therapy-card-grid">
-              {filteredTherapies.map(item => (
-                <Link href={`/therapies/${item.slug}`} className="card therapy-card" key={item.slug}>
-                  <div className="therapy-card-topline">
-                    <span>{item.family.name_fa || item.family.name_en}</span>
-                    <small>{item.review_status === "source_checked" ? "منبع بررسی‌شده" : item.review_status}</small>
-                  </div>
-                  <div>
-                    <h2>{item.name_fa || item.name_en}</h2>
-                    <div className="latin-title">{item.name_en}</div>
-                  </div>
-                  <p>{item.summary}</p>
-                  {!!item.aliases.length && <div className="therapy-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
-                  {!!item.classifications.length && (
-                    <div className="therapy-classifications">
-                      {item.classifications.map(row => (
-                        <span key={row.slug} title={classificationKindLabels[row.kind] || row.kind}>{row.name_fa || row.name_en}</span>
-                      ))}
+          <>
+            {view === "grid" ? (
+              <div className="therapy-card-grid">
+                {pagedTherapies.map(item => (
+                  <Link href={`/therapies/${item.slug}`} className="card therapy-card" key={item.slug}>
+                    <div className="therapy-card-topline">
+                      <span>{item.family.name_fa || item.family.name_en}</span>
+                      <small>{item.review_status === "source_checked" ? "منبع بررسی‌شده" : item.review_status}</small>
                     </div>
-                  )}
-                  <div className="therapy-card-metrics">
-                    <div><strong>{fa(item.technique_count)}</strong><span>تکنیک</span></div>
-                    <div><strong>{fa(item.disorder_count)}</strong><span>اختلال</span></div>
-                    <div><strong>{fa(item.concept_count)}</strong><span>مفهوم</span></div>
-                  </div>
-                  <span className="therapy-card-cta">باز کردن پروفایل علمی ←</span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="therapy-compact-list">
-              {filteredTherapies.map(item => (
-                <Link href={`/therapies/${item.slug}`} className="card therapy-compact-row" key={item.slug}>
-                  <div>
-                    <div className="meta">{item.family.name_fa || item.family.name_en}</div>
-                    <strong>{item.name_fa || item.name_en}</strong>
-                    <small>{item.name_en}</small>
-                  </div>
-                  <p>{item.summary}</p>
-                  <div className="therapy-compact-metrics">
-                    <span>{fa(item.technique_count)} تکنیک</span>
-                    <span>{fa(item.disorder_count)} اختلال</span>
-                    <span>{fa(item.concept_count)} مفهوم</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )
+                    <div>
+                      <h2>{item.name_fa || item.name_en}</h2>
+                      <div className="latin-title">{item.name_en}</div>
+                    </div>
+                    <p>{item.summary}</p>
+                    {!!item.aliases.length && <div className="therapy-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
+                    {!!item.classifications.length && (
+                      <div className="therapy-classifications">
+                        {item.classifications.map(row => (
+                          <span key={row.slug} title={classificationKindLabels[row.kind] || row.kind}>{row.name_fa || row.name_en}</span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="therapy-card-metrics">
+                      <div><strong>{fa(item.technique_count)}</strong><span>تکنیک</span></div>
+                      <div><strong>{fa(item.disorder_count)}</strong><span>اختلال</span></div>
+                      <div><strong>{fa(item.concept_count)}</strong><span>مفهوم</span></div>
+                    </div>
+                    <span className="therapy-card-cta">باز کردن پروفایل علمی ←</span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="therapy-compact-list">
+                {pagedTherapies.map(item => (
+                  <Link href={`/therapies/${item.slug}`} className="card therapy-compact-row" key={item.slug}>
+                    <div>
+                      <div className="meta">{item.family.name_fa || item.family.name_en}</div>
+                      <strong>{item.name_fa || item.name_en}</strong>
+                      <small>{item.name_en}</small>
+                    </div>
+                    <p>{item.summary}</p>
+                    <div className="therapy-compact-metrics">
+                      <span>{fa(item.technique_count)} تکنیک</span>
+                      <span>{fa(item.disorder_count)} اختلال</span>
+                      <span>{fa(item.concept_count)} مفهوم</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <PaginationBar page={page} totalItems={filteredTherapies.length} pageSize={pageSize} itemLabel="درمان" onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+          </>
         ) : <EmptyState label="درمانی" />
       ) : (
         filteredTechniques.length ? (
-          <div className={view === "grid" ? "therapy-card-grid technique-card-grid" : "therapy-compact-list"}>
-            {filteredTechniques.map(item => (
-              <Link href={`/techniques/${item.slug}`} className={view === "grid" ? "card technique-card" : "card therapy-compact-row technique-compact-row"} key={item.slug}>
-                {view === "grid" ? (
-                  <>
-                    <div className="therapy-card-topline"><span>Technique</span><small>{item.review_status === "source_checked" ? "منبع بررسی‌شده" : item.review_status}</small></div>
-                    <div><h2>{item.name_fa || item.name_en}</h2><div className="latin-title">{item.name_en}</div></div>
-                    <p>{item.summary}</p>
-                    {!!item.aliases.length && <div className="therapy-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
-                    <div className="therapy-card-metrics two-col">
-                      <div><strong>{fa(item.therapy_count)}</strong><span>درمان</span></div>
-                      <div><strong>{fa(item.concept_count)}</strong><span>مفهوم</span></div>
-                    </div>
-                    <span className="therapy-card-cta">جزئیات تکنیک ←</span>
-                  </>
-                ) : (
-                  <>
-                    <div><div className="meta">Technique</div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
-                    <p>{item.summary}</p>
-                    <div className="therapy-compact-metrics"><span>{fa(item.therapy_count)} درمان</span><span>{fa(item.concept_count)} مفهوم</span></div>
-                  </>
-                )}
-              </Link>
-            ))}
-          </div>
+          <>
+            <div className={view === "grid" ? "therapy-card-grid technique-card-grid" : "therapy-compact-list"}>
+              {pagedTechniques.map(item => (
+                <Link href={`/techniques/${item.slug}`} className={view === "grid" ? "card technique-card" : "card therapy-compact-row technique-compact-row"} key={item.slug}>
+                  {view === "grid" ? (
+                    <>
+                      <div className="therapy-card-topline"><span>Technique</span><small>{item.review_status === "source_checked" ? "منبع بررسی‌شده" : item.review_status}</small></div>
+                      <div><h2>{item.name_fa || item.name_en}</h2><div className="latin-title">{item.name_en}</div></div>
+                      <p>{item.summary}</p>
+                      {!!item.aliases.length && <div className="therapy-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
+                      <div className="therapy-card-metrics two-col">
+                        <div><strong>{fa(item.therapy_count)}</strong><span>درمان</span></div>
+                        <div><strong>{fa(item.concept_count)}</strong><span>مفهوم</span></div>
+                      </div>
+                      <span className="therapy-card-cta">جزئیات تکنیک ←</span>
+                    </>
+                  ) : (
+                    <>
+                      <div><div className="meta">Technique</div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
+                      <p>{item.summary}</p>
+                      <div className="therapy-compact-metrics"><span>{fa(item.therapy_count)} درمان</span><span>{fa(item.concept_count)} مفهوم</span></div>
+                    </>
+                  )}
+                </Link>
+              ))}
+            </div>
+            <PaginationBar page={page} totalItems={filteredTechniques.length} pageSize={pageSize} itemLabel="تکنیک" onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+          </>
         ) : <EmptyState label="تکنیکی" />
       )}
 

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { BookOpenText, History, LayoutDashboard, ListChecks, LogOut, ShieldCheck } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 import { cms, CmsCatalog, CmsError, CmsMe } from "@/lib/cms";
 
 type ConsoleContext = { me: CmsMe; can: (capability: string) => boolean; setDirty: (dirty: boolean) => void; leave: (action: () => void) => void };
@@ -157,9 +158,11 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
       event.preventDefault(); leave(() => location.assign(link.href));
     }}>
       <a href="#cms-main" className="skip-link">رفتن به محتوای مدیریت</a>
-      <header className="cms-header"><a href="/" className="brand">اطلس روان‌شناسی</a><span className="cms-badge">کنسول مدیریت</span><span className="cms-account"><bdi>{me.user.username}</bdi><button className="button secondary" onClick={() => leave(logout)}><LogOut size={16} aria-hidden="true" />خروج</button></span></header>
+      <header className="cms-header"><a href="/" className="brand">اطلس روان‌شناسی</a><span className="cms-badge">کنسول مدیریت</span><span className="cms-account"><ThemeToggle compact /><bdi>{me.user.username}</bdi><button className="button secondary" onClick={() => leave(logout)}><LogOut size={16} aria-hidden="true" />خروج</button></span></header>
       <div className="cms-workspace">
-        <aside className="cms-sidebar"><p className="eyebrow">مدیریت اطلس</p><nav aria-label="بخش‌های مدیریت">{items.map(({ href, label, icon: Icon }) => <a key={href} href={href} aria-current={(href === "/admin-console" ? path === href : path.startsWith(href)) ? "page" : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</nav>
+        <aside className="cms-sidebar">
+          <p className="eyebrow">مدیریت اطلس</p>
+          <nav aria-label="بخش‌های مدیریت">{items.map(({ href, label, icon: Icon }) => <a key={href} href={href} aria-current={(href === "/admin-console" ? path === href : path.startsWith(href)) ? "page" : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</nav>
           <p className="cms-sidebar-note">ذخیرهٔ پیشنهاد، محتوای عمومی را منتشر نمی‌کند.</p>
         </aside>
         <main id="cms-main" tabIndex={-1} className="cms-main">

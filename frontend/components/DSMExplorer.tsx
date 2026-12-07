@@ -43,7 +43,7 @@ export default function DSMExplorer({
     if (displayType !== "all") params.set("type", displayType);
     if (chapter !== "all") params.set("chapter", chapter);
     params.set("page", String(page));
-    params.set("page_size", "36");
+    params.set("page_size", "24");
     return `/dsm/records/?${params.toString()}`;
   }, [chapter, displayType, page, query]);
 

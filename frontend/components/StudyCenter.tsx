@@ -204,7 +204,9 @@ export default function StudyCenter() {
     <StudyRecommendationsV2 dueCards={today.review.due} initialData={today.recommendations} onRefresh={refreshRecommendations} />
     {overview && <div className="study-stats"><div className="study-stat"><strong>{faNumber(overview.streak)}</strong><small>روز زنجیرهٔ مطالعه</small></div><div className="study-stat"><strong>{faNumber(today.review.due)}</strong><small>فلش‌کارت موعدرسیده</small></div><div className="study-stat"><strong>{faNumber(overview.concepts.studied)}</strong><small>مفهوم مطالعه‌شده</small></div></div>}
     {overview && <div className="grid-2"><section className="card"><h2>فعالیت ۴۲ روز اخیر</h2><StudyHeatmap days={overview.heatmap} /></section><section className="card"><h2>تمرین تحریف‌های شناختی</h2><p className="muted">{faNumber(overview.distortion_practice.attempts)} پاسخ ثبت‌شده · دقت {faNumber(overview.distortion_practice.accuracy)}٪</p><Link className="button" href="/cognitive-distortions#practice">ادامه تمرین</Link></section></div>}
-    <div id="daily-challenge"><DailyChallengeCard /></div>
-    <DSMStudyPanel />
+    <div className="grid-2" style={{ alignItems: "start" }}>
+      <div id="daily-challenge"><DailyChallengeCard /></div>
+      <DSMStudyPanel />
+    </div>
   </div>;
 }

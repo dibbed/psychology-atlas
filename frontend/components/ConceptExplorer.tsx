@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { normalizePersianSearch } from "@/lib/text";
 import type { Concept } from "@/lib/types";
 import ConceptCard, { conceptKindLabel } from "./ConceptCard";
+import PaginationBar from "./ui/PaginationBar";
 
 const kinds = ["cognitive", "clinical", "behavioral", "emotional", "interpersonal", "treatment", "assessment", "general"];
 const domainLabels: Record<string, string> = {
@@ -27,6 +28,7 @@ export default function ConceptExplorer() {
   const [subtype, setSubtype] = useState("");
   const [sort, setSort] = useState<"connections" | "name">("connections");
   const [view, setView] = useState<"grid" | "compact">("grid");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -64,6 +66,13 @@ export default function ConceptExplorer() {
       return (a.name_fa || a.name_en).localeCompare(b.name_fa || b.name_en, "fa");
     });
   }, [concepts, query, kind, domain, subtype, sort]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, kind, domain, subtype, sort, view]);
+
+  const pageSize = view === "grid" ? 24 : 36;
+  const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
 
   function resetFilters() {
     setQuery("");
@@ -138,27 +147,36 @@ export default function ConceptExplorer() {
       </div>
 
       {filtered.length ? (
-        view === "grid" ? (
-          <div className="grid">{filtered.map(item => <ConceptCard concept={item} key={item.slug} />)}</div>
-        ) : (
-          <div className="concept-compact-list">
-            {filtered.map(item => (
-              <Link className="card concept-compact-row" href={`/concepts/${item.slug}`} key={item.slug}>
-                <div>
-                  <div className="meta">{domainLabels[item.domain] || item.domain} · {conceptKindLabel(item.kind)}</div>
-                  <strong>{item.name_fa || item.name_en}</strong>
-                  <small>{item.name_en}</small>
-                </div>
-                <p>{item.simple_definition}</p>
-                <div className="concept-compact-metrics">
-                  <span>{(item.relationship_count ?? 0).toLocaleString("fa-IR")} رابطه</span>
-                  <span>{(item.disorder_count ?? 0).toLocaleString("fa-IR")} اختلال</span>
-                  <span>{(item.flashcard_count ?? 0).toLocaleString("fa-IR")} کارت</span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )
+        <>
+          {view === "grid" ? (
+            <div className="grid">{paged.map(item => <ConceptCard concept={item} key={item.slug} />)}</div>
+          ) : (
+            <div className="concept-compact-list">
+              {paged.map(item => (
+                <Link className="card concept-compact-row" href={`/concepts/${item.slug}`} key={item.slug}>
+                  <div>
+                    <div className="meta">{domainLabels[item.domain] || item.domain} · {conceptKindLabel(item.kind)}</div>
+                    <strong>{item.name_fa || item.name_en}</strong>
+                    <small>{item.name_en}</small>
+                  </div>
+                  <p>{item.simple_definition}</p>
+                  <div className="concept-compact-metrics">
+                    <span>{(item.relationship_count ?? 0).toLocaleString("fa-IR")} رابطه</span>
+                    <span>{(item.disorder_count ?? 0).toLocaleString("fa-IR")} اختلال</span>
+                    <span>{(item.flashcard_count ?? 0).toLocaleString("fa-IR")} کارت</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+          <PaginationBar
+            page={page}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            itemLabel="مفهوم"
+            onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          />
+        </>
       ) : (
         <div className="card"><h3>مفهومی پیدا نشد</h3><p>عبارت جست‌وجو یا فیلترها را تغییر بده.</p></div>
       )}

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { normalizePersianSearch } from "@/lib/text";
 import type { Psychologist } from "@/lib/types";
 import { faNumber, ReviewStatus } from "./ScientificMeta";
+import PaginationBar from "./ui/PaginationBar";
 
 type SortMode = "connections" | "name" | "birth" | "timeline";
 type ViewMode = "grid" | "compact";
@@ -45,6 +46,11 @@ export default function PsychologistExplorer({ items }: { items: Psychologist[] 
   const [century, setCentury] = useState("");
   const [sort, setSort] = useState<SortMode>("connections");
   const [view, setView] = useState<ViewMode>("grid");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [deferredQuery, review, century, sort, view]);
 
   const centuries = useMemo(() => Array.from(new Set(
     items.flatMap(item => item.birth_year ? [centuryOf(item.birth_year)] : []),
@@ -66,6 +72,8 @@ export default function PsychologistExplorer({ items }: { items: Psychologist[] 
 
   const sourcedCount = items.filter(item => item.review_status === "source_checked" || item.review_status === "reviewed").length;
   const withTimeline = items.filter(item => item.timeline_event_count > 0).length;
+  const pageSize = view === "grid" ? 12 : 24;
+  const pagedRows = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page, pageSize]);
 
   function clearFilters() {
     setQuery("");
@@ -117,53 +125,58 @@ export default function PsychologistExplorer({ items }: { items: Psychologist[] 
         </div>
       </div>
 
-      {rows.length ? view === "grid" ? (
-        <div className="v6-card-grid psychologist-card-grid">
-          {rows.map(item => (
-            <Link href={`/psychologists/${item.slug}`} className="card v6-entity-card psychologist-card" key={item.slug}>
-              <div className="v6-card-topline">
-                <span>{lifeYears(item)}</span>
-                <ReviewStatus status={item.review_status} compact />
-              </div>
-              <div className="v6-entity-title">
-                <h2>{item.name_fa || item.name_en}</h2>
-                <div className="latin-title">{item.name_en}</div>
-              </div>
-              {(item.nationality_fa || item.nationality_en || item.role_fa || item.role_en) && (
-                <div className="v6-entity-context">
-                  <span>{item.role_fa || item.role_en}</span>
-                  <span>{item.nationality_fa || item.nationality_en}</span>
-                </div>
-              )}
-              {(item.summary_fa || item.summary_en) ? (
-                <p className={!item.summary_fa && item.summary_en ? "ltr-summary" : ""} lang={!item.summary_fa && item.summary_en ? "en" : undefined} dir={!item.summary_fa && item.summary_en ? "ltr" : undefined}>
-                  {item.summary_fa || item.summary_en}
-                </p>
-              ) : (
-                <p className="v6-data-note">توضیح عمومی مستقلی ثبت نشده؛ پروفایل از contribution، relation و sourceهای موجود استفاده می‌کند.</p>
-              )}
-              {!!item.aliases.length && <div className="v6-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
-              <div className="v6-card-metrics four-col">
-                <div><strong>{faNumber(item.theory_count)}</strong><span>نظریه</span></div>
-                <div><strong>{faNumber(item.concept_count)}</strong><span>مفهوم</span></div>
-                <div><strong>{faNumber(item.therapy_count)}</strong><span>درمان</span></div>
-                <div><strong>{faNumber(item.timeline_event_count)}</strong><span>رویداد</span></div>
-              </div>
-              <span className="v6-card-cta">باز کردن پروفایل تاریخی و علمی ←</span>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="v6-compact-list">
-          {rows.map(item => (
-            <Link href={`/psychologists/${item.slug}`} className="v6-compact-row" key={item.slug}>
-              <div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
-              <span>{lifeYears(item)}</span>
-              <span>{faNumber(connectionScore(item))} اتصال</span>
-              <ReviewStatus status={item.review_status} compact />
-            </Link>
-          ))}
-        </div>
+      {rows.length ? (
+        <>
+          {view === "grid" ? (
+            <div className="v6-card-grid psychologist-card-grid">
+              {pagedRows.map(item => (
+                <Link href={`/psychologists/${item.slug}`} className="card v6-entity-card psychologist-card" key={item.slug}>
+                  <div className="v6-card-topline">
+                    <span>{lifeYears(item)}</span>
+                    <ReviewStatus status={item.review_status} compact />
+                  </div>
+                  <div className="v6-entity-title">
+                    <h2>{item.name_fa || item.name_en}</h2>
+                    <div className="latin-title">{item.name_en}</div>
+                  </div>
+                  {(item.nationality_fa || item.nationality_en || item.role_fa || item.role_en) && (
+                    <div className="v6-entity-context">
+                      <span>{item.role_fa || item.role_en}</span>
+                      <span>{item.nationality_fa || item.nationality_en}</span>
+                    </div>
+                  )}
+                  {(item.summary_fa || item.summary_en) ? (
+                    <p className={!item.summary_fa && item.summary_en ? "ltr-summary" : ""} lang={!item.summary_fa && item.summary_en ? "en" : undefined} dir={!item.summary_fa && item.summary_en ? "ltr" : undefined}>
+                      {item.summary_fa || item.summary_en}
+                    </p>
+                  ) : (
+                    <p className="v6-data-note">توضیح عمومی مستقلی ثبت نشده؛ پروفایل از contribution، relation و sourceهای موجود استفاده می‌کند.</p>
+                  )}
+                  {!!item.aliases.length && <div className="v6-aliases">{item.aliases.map(alias => <span key={`${alias.language}-${alias.text}`}>{alias.text}</span>)}</div>}
+                  <div className="v6-card-metrics four-col">
+                    <div><strong>{faNumber(item.theory_count)}</strong><span>نظریه</span></div>
+                    <div><strong>{faNumber(item.concept_count)}</strong><span>مفهوم</span></div>
+                    <div><strong>{faNumber(item.therapy_count)}</strong><span>درمان</span></div>
+                    <div><strong>{faNumber(item.timeline_event_count)}</strong><span>رویداد</span></div>
+                  </div>
+                  <span className="v6-card-cta">باز کردن پروفایل تاریخی و علمی ←</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="v6-compact-list">
+              {pagedRows.map(item => (
+                <Link href={`/psychologists/${item.slug}`} className="v6-compact-row" key={item.slug}>
+                  <div><strong>{item.name_fa || item.name_en}</strong><small>{item.name_en}</small></div>
+                  <span>{lifeYears(item)}</span>
+                  <span>{faNumber(connectionScore(item))} اتصال</span>
+                  <ReviewStatus status={item.review_status} compact />
+                </Link>
+              ))}
+            </div>
+          )}
+          <PaginationBar page={page} totalItems={rows.length} pageSize={pageSize} itemLabel="روان‌شناس" onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+        </>
       ) : (
         <div className="card scientific-empty"><h3>پروفایلی پیدا نشد</h3><p>عبارت جست‌وجو یا فیلترهای فعلی را تغییر بده.</p></div>
       )}

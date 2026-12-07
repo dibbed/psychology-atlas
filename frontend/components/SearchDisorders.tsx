@@ -12,6 +12,7 @@ import {
   type RecentDisorder,
 } from "@/lib/recentlyViewed";
 import DisorderCard from "./DisorderCard";
+import PaginationBar from "./ui/PaginationBar";
 
 type ViewMode = "grid" | "compact";
 
@@ -29,6 +30,7 @@ export default function SearchDisorders() {
   const [catalogItems, setCatalogItems] = useState<Disorder[]>([]);
   const [recent, setRecent] = useState<RecentDisorder[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -90,6 +92,13 @@ export default function SearchDisorders() {
       controller.abort();
     };
   }, [q, category]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [q, category, viewMode]);
+
+  const pageSize = viewMode === "grid" ? 24 : 36;
+  const pagedItems = useMemo(() => items.slice((page - 1) * pageSize, page * pageSize), [items, page, pageSize]);
 
   const totalDisorders = useMemo(
     () => categories.reduce((sum, row) => sum + row.disorder_count, 0),
@@ -231,23 +240,32 @@ export default function SearchDisorders() {
             {Array.from({ length: 6 }).map((_, index) => <div className="disorder-loading-card" key={index} />)}
           </div>
         ) : items.length ? (
-          viewMode === "grid" ? (
-            <div className="disorder-explorer-grid">{items.map(item => <DisorderCard key={item.slug} disorder={item} />)}</div>
-          ) : (
-            <div className="disorder-compact-list">
-              {items.map((item, index) => (
-                <Link href={`/disorders/${item.slug}`} className="disorder-compact-row" key={item.slug}>
-                  <span className="disorder-compact-index">{(index + 1).toLocaleString("fa-IR")}</span>
-                  <div className="disorder-compact-title">
-                    <div><strong>{item.name_fa || item.name_en}</strong>{item.data_origin === "dsm_master" && <span>DSM</span>}</div>
-                    <small>{item.name_en}</small>
-                  </div>
-                  <p>{item.short_description}</p>
-                  <span className="disorder-compact-category">{item.category}</span>
-                </Link>
-              ))}
-            </div>
-          )
+          <>
+            {viewMode === "grid" ? (
+              <div className="disorder-explorer-grid">{pagedItems.map(item => <DisorderCard key={item.slug} disorder={item} />)}</div>
+            ) : (
+              <div className="disorder-compact-list">
+                {pagedItems.map((item, index) => (
+                  <Link href={`/disorders/${item.slug}`} className="disorder-compact-row" key={item.slug}>
+                    <span className="disorder-compact-index">{((page - 1) * pageSize + index + 1).toLocaleString("fa-IR")}</span>
+                    <div className="disorder-compact-title">
+                      <div><strong>{item.name_fa || item.name_en}</strong>{item.data_origin === "dsm_master" && <span>DSM</span>}</div>
+                      <small>{item.name_en}</small>
+                    </div>
+                    <p>{item.short_description}</p>
+                    <span className="disorder-compact-category">{item.category}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <PaginationBar
+              page={page}
+              totalItems={items.length}
+              pageSize={pageSize}
+              itemLabel="اختلال"
+              onPageChange={next => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+            />
+          </>
         ) : (
           <div className="disorder-empty-state">
             <Search size={24} aria-hidden="true" />

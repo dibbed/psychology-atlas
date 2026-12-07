@@ -29,7 +29,7 @@ export default function CategoryList() {
     {query && <form className="cms-filters card" method="get">
       <label>جست‌وجوی نام<span className="cms-search-input"><Search size={16} aria-hidden="true" /><input type="search" name="q" defaultValue={query.get("q") || ""} maxLength={200} /></span></label>
       <label>وضعیت نسخه<select name="status" defaultValue={query.get("status") || ""}><option value="">همهٔ وضعیت‌ها</option>{["legacy", "draft", "discarded"].map(status => <option key={status} value={status}>{revisionLabels[status]}</option>)}</select></label>
-      <label>ترتیب<select name="sort" defaultValue={query.get("sort") || "newest"}><option value="newest">جدیدترین anchor</option><option value="oldest">قدیمی‌ترین anchor</option></select></label>
+      <label>ترتیب<select name="sort" defaultValue={query.get("sort") || "newest"}><option value="newest">جدیدترین ثبت</option><option value="oldest">قدیمی‌ترین ثبت</option></select></label>
       <button className="button secondary">اعمال فیلتر</button><a className="cms-link" href="/admin-console/content/category">پاک کردن</a>
     </form>}
     {error ? <CmsState error={error} retry={() => setRetry(value => value + 1)} /> : !data ? <CmsState loading /> : !data.results.length ? <CmsState empty={data.count ? "در این صفحه نتیجه‌ای نیست؛ به صفحهٔ قبل برگردید." : "هیچ دسته‌بندی با این فیلتر یافت نشد. فیلتر را پاک کنید یا پیش‌نویس بسازید."} /> : <div className="cms-table-wrap" tabIndex={0} role="region" aria-label="فهرست دسته‌بندی‌ها؛ قابل پیمایش افقی">

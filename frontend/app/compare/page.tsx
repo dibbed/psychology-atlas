@@ -14,14 +14,14 @@ export default async function ComparePage({
     <main className="shell page stack compare-page-v055">
       <header className="compare-page-head">
         <div>
-          <div className="meta">Structured Compare</div>
-          <h1 className="section-title" style={{ fontSize: 44 }}>
+          <div className="meta">مقایسهٔ ساختاریافته</div>
+          <h1 className="section-title">
             {therapyMode ? "رویکردهای درمانی را بدون رتبه‌بندی کنار هم ببین." : "الگوهای اختلال را کنار هم ببین."}
           </h1>
           <p className="section-copy">
             {therapyMode
-              ? "مقایسه Therapy فقط از داده‌های ساختاریافته و source-backed استفاده می‌کند؛ Clinical Role و Evidence Basis نمایش داده می‌شوند اما هیچ «بهترین درمان» یا توصیه شخصی تولید نمی‌شود."
-              : "مقایسه Disorder فقط از داده‌های ساختاریافته موجود استفاده می‌کند و درصد شباهت ساختگی نمایش نمی‌دهد."}
+              ? "مقایسهٔ درمان‌ها تنها از داده‌های ساختاریافته و مستند استفاده می‌کند؛ جایگاه بالینی و سطح شواهد نمایش داده می‌شوند اما هیچ «بهترین درمان» یا توصیهٔ شخصی تولید نمی‌شود."
+              : "مقایسهٔ اختلالات تنها از داده‌های ساختاریافتهٔ موجود استفاده می‌کند و درصد شباهت ساختگی نمایش نمی‌دهد."}
           </p>
         </div>
         <nav className="compare-domain-switch" aria-label="نوع مقایسه">
