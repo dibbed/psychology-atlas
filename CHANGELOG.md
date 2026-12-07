@@ -17,7 +17,7 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ### Performance
 
-- 2026-12-07 — Isolated Homepage overview count fetching into `<AtlasNumbersSection />` `<Suspense>` in `frontend/app/page.tsx`, added fixed-geometry `<HomeStudyEntry />` skeleton placeholders, viewport-stabilizing `#main-content` rules, and `scrollbar-gutter: stable` — dropping Homepage **CLS from `0.62–1.00` to `0.00`** and **LCP from `388 ms` to `165 ms`** (`100/100/100/100` Desktop & Mobile Lighthouse audits).
+- 2026-12-07 — Isolated homepage overview fetching and reserved layout space during loading. Final local Lighthouse runs measured zero CLS, desktop LCP of 655 ms, and simulated mobile LCP of 2,765 ms. Loading Inter on demand reduced the first homepage transfer by about 49 KB.
 - 2026-12-07 — Optimized `dsm_study_kit()` (`backend/atlas/dsm_views.py`) to project fields with `.values("self_test", "exam_tip", "display_type")`, cutting SQL query count on `/api/dsm/study-kit/` from **`441` to `3`** while preserving identical JSON contracts and `public_dsm_records` rights filtering (guarded by `assertNumQueries(3)` in `backend/atlas/tests_dsm.py`).
 
 ### Fixed

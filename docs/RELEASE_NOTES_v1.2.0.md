@@ -1,34 +1,26 @@
-# Psychology Atlas v1.2.0 Release Notes
+# Psychology Atlas v1.2.0
 
-**Release Scope:** UI/UX Redesign, Centralized Light/Dark Design System, Self-Hosted Persian Typography, Accessibility & Frontend/Backend Performance Overhaul (built atop preserved `v1.1.0` PostgreSQL 17 primary database & `v1.0.0` governance baseline)  
-**Target Version:** `1.2.0` (`v1.0.0` and `v1.1.0` tags/releases preserved untouched)
+This source-code release improves the Persian-first reading, search, study, and editorial experience. It builds on the PostgreSQL 17 runtime from v1.1.0 and the scientific governance controls from v1.0.0.
 
----
+## What changed
 
-## Highlights & Improvements
+- The atlas and CMS share warm light and dark themes. Vazirmatn is preloaded for Persian text, and Inter loads when Latin text needs it. Theme initialization follows the saved preference or the system setting.
+- The homepage, scientific directories, article navigation, and forms were refined for narrow screens. Brain metadata uses the small-text token, and the Concepts statistics reflow with Persian labels.
+- Global search and DSM handle repeated query parameters. DSM restores search, filters, and its 24-record page from the URL, keeps pagination focus, and shows an explicit empty state when a public corpus is unavailable.
+- Chronology tabs support RTL arrow keys, Home, and End. Sticky tabs account for the full header, and the focused tab scrolls into view. Public and CMS skip-link targets retain visible focus.
+- Sign-in preserves the requested study-plan page. The login and registration password controls keep their reserved space, including when root text size is increased to 200%.
+- The CMS operations receipt fits at 320 CSS px in RTL. The regression checks the receipt text and the visible inset outline on the focused landmark.
+- The DSM study-kit endpoint uses a three-query budget in its PostgreSQL regression. The earlier profiling baseline recorded 441 queries.
 
-### 1. Three-Layer Design System (`Light Paper Default + Dark Ink Mode`)
-- Introduced `frontend/styles/tokens.css` implementing Primitive (`--raw-*`), Semantic (`--bg`, `--surface`, `--text`, `--accent`, `--border-control`, etc.), and Component tokens across **Warm Parchment Daylight Reading Mode** (`[data-theme="light"]`, default) and **Calm Mineral Ink Dark Mode** (`[data-theme="dark"]`).
-- Added accessible `ThemeToggle` controls in both public `<Nav />` (desktop + mobile panel) and `<CmsShell />`, hydrated synchronously pre-paint in `frontend/app/layout.tsx` (`localStorage("pa-theme")` + `prefers-color-scheme`) with zero flash.
-- Migrated scattered dark-only hardcoded colors across `globals.css`, `redesign.css`, `cms.css`, and Django `two_factor/_base.html` to semantic variables (including resolving unreadable dark node cards on `/map` and hover surfaces).
+## Verification and limitations
 
-### 2. Self-Hosted Bilingual Persian Typography & WCAG 2.2 AA Legibility
-- Bundled SIL Open Font License 1.1 **`Vazirmatn Variable`** (`46.3 KB`) and **`Inter Variable`** (`48.3 KB`) in `frontend/app/fonts/` loaded via `next/font/local` (`--font-persian`, `--font-latin`) — zero third-party font CDNs, full `font-src 'self' data:` CSP compatibility.
-- Eliminated sub-`12px` micro-text (`0` nodes `< 12px` across public, learner, and CMS routes; down from `794` on `/psychologists`, `553` on `/theories`, `433` on `/timeline`, `345` on `/concepts`, `302` on `/dsm`, `247` on `/therapies`).
-- Unified inconsistent `H1` headings (`70px/54px/34px/42px`) into a calibrated fluid editorial clamp (`40px` domain titles, `48px` homepage hero) and raised interactive control hit targets to `44px`.
+- Local production-build checks covered all 100 Next.js route entries, 288 representative viewport and theme combinations, and 11 focused tests per browser engine in Chromium, Firefox, and WebKit. Authenticated checks covered representative learner and CMS journeys using disposable databases.
+- The 320px receipt passed the affected CMS suite. The historical hosted failure reported 323px. Local reproduction found the underlying intrinsic sizing issue with different measured widths.
+- In paired local Lighthouse runs, homepage CLS was 0 on both profiles. Simulated mobile LCP improved from 3,087 ms to 2,765 ms and remained above the 2.5-second target. Desktop LCP was 655 ms after the changes. Field INP, physical-device behavior, and assistive-technology output remain unverified.
+- See the [frontend QA report](ui/FRONTEND_QA_v1.2.0.md) for the audit, browser scopes, results, and remaining limitations.
 
-### 3. Information Architecture, Reader Ergonomics & Core Web Vitals (`CLS: 0.00`)
-- Replaced `/`'s `Suspense`-blocking async fetch with an isolated `<Suspense>` boundary around overview counts (`AtlasNumbersSection`), stabilized `<HomeStudyEntry />` skeleton geometry, and reserved scrollbar gutter space (`scrollbar-gutter: stable`) — dropping Homepage **CLS from `0.62–1.00` to `0.00`** and **LCP from `388 ms` to `165 ms`**, reaching **`100 / 100 / 100 / 100`** on both Desktop and Mobile Lighthouse audits.
-- Added instant search + quick topic chips + 6-domain pathway grid + original inline SVG Knowledge Constellation on `/`.
-- Paginated all overflowing atlas directories (`/disorders`, `/concepts`, `/therapies`, `/dsm`, `/psychologists`, `/theories`, `/timeline`) via reusable `<PaginationBar />` (cutting `/disorders` height from `29,991px` to `3,817px`), repaired `/compare` card metadata separation, replaced redundant 12-item header chrome with contextual breadcrumbs, balanced `/login` and `/register` into two-column cards with password visibility toggles, laid out `/admin-console` into a 2-column grid with a compact `1`-row horizontal mobile navigation ribbon and localized CMS sort options (`"جدیدترین ثبت"` / `"قدیمی‌ترین ثبت"`).
+## Compatibility and release scope
 
-### 4. Backend Query Optimization (`/api/dsm/study-kit/`)
-- Eliminated `438` redundant deferred-field ORM queries inside `dsm_study_kit()` (`backend/atlas/dsm_views.py`) by projecting fields directly with `.values("self_test", "exam_tip", "display_type")`, preserving identical public rights filtering and JSON payload while cutting query count from **`441` -> `3` (`-99.3%`)** and locking it with an explicit `assertNumQueries(3)` regression check in `backend/atlas/tests_dsm.py`.
-
----
-
-## Preserved Contracts & Compatibility
-
-- Zero schema/migration alterations (`0001_initial` through `0087_w14_privacy_erase_retention`, `201` managed tables).
-- PostgreSQL 17 remains the fail-closed primary database; all canonical user accounts, CMS workflows, MFA/CSRF boundaries, public rights gates, and Playwright QA selector hooks remain intact.
-- External production rollout & clinical/legal sign-offs (`W22-03` / `G01–G12`) remain separate from this `v1.2.0` source-code release.
+- PostgreSQL 17 remains the primary database. The schema remains at `0087_w14_privacy_erase_retention`. The update requires no database migration.
+- Authentication, MFA, content rights, privacy controls, and publication permissions retain their existing boundaries. The previous release tags remain available.
+- This is a source-code milestone for an educational platform. Production deployment, scientific and legal approval, and publication of governed data remain subject to the existing external gates.
