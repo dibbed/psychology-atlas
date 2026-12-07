@@ -420,18 +420,19 @@ button.tab,
   position: relative;
   display: flex;
   align-items: center;
+  direction: ltr;
 }
 
 .pa-password-wrap input {
   width: 100%;
-  padding-inline-end: 52px;
+  padding-inline-end: 56px;
 }
 
 .pa-password-toggle {
   position: absolute;
   inset-inline-end: 4px;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   display: grid;
   place-items: center;
   border: 0;

@@ -57,7 +57,7 @@ export default function RegisterPage() {
         <div className="field"><label htmlFor="register-email">ایمیل</label><input id="register-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></div>
         <div className="field">
           <label htmlFor="register-password">رمز عبور</label>
-          <div className="pa-password-wrap">
+          <div className="pa-password-wrap" dir="ltr">
             <input id="register-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="new-password" minLength={8} required value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
             <button type="button" className="pa-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}>
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
