@@ -36,7 +36,7 @@
 .home-welcome h1 span { color: var(--accent); }
 .home-welcome-copy > p { color: var(--muted); font-size: 15px; line-height: 2; max-width: 690px; margin: 0; }
 .home-search-row { margin-top: 30px; }
-.home-search-prompt { width: min(100%, 650px); min-height: 54px; display: flex; align-items: center; gap: 13px; padding: 0 17px; border: 1px solid #40545e; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.home-search-prompt { width: min(100%, 650px); min-height: 54px; display: flex; align-items: center; gap: 13px; padding: 0 17px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
 .home-search-prompt:hover { border-color: var(--accent); color: var(--text); }
 .home-search-prompt kbd { margin-inline-start: auto; padding: 4px 7px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; font-size: 12px; }
 .home-orientation { padding: 22px 24px; border-inline-start: 1px solid var(--border); min-width: 0; }
