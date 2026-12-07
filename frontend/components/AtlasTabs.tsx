@@ -22,7 +22,9 @@ export default function AtlasTabs<T extends string>({ tabs, active, onChange, la
     else return;
     event.preventDefault();
     onChange(tabs[next][0]);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    const tab = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next];
+    tab?.focus({ preventScroll: true });
+    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   return <div className={`tabs ${className}`} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
     {tabs.map(([id, text]) => <button className={`tab ${active === id ? "active" : ""}`} key={id} id={`${idPrefix}-${id}`} type="button" onClick={() => onChange(id)} role="tab" tabIndex={active === id ? 0 : -1} aria-controls={`${idPrefix}-panel`} aria-selected={active === id}>{text}</button>)}

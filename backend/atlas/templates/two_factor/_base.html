@@ -5,17 +5,114 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %}</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23142129'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23d5e7dc'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230F5E56'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%23FFFFFF' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23FFFFFF'/%3E%3C/svg%3E">
   <style>
-    body { font: 1rem/1.6 system-ui, sans-serif; margin: 0; color: #172230; background: #f5f7fa; }
-    main { max-width: 38rem; margin: 2rem auto; padding: 1.5rem; background: white; }
-    input, button, select { font: inherit; max-width: 100%; }
-    button, input[type=submit] { padding: .5rem 1rem; cursor: pointer; }
-    a { color: #174f9c; } :focus-visible { outline: 3px solid #174f9c; outline-offset: 3px; }
-    img { max-width: 100%; } code, a { overflow-wrap: anywhere; }
-    .errorlist { color: #9e2020; } table { width: 100%; } th { text-align: start; }
+    :root {
+      color-scheme: light dark;
+      --bg: #F7F5F0;
+      --surface: #FFFFFF;
+      --surface-alt: #EFECE4;
+      --text: #172126;
+      --muted: #51616A;
+      --border: #CBD5D9;
+      --border-control: #72828A;
+      --accent: #0F5E56;
+      --accent-ink: #FFFFFF;
+      --danger: #B91C1C;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0D151B;
+        --surface: #131F28;
+        --surface-alt: #1A2934;
+        --text: #EDF3F1;
+        --muted: #9AAAB0;
+        --border: #2C3E4A;
+        --border-control: #5B7180;
+        --accent: #5ED1B7;
+        --accent-ink: #091714;
+        --danger: #FDA4AF;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font: 1rem/1.75 "Vazirmatn", "Segoe UI", Tahoma, system-ui, sans-serif;
+      margin: 0;
+      padding: 2rem 1rem;
+      min-height: 100dvh;
+      color: var(--text);
+      background: var(--bg);
+      display: grid;
+      place-items: center;
+    }
+    main {
+      width: min(100%, 40rem);
+      padding: clamp(1.5rem, 4vw, 2.25rem);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    }
+    .pa-brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 1rem;
+      margin-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    h1 { font-size: 1.5rem; margin: 0 0 0.75rem; line-height: 1.35; }
+    p { color: var(--muted); }
+    input, button, select {
+      font: inherit;
+      max-width: 100%;
+      min-height: 44px;
+      border-radius: 10px;
+    }
+    input:not([type=checkbox]):not([type=radio]):not([type=submit]), select {
+      width: 100%;
+      padding: 0.6rem 0.85rem;
+      border: 1px solid var(--border-control);
+      background: var(--surface);
+      color: var(--text);
+    }
+    button, input[type=submit], .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.6rem 1.25rem;
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-secondary, a.btn-link {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border-control);
+    }
+    a { color: var(--accent); font-weight: 600; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    img { max-width: 100%; }
+    code, a { overflow-wrap: anywhere; }
+    .errorlist { color: var(--danger); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: start; padding: 0.5rem; border-bottom: 1px solid var(--border); }
   </style>
   {% block extra_media %}{% endblock %}
 </head>
-<body><main>{% block content_wrapper %}{% block content %}{% endblock %}{% endblock %}</main></body>
+<body>
+  <main>
+    <div class="pa-brand-bar">
+      <strong>اطلس روان‌شناسی · امنیت حساب</strong>
+      <span>احراز هویت دومرحله‌ای</span>
+    </div>
+    {% block content_wrapper %}{% block content %}{% endblock %}{% endblock %}
+  </main>
+</body>
 </html>

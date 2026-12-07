@@ -1,14 +1,21 @@
 const ACCESS = "psych_atlas_access";
 const REFRESH = "psych_atlas_refresh";
 
-export function getAccessToken() {
+function readToken(key: string) {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(ACCESS);
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function getAccessToken() {
+  return readToken(ACCESS);
 }
 
 export function getRefreshToken() {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(REFRESH);
+  return readToken(REFRESH);
 }
 
 export function setTokens(access: string, refresh?: string) {

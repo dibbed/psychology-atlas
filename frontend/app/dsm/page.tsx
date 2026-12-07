@@ -2,35 +2,26 @@ import Link from "next/link";
 import DSMExplorer from "@/components/DSMExplorer";
 import DSMMetadataPanel from "@/components/DSMMetadataPanel";
 import { StructuredValue } from "@/components/DSMRecordView";
-import { publicFetch } from "@/lib/api";
+import { ApiError, publicFetch } from "@/lib/api";
 import { dsmTypeLabel, faNumber } from "@/lib/dsm";
 import type { DSMDisplayType, DSMOverview } from "@/lib/types";
 
-const VALID_TYPES = new Set<DSMDisplayType>([
-  "diagnosis",
-  "structural",
-  "clinical_attention",
-  "research",
-  "alternative_model",
-  "specifier",
-  "reference",
-  "code",
-  "other",
-]);
-
-export default async function DSMPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; chapter?: string; type?: string }>;
-}) {
-  const params = await searchParams;
-  const overview = await publicFetch<DSMOverview>("/dsm/overview/");
-  const initialType = params.type && VALID_TYPES.has(params.type as DSMDisplayType)
-    ? params.type as DSMDisplayType
-    : "all";
-  const initialChapter = params.chapter && overview.chapters.some(row => String(row.chapter_number) === params.chapter)
-    ? params.chapter
-    : "all";
+export default async function DSMPage() {
+  let overview: DSMOverview;
+  try {
+    overview = await publicFetch<DSMOverview>("/dsm/overview/");
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    return (
+      <main className="shell page">
+        <section className="card stack">
+          <h1>مرجع آموزشی DSM</h1>
+          <p>در حال حاضر نسخه‌ای از مرجع DSM برای مرور عمومی در دسترس نیست.</p>
+          <div className="actions"><Link className="button" href="/disorders">مرور اطلس اختلالات</Link></div>
+        </section>
+      </main>
+    );
+  }
   const typeCounts = overview.counts.types;
 
   return (
@@ -68,7 +59,7 @@ export default async function DSMPage({
         <p>{overview.corpus.clinical_note}</p>
         <div className="dsm-type-summary">
           {Object.entries(typeCounts).map(([type, count]) => (
-            <Link href={`/dsm?type=${type}`} key={type}>
+            <Link href={`/dsm?type=${type}#dsm-explorer`} key={type}>
               <strong>{faNumber(count || 0)}</strong><span>{dsmTypeLabel(type as DSMDisplayType)}</span>
             </Link>
           ))}
@@ -76,12 +67,7 @@ export default async function DSMPage({
       </section>
 
       <div id="dsm-explorer">
-        <DSMExplorer
-          overview={overview}
-          initialQuery={params.q || ""}
-          initialType={initialType}
-          initialChapter={initialChapter}
-        />
+        <DSMExplorer overview={overview} />
       </div>
 
       <section className="dsm-chapter-overview stack">
@@ -94,7 +80,7 @@ export default async function DSMPage({
         </div>
         <div className="dsm-chapter-grid">
           {overview.chapters.map(chapter => (
-            <Link href={`/dsm?chapter=${chapter.chapter_number}`} key={chapter.chapter_number}>
+            <Link href={`/dsm?chapter=${chapter.chapter_number}#dsm-explorer`} key={chapter.chapter_number}>
               <span>{faNumber(chapter.chapter_number).padStart(2, "۰")}</span>
               <div><strong>{chapter.chapter_name_fa}</strong><small>{chapter.chapter_name_en}</small></div>
               <div className="dsm-chapter-counts"><b>{faNumber(chapter.record_count)}</b><small>رکورد</small><b>{faNumber(chapter.diagnosis_count)}</b><small>تشخیص رسمی</small></div>

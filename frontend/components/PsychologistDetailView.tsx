@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { PsychologistDetail, SourceReference } from "@/lib/types";
+import AtlasTabs from "./AtlasTabs";
 import {
   BilingualList,
   BilingualText,
@@ -103,13 +104,9 @@ export default function PsychologistDetailView({ psychologist }: { psychologist:
         </div>
       </header>
 
-      <div className="tabs v6-tabs" role="tablist" aria-label="بخش‌های پروفایل روان‌شناس">
-        {tabs.map(([id, label]) => (
-          <button className={`tab ${active === id ? "active" : ""}`} key={id} onClick={() => setActive(id)} role="tab" aria-selected={active === id}>{label}</button>
-        ))}
-      </div>
+      <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل روان‌شناس" idPrefix="psychologist-tab" className="v6-tabs" />
 
-      <section className="v6-tab-panel">
+      <section className="v6-tab-panel" role="tabpanel" id="psychologist-tab-panel" aria-labelledby={`psychologist-tab-${active}`} tabIndex={0}>
         {active === "overview" && <Overview psychologist={psychologist} />}
         {active === "theories" && <TheoryRelations psychologist={psychologist} />}
         {active === "concepts" && <ConceptRelations psychologist={psychologist} />}

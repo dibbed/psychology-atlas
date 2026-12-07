@@ -24,6 +24,8 @@ From `frontend`: `npm ci`, `npm run typecheck`, `npm run build`. The CI workflow
 
 ## Documentation map
 
+- [v1.2.0 release notes](RELEASE_NOTES_v1.2.0.md): UI/UX redesign, Light/Dark design tokens, self-hosted fonts, WCAG 2.2 AA & CWV improvements.
+- [Design system specification](ui/DESIGN_SYSTEM.md) and [v1.2.0 baseline audit](ui/UI_UX_AUDIT_v1.2.0.md): three-layer palette, contrast matrix, typography, and remediation ledger.
 - [v1.1.0 release notes](RELEASE_NOTES_v1.1.0.md): PostgreSQL 17 primary database switch, asset hardening, compatibility, and rollback notes.
 - [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md): summary of implemented v1.0.0 features, migrations, and external release boundaries.
 - [P22 release handoff and rollback runbook](v1.0-p22-release-handoff.md): operator runbook, rollback procedure, and verification evidence.

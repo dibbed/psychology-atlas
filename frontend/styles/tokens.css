@@ -1,0 +1,173 @@
+/* ==========================================================================
+   Psychology Atlas Design System — Layer 1 (Primitive), Layer 2 (Semantic),
+   and Layer 3 (Component) CSS Custom Properties.
+   Default: Warm Parchment Daylight Reading Mode ([data-theme="light"])
+   Alternate: Calm Mineral Ink Dark Mode ([data-theme="dark"])
+   ========================================================================== */
+
+:root {
+  /* Layer 1: Primitive scales */
+  --raw-parchment-50: #F7F5F0;
+  --raw-parchment-100: #EFECE4;
+  --raw-parchment-200: #E4DFD4;
+  --raw-white: #FFFFFF;
+
+  --raw-ink-950: #0D151B;
+  --raw-ink-900: #131F28;
+  --raw-ink-850: #1A2934;
+  --raw-ink-800: #223442;
+  --raw-ink-700: #2C3E4A;
+  --raw-ink-600: #3D4C54;
+  --raw-ink-500: #51616A;
+  --raw-ink-400: #72828A;
+  --raw-ink-300: #9AAAB0;
+  --raw-ink-200: #C4D1D6;
+  --raw-ink-100: #EDF3F1;
+
+  --raw-teal-700: #0B4A43;
+  --raw-teal-600: #0F5E56;
+  --raw-teal-300: #5ED1B7;
+  --raw-teal-200: #93E2CE;
+
+  --raw-indigo-700: #4338CA;
+  --raw-indigo-300: #A5B4FC;
+
+  --raw-ochre-700: #854D0E;
+  --raw-amber-400: #FBBF24;
+
+  --raw-crimson-700: #B91C1C;
+  --raw-rose-300: #FDA4AF;
+
+  --raw-emerald-700: #047857;
+  --raw-emerald-300: #6EE7B7;
+
+  /* Geometry, type & spacing primitives */
+  --font-sans: var(--font-persian), var(--font-latin), "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --font-size-xs: 0.75rem;      /* 12px floor — never smaller */
+  --font-size-sm: 0.875rem;     /* 14px */
+  --font-size-base: 1rem;       /* 16px */
+  --font-size-reading: 1.0625rem;/* 17px long-form reading */
+  --font-size-lg: 1.2rem;       /* ~19.2px */
+  --font-size-h2: clamp(1.375rem, 1.18rem + 0.7vw, 1.75rem);
+  --font-size-h1: clamp(1.75rem, 1.35rem + 1.45vw, 2.5rem);
+  --font-size-hero: clamp(2rem, 1.45rem + 2.1vw, 3rem);
+
+  --leading-tight: 1.32;
+  --leading-ui: 1.65;
+  --leading-prose: 1.78;
+  --measure-prose: 66ch;
+  --max: 1240px;
+  --shell-max: 1240px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+  --space-section: clamp(32px, 5vw, 60px);
+  --control-min-h: 44px;
+}
+
+/* Layer 2: Semantic tokens — Light Mode (Default) */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--raw-parchment-50);
+  --surface: var(--raw-white);
+  --surface-2: var(--raw-parchment-100);
+  --surface-3: var(--raw-parchment-200);
+  --surface-tint: rgba(15, 94, 86, 0.035);
+  --surface-hover: #F3EFE7;
+  --surface-elevated: #FFFFFF;
+
+  --text: #172126;
+  --text-secondary: var(--raw-ink-600);
+  --muted: var(--raw-ink-500);
+
+  --border: #CBD5D9;
+  --border-subtle: #DCE3E6;
+  --border-control: var(--raw-ink-400);
+
+  --accent: var(--raw-teal-600);
+  --accent-hover: var(--raw-teal-700);
+  --text-on-accent: var(--raw-white);
+  --accent-soft: #E5F2EF;
+  --accent-tint: rgba(15, 94, 86, 0.075);
+  --accent-tint-strong: rgba(15, 94, 86, 0.14);
+  --accent-border: rgba(15, 94, 86, 0.34);
+
+  --accent-2: var(--raw-indigo-700);
+  --accent-2-tint: rgba(67, 56, 202, 0.075);
+  --accent-2-border: rgba(67, 56, 202, 0.32);
+
+  --warning-ink: var(--raw-ochre-700);
+  --warning-tint: rgba(133, 77, 14, 0.09);
+  --warning-border: rgba(133, 77, 14, 0.34);
+
+  --danger: var(--raw-crimson-700);
+  --danger-ink: var(--raw-crimson-700);
+  --danger-tint: rgba(185, 28, 28, 0.08);
+  --danger-border: rgba(185, 28, 28, 0.34);
+
+  --success-ink: var(--raw-emerald-700);
+  --success-tint: rgba(4, 120, 87, 0.08);
+
+  --nav-bg: rgba(247, 245, 240, 0.94);
+  --subnav-bg: rgba(239, 236, 228, 0.85);
+  --menu-bg: #FFFFFF;
+  --overlay-backdrop: rgba(23, 33, 38, 0.42);
+  --focus-ring: #0F5E56;
+  --shadow-sm: 0 2px 8px rgba(23, 33, 38, 0.05);
+  --shadow-md: 0 14px 34px rgba(23, 33, 38, 0.10);
+}
+
+/* Layer 2: Semantic tokens — Dark Mode */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--raw-ink-950);
+  --surface: var(--raw-ink-900);
+  --surface-2: var(--raw-ink-850);
+  --surface-3: #101A21;
+  --surface-tint: rgba(255, 255, 255, 0.024);
+  --surface-hover: var(--raw-ink-800);
+  --surface-elevated: #172530;
+
+  --text: var(--raw-ink-100);
+  --text-secondary: var(--raw-ink-200);
+  --muted: var(--raw-ink-300);
+
+  --border: var(--raw-ink-700);
+  --border-subtle: #22323D;
+  --border-control: #5B7180;
+
+  --accent: var(--raw-teal-300);
+  --accent-hover: var(--raw-teal-200);
+  --text-on-accent: #091714;
+  --accent-soft: #142B27;
+  --accent-tint: rgba(94, 209, 183, 0.09);
+  --accent-tint-strong: rgba(94, 209, 183, 0.16);
+  --accent-border: rgba(94, 209, 183, 0.36);
+
+  --accent-2: var(--raw-indigo-300);
+  --accent-2-tint: rgba(165, 180, 252, 0.09);
+  --accent-2-border: rgba(165, 180, 252, 0.32);
+
+  --warning-ink: var(--raw-amber-400);
+  --warning-tint: rgba(251, 191, 36, 0.10);
+  --warning-border: rgba(251, 191, 36, 0.34);
+
+  --danger: var(--raw-rose-300);
+  --danger-ink: var(--raw-rose-300);
+  --danger-tint: rgba(253, 164, 175, 0.10);
+  --danger-border: rgba(253, 164, 175, 0.36);
+
+  --success-ink: var(--raw-emerald-300);
+  --success-tint: rgba(110, 231, 183, 0.10);
+
+  --nav-bg: rgba(13, 21, 27, 0.94);
+  --subnav-bg: rgba(16, 26, 33, 0.88);
+  --menu-bg: #15222C;
+  --overlay-backdrop: rgba(4, 9, 13, 0.72);
+  --focus-ring: #5ED1B7;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 18px 42px rgba(0, 0, 0, 0.36);
+}

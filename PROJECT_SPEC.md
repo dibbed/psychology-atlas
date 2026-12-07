@@ -1,6 +1,10 @@
 # Psychology Atlas Product Spec
 
-## Current implementation: v1.1.0 — PostgreSQL 17 Primary Runtime & Hardening (on v1.0.0 baseline)
+## Current implementation: v1.2.0 — UI/UX Redesign, Design System, Typography & Performance Overhaul (on v1.1.0 PostgreSQL 17 baseline)
+
+The `v1.2.0` release introduces a three-layer CSS design-token architecture (`frontend/styles/tokens.css`, `frontend/styles/components.css`) supporting Warm Parchment Daylight Reading Mode (default) and Calm Mineral Ink Dark Mode, self-hosted SIL OFL 1.1 `Vazirmatn Variable` + `Inter Variable` fonts (`next/font/local`, strict CSP safe), `>= 12px` typography floor, unified heading scale, directory pagination, balanced Auth cards, multi-column Admin CMS overview, Homepage `CLS: 0.00` rendering, and `3`-query `/api/dsm/study-kit/` execution (down from `441`). UI/UX specifications are recorded in [Design System](docs/ui/DESIGN_SYSTEM.md), [Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md), and [v1.2.0 Release Notes](docs/RELEASE_NOTES_v1.2.0.md). All `v1.1.0` PostgreSQL 17 storage invariants and `v1.0.0` governance/security boundaries remain unchanged.
+
+## Prior implementation: v1.1.0 — PostgreSQL 17 Primary Runtime & Hardening (on v1.0.0 baseline)
 
 The v1.1.0 release transitions primary runtime persistence to **PostgreSQL 17** (`DB_ENGINE=postgresql`, fail-closed without silent SQLite fallback, with verified canonical SQLite-to-PostgreSQL data migration in `migrate_sqlite_to_postgres` and self-hosted `/favicon.ico` + `/account/two_factor/` assets) atop the preserved v1.0.0 baseline. Validation and migration procedures are recorded in [v1.1.0 release notes](docs/RELEASE_NOTES_v1.1.0.md) and [PostgreSQL 17 migration guide](docs/POSTGRESQL_MIGRATION.md); prior `v1.0.0` validation remains recorded in [v1.0.0 release notes](docs/RELEASE_NOTES_v1.0.0.md) and [P22 release handoff](docs/v1.0-p22-release-handoff.md).
 

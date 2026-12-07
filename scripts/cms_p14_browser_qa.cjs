@@ -760,6 +760,18 @@ async function confirmAccount(page,token){await page.getByLabel('روش تأیی
   check(p18ReceiptDiag.receipt===1&&p18ReceiptDiag.text===1&&
     p18ReceiptDiag.width.scroll<=p18ReceiptDiag.width.viewport+1,
     'P18 receipt drift and explicit non-clearance are visible in Persian 320px RTL '+JSON.stringify(p18ReceiptDiag));
+  await owner.getByRole('link',{name:'رفتن به محتوای مدیریت'}).focus();
+  await owner.keyboard.press('Enter');
+  const p18Focused=await owner.locator('#cms-main').evaluate(main=>{
+    const root=document.documentElement;
+    const focusStyle=getComputedStyle(main);
+    return {active:document.activeElement===main,visible:main.matches(':focus-visible'),
+      outline:focusStyle.outlineStyle,inset:parseFloat(focusStyle.outlineOffset)<0,
+      gutter:getComputedStyle(root).scrollbarGutter,scroll:root.scrollWidth,viewport:innerWidth};
+  });
+  check(p18Focused.active&&p18Focused.visible&&p18Focused.outline==='solid'&&p18Focused.inset&&
+    p18Focused.gutter==='auto'&&p18Focused.scroll<=p18Focused.viewport,
+    'P18 keyboard skip link keeps a visible inset focus outline at 320px '+JSON.stringify(p18Focused));
   check(await owner.getByRole('region',{name:'گیت‌های آمادگی انتشار P21'}).count()===1&&
     await owner.getByText('انتشار هنوز مجاز نیست.',{exact:false}).count()>=1&&
     await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),

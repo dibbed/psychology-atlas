@@ -1,0 +1,653 @@
+/* ==========================================================================
+   Psychology Atlas Design System — Shared Layer 3 Components, Ergonomics,
+   Accessibility, Pagination, Reader Layout & Responsive Overlays
+   Loaded after globals.css & redesign.css so design tokens win uniformly.
+   ========================================================================== */
+
+html {
+  scroll-padding-top: var(--pa-header-h, 96px);
+}
+
+@media (min-width: 761px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
+#main-content {
+  min-block-size: calc(100dvh - 140px);
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: var(--leading-prose);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Prevent accidental horizontal squeeze and ensure mixed RTL/LTR numerals stay clean */
+bdi,
+code,
+pre,
+.pa-code {
+  unicode-bidi: isolate;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+main[tabindex="-1"]:focus-visible,
+#main-content:focus-visible,
+#cms-main:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Ensure <small> never drops below 12px minimum readability floor */
+small {
+  font-size: max(var(--font-size-xs), 0.875em);
+}
+
+/* Unified interactive hit targets (WCAG 2.2 AA SC 2.5.8) */
+.button,
+button.tab,
+.chip,
+.site-nav-main .site-primary > a,
+.site-nav-main .site-menu > summary,
+.site-search-link,
+.site-account-link,
+.site-brand,
+.site-mobile-menu > summary,
+.site-mobile-panel a,
+.site-mobile-signout,
+.site-related a,
+.home-orientation a,
+.home-side-links a,
+.text-link,
+.theme-toggle-btn,
+.pa-page-btn,
+.pa-breadcrumbs a,
+.cms-sidebar nav a,
+.cms-pagination a,
+.search-domain-jumps a,
+.disorder-view-switch button,
+.disorder-reset,
+.dsm-chapter-select,
+.filter-select,
+.graph-overview-more > summary,
+.map-path-tool > summary,
+.map-filter-details > summary,
+.study-recommendation-actions .button {
+  min-height: var(--control-min-h);
+}
+
+.site-mobile-menu > summary,
+.site-search-link {
+  min-width: var(--control-min-h);
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Custom geometric atlas emblem */
+.site-brand-symbol {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.site-header {
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.theme-toggle-label {
+  white-space: nowrap;
+}
+
+/* Contextual breadcrumbs (replaces cluttered static 12-item subnav bar) */
+.pa-breadcrumbs-bar {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--subnav-bg);
+}
+
+.pa-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding-block: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--muted);
+}
+
+.pa-breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 6px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.pa-breadcrumbs a:hover {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.pa-breadcrumbs [aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Normalized heading hierarchy across all domain pages */
+.page > header h1,
+.detail-header h1,
+.dsm-page-hero h1,
+.dsm-detail-title-row h1,
+.therapies-page-copy h1,
+.therapy-detail-header h1,
+.technique-detail-header h1,
+.v6-atlas-copy h1,
+.v6-detail-header h1,
+.concepts-page-head h1,
+.graph-page-head h1,
+.distortion-hero h1,
+.study-plan-head .section-title,
+.analytics-detail-head h1 {
+  font-size: var(--font-size-h1) !important;
+  line-height: var(--leading-tight);
+  letter-spacing: 0;
+  font-weight: 800;
+}
+
+.home-welcome h1 {
+  font-size: var(--font-size-hero) !important;
+  line-height: 1.24;
+  letter-spacing: 0;
+  font-weight: 800;
+}
+
+/* Long-form prose comfort (66ch measure) while allowing multi-column grids full shell width */
+.pa-prose,
+.tab-panel p,
+.editorial-body p,
+.detail-body p,
+.dsm-section-body p,
+.concept-section p,
+.therapy-section p,
+.theory-section p,
+.timeline-detail-body p,
+.brain-detail-body p {
+  max-inline-size: var(--measure-prose);
+  line-height: var(--leading-prose);
+}
+
+/* CLS prevention for progressive home study strip */
+.home-continue {
+  min-block-size: 196px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+
+.home-continue-body,
+.home-continue-guest {
+  min-block-size: 108px;
+}
+
+.pa-skeleton-stack {
+  display: grid;
+  gap: 10px;
+  min-block-size: 108px;
+  align-content: center;
+}
+
+.pa-skeleton-line {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--surface-hover) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: pa-shimmer 1.4s ease-in-out infinite;
+}
+
+.pa-skeleton-line.w-60 { width: 60%; }
+.pa-skeleton-line.w-85 { width: 85%; height: 22px; }
+.pa-skeleton-line.w-40 { width: 40%; height: 38px; border-radius: var(--radius-sm); }
+
+@keyframes pa-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.tabs {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: var(--pa-header-h, 123px);
+  z-index: 15;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tabs .tab:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 760px) {
+  .tabs {
+    top: var(--pa-header-h, 117px);
+  }
+}
+
+/* Compare workspace: clean item typography & zero half-cut inner row */
+.compare-pick-card,
+.pa-compare-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: right;
+}
+
+.pa-compare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--font-size-xs);
+  color: var(--muted);
+}
+
+/* Pagination & directory density toolbar */
+.pa-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.pa-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pa-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa-page-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.pa-page-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.pa-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pa-density-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.pa-density-toggle button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa-density-toggle button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Auth balanced editorial split */
+.pa-auth-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(320px, 460px);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: center;
+  min-block-size: calc(100dvh - 180px);
+  padding-block: 32px;
+}
+
+.pa-auth-aside {
+  padding: clamp(24px, 3.5vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 18px;
+}
+
+.pa-auth-points {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pa-auth-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.pa-auth-card {
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(24px, 3vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.pa-auth-card .field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pa-auth-card input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.pa-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  direction: ltr;
+}
+
+.pa-password-wrap input {
+  width: 100%;
+  padding-inline-end: 56px;
+}
+
+.pa-password-toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pa-password-toggle:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+/* Compact horizontal scrollable CMS nav ribbon on narrow screens */
+@media (max-width: 900px) {
+  .pa-auth-shell {
+    grid-template-columns: 1fr;
+    min-block-size: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .cms-sidebar {
+    padding: 10px 12px;
+  }
+
+  .cms-sidebar nav {
+    margin: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  .cms-sidebar nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 6px 12px;
+  }
+}
+
+/* Homepage interactive search, 6-pathway grid & SVG knowledge constellation */
+.pa-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.home-search-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 5px 12px 5px 5px;
+  margin-top: 22px;
+  max-width: 620px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.home-search-form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.home-search-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.home-search-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-size-base);
+}
+
+.home-search-form input:focus {
+  outline: none;
+}
+
+.home-search-form .button {
+  flex-shrink: 0;
+  padding-inline: 18px;
+}
+
+.home-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.home-quick-chips > span {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.home-quick-chips .chip {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: var(--font-size-xs);
+}
+
+.pa-compare-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pa-auth-shell > *,
+.home-welcome > *,
+.home-columns > *,
+.home-welcome-copy,
+.home-orientation {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .site-nav-main {
+    gap: 8px;
+  }
+
+  .site-brand {
+    font-size: 15px;
+    gap: 7px;
+  }
+
+  .site-brand-symbol {
+    width: 32px;
+    height: 32px;
+  }
+
+  .home-search-form {
+    max-width: 100%;
+    padding: 4px 8px 4px 4px;
+  }
+
+  .home-search-form input {
+    min-width: 0;
+    flex: 1 1 0%;
+    font-size: 14px;
+  }
+
+  .home-search-form .button {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}
+
+.home-pathways-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.home-map-svg {
+  width: min(100%, 320px);
+  height: auto;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+@media (max-width: 960px) {
+  .home-pathways-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .home-pathways-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-map-svg {
+    display: none;
+  }
+}

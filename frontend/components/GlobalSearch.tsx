@@ -58,13 +58,16 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
     };
   }, [query, retry]);
 
-  function changeQuery(value: string) {
-    setQuery(value);
-    const url = new URL(window.location.href);
-    if (value) url.searchParams.set("q", value);
-    else url.searchParams.delete("q");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search);
-  }
+  useEffect(() => {
+    if (query === urlQuery) return;
+    const timer = setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (query) url.searchParams.set("q", query);
+      else url.searchParams.delete("q");
+      window.history.replaceState(null, "", url);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [query, urlQuery]);
 
   const atlasTotal = data
     ? data.disorders.length
@@ -88,7 +91,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
         value={query}
         maxLength={255}
         dir="auto"
-        onChange={event => changeQuery(event.target.value)}
+        onChange={event => setQuery(event.target.value)}
         placeholder="ساختار مغز، ابزار ارزیابی، مفهوم، اختلال یا مرجع DSM..."
         aria-label="جست‌وجوی سراسری اطلس"
       />

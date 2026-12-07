@@ -26,8 +26,22 @@ export default function HomeStudyEntry() {
   const href = recentDisorder ? `/disorders/${recentDisorder.slug}` : recentConcept ? `/concepts/${recentConcept.slug}` : "/study";
   return <section className="home-continue" aria-labelledby="home-continue-title">
     <div className="home-continue-top"><div><span className="eyebrow">مسیر شخصی</span><h2 id="home-continue-title">ادامهٔ یادگیری</h2></div><BookOpen size={20} aria-hidden="true" /></div>
-    {state === "loading" && <p role="status" className="muted">در حال دریافت مسیر مطالعه…</p>}
-    {state === "guest" && <><p>با ورود به حساب، موضوع‌های اخیر و مرورهای موعدرسیده‌ات اینجا دیده می‌شوند.</p><div className="actions"><Link className="button primary" href="/login">ورود به حساب</Link><Link className="button" href="/disorders">کاوش بدون حساب</Link></div></>}
+    {state === "loading" && (
+      <div className="pa-skeleton-stack" role="status" aria-label="در حال دریافت مسیر مطالعه">
+        <span className="pa-skeleton-line w-85" aria-hidden="true" />
+        <span className="pa-skeleton-line w-60" aria-hidden="true" />
+        <span className="pa-skeleton-line w-40" aria-hidden="true" />
+      </div>
+    )}
+    {state === "guest" && (
+      <div className="home-continue-guest">
+        <p>با ورود به حساب، موضوع‌های اخیر و مرورهای موعدرسیده‌ات اینجا دیده می‌شوند.</p>
+        <div className="actions">
+          <Link className="button primary" href="/login">ورود به حساب</Link>
+          <Link className="button" href="/disorders">کاوش بدون حساب</Link>
+        </div>
+      </div>
+    )}
     {state === "error" && <><p>مسیر شخصی اکنون در دسترس نیست.</p><Link href="/study" className="button">رفتن به مرکز مطالعه</Link></>}
     {state === "ready" && data && <div className="home-continue-body">
       <div className="home-continue-feature">

@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ApiError, api } from "@/lib/api";
 import { DSM_TYPE_LABELS, dsmTypeLabel, faNumber } from "@/lib/dsm";
 import type { DSMDisplayType, DSMOverview, DSMPaginatedRecords } from "@/lib/types";
+
+const DSM_PAGE_SIZE = 24;
 
 const FILTER_TYPES: DSMDisplayType[] = [
   "diagnosis",
@@ -15,73 +18,76 @@ const FILTER_TYPES: DSMDisplayType[] = [
   "reference",
   "structural",
   "code",
+  "other",
 ];
 
-export default function DSMExplorer({
-  overview,
-  initialQuery = "",
-  initialType = "all",
-  initialChapter = "all",
-}: {
-  overview: DSMOverview;
-  initialQuery?: string;
-  initialType?: "all" | DSMDisplayType;
-  initialChapter?: string;
-}) {
-  const [query, setQuery] = useState(initialQuery);
-  const [displayType, setDisplayType] = useState<"all" | DSMDisplayType>(initialType);
-  const [chapter, setChapter] = useState(initialChapter);
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<DSMPaginatedRecords | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function updateExplorerUrl(values: Record<string, string>, replace = false) {
+  const url = new URL(window.location.href);
+  if (!("page" in values)) url.searchParams.delete("page");
+  for (const [key, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  if (url.href === window.location.href) return;
+  if (replace) window.history.replaceState(null, "", url);
+  else window.history.pushState(null, "", url);
+}
 
-  const searchPath = useMemo(() => {
-    const params = new URLSearchParams();
-    const trimmed = query.trim();
-    if (trimmed) params.set("q", trimmed);
-    if (displayType !== "all") params.set("type", displayType);
-    if (chapter !== "all") params.set("chapter", chapter);
-    params.set("page", String(page));
-    params.set("page_size", "36");
-    return `/dsm/records/?${params.toString()}`;
-  }, [chapter, displayType, page, query]);
+export default function DSMExplorer({ overview }: { overview: DSMOverview }) {
+  const urlParams = useSearchParams();
+  const urlQuery = urlParams.get("q") || "";
+  const [query, setQuery] = useState(urlQuery);
+  const displayType = FILTER_TYPES.find(type => type === urlParams.get("type")) ?? "all";
+  const urlChapter = urlParams.get("chapter");
+  const chapter = urlChapter && overview.chapters.some(item => String(item.chapter_number) === urlChapter)
+    ? urlChapter : "all";
+  const urlPage = urlParams.get("page") || "";
+  const pageNumber = Number(urlPage);
+  const page = /^[1-9]\d*$/.test(urlPage) && Number.isSafeInteger(pageNumber) ? pageNumber : 1;
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    data?: DSMPaginatedRecords;
+    error?: string;
+  } | null>(null);
+
+  const filters = new URLSearchParams({ page: String(page), page_size: String(DSM_PAGE_SIZE) });
+  const trimmed = urlQuery.trim();
+  if (trimmed) filters.set("q", trimmed);
+  if (displayType !== "all") filters.set("type", displayType);
+  if (chapter !== "all") filters.set("chapter", chapter);
+  const searchPath = `/dsm/records/?${filters}`;
+  const requestKey = `${searchPath}#${retry}`;
+  const current = query === urlQuery && result?.key === requestKey ? result : null;
+  const loading = current === null;
+  const data = current?.data;
+  const error = current?.error;
+  const canGoBack = page > 1 && !!data?.previous;
+  const canGoForward = !!data?.next;
+
+  useEffect(() => setQuery(urlQuery), [urlQuery]);
+  useEffect(() => {
+    if (query === urlQuery) return;
+    const timer = setTimeout(() => updateExplorerUrl({ q: query }, true), 180);
+    return () => clearTimeout(timer);
+  }, [query, urlQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      setLoading(true);
-      setError("");
-      api<DSMPaginatedRecords>(searchPath, { signal: controller.signal })
-        .then(setData)
-        .catch((reason: any) => {
-          if (reason?.name !== "AbortError") setError(reason?.message || "دریافت داده DSM انجام نشد.");
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, query.trim() ? 180 : 0);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchPath, query]);
-
-  const changeQuery = (value: string) => {
-    setQuery(value);
-    setPage(1);
-  };
-
-  const changeType = (value: "all" | DSMDisplayType) => {
-    setDisplayType(value);
-    setPage(1);
-  };
-
-  const changeChapter = (value: string) => {
-    setChapter(value);
-    setPage(1);
-  };
+    api<DSMPaginatedRecords>(searchPath, { signal: controller.signal })
+      .then(data => {
+        if (!controller.signal.aborted) setResult({ key: requestKey, data });
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (page > 1 && reason instanceof ApiError && reason.status === 404) {
+          updateExplorerUrl({ page: "" }, true);
+          return;
+        }
+        setResult({ key: requestKey, error: "دریافت داده‌های DSM انجام نشد." });
+      });
+    return () => controller.abort();
+  }, [page, requestKey, searchPath]);
 
   return (
     <section className="dsm-explorer stack">
@@ -94,7 +100,8 @@ export default function DSMExplorer({
           <input
             className="search dsm-search"
             value={query}
-            onChange={event => changeQuery(event.target.value)}
+            onChange={event => setQuery(event.target.value)}
+            maxLength={255}
             placeholder="مثلاً اضطراب اجتماعی، delirium، افتراق، خواب..."
             aria-label="جست‌وجوی DSM MASTER"
           />
@@ -102,18 +109,18 @@ export default function DSMExplorer({
 
         <div className="dsm-filter-grid">
           <div className="dsm-type-filter">
-            <button className={`chip ${displayType === "all" ? "active" : ""}`} onClick={() => changeType("all")}>همه · {faNumber(overview.counts.records)}</button>
+            <button className={`chip ${displayType === "all" ? "active" : ""}`} aria-pressed={displayType === "all"} onClick={() => updateExplorerUrl({ type: "", q: query })}>همه · {faNumber(overview.counts.records)}</button>
             {FILTER_TYPES.map(type => {
               const count = overview.counts.types[type] || 0;
               if (!count) return null;
               return (
-                <button className={`chip ${displayType === type ? "active" : ""}`} onClick={() => changeType(type)} key={type}>
+                <button className={`chip ${displayType === type ? "active" : ""}`} aria-pressed={displayType === type} onClick={() => updateExplorerUrl({ type, q: query })} key={type}>
                   {DSM_TYPE_LABELS[type]} · {faNumber(count)}
                 </button>
               );
             })}
           </div>
-          <select className="filter-select dsm-chapter-select" value={chapter} onChange={event => changeChapter(event.target.value)} aria-label="فیلتر فصل DSM">
+          <select className="filter-select dsm-chapter-select" value={chapter} onChange={event => updateExplorerUrl({ chapter: event.target.value === "all" ? "" : event.target.value, q: query })} aria-label="فیلتر فصل DSM">
             <option value="all">همه فصل‌ها</option>
             {overview.chapters.map(item => (
               <option value={item.chapter_number} key={item.chapter_number}>
@@ -125,15 +132,15 @@ export default function DSMExplorer({
       </div>
 
       <div className="dsm-results-head">
-        <div>
+        <div role="status">
           <strong>{data ? faNumber(data.count) : "..."}</strong>
           <span> نتیجه با حفظ وضعیت طبقه‌بندی</span>
         </div>
         <span className="muted small">تشخیص رسمی، مشخص‌کننده، شرط پژوهشی و کانون توجه بالینی عمداً یکی نشده‌اند.</span>
       </div>
 
-      {loading && <div className="card"><p>در حال خواندن نمایه DSM MASTER...</p></div>}
-      {error && <div className="card error-state"><p>{error}</p></div>}
+      {loading && <div className="card" role="status"><p>در حال خواندن نمایه DSM MASTER...</p></div>}
+      {error && <div className="card error-state"><p role="alert">{error}</p><button className="button" onClick={() => setRetry(value => value + 1)}>تلاش دوباره</button></div>}
 
       {!loading && data && (
         <>
@@ -161,13 +168,13 @@ export default function DSMExplorer({
             {!data.results.length && <div className="card"><p>برای این ترکیب فیلتر نتیجه‌ای پیدا نشد.</p></div>}
           </div>
 
-          <div className="dsm-pagination">
-            <button className="button" disabled={!data.previous || page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>صفحه قبل</button>
-            <span>صفحه {faNumber(page)} از {faNumber(Math.max(1, Math.ceil(data.count / 36)))}</span>
-            <button className="button" disabled={!data.next} onClick={() => setPage(value => value + 1)}>صفحه بعد</button>
-          </div>
         </>
       )}
+      <nav className="dsm-pagination" aria-label="صفحه‌بندی DSM">
+        <button className="button" aria-disabled={!canGoBack} onClick={() => { if (canGoBack) updateExplorerUrl({ page: page === 2 ? "" : String(page - 1) }); }}>صفحه قبل</button>
+        <span role="status">{data && `صفحه ${faNumber(page)} از ${faNumber(Math.max(1, Math.ceil(data.count / DSM_PAGE_SIZE)))}`}</span>
+        <button className="button" aria-disabled={!canGoForward} onClick={() => { if (canGoForward) updateExplorerUrl({ page: String(page + 1) }); }}>صفحه بعد</button>
+      </nav>
     </section>
   );
 }

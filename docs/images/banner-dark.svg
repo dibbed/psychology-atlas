@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Psychology Atlas Banner (Dark)">
+  <defs>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D151B" />
+      <stop offset="100%" stop-color="#131F28" />
+    </linearGradient>
+    <linearGradient id="accent-dark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5ED1B7" />
+      <stop offset="100%" stop-color="#A5B4FC" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="320" rx="22" fill="url(#bg-dark)" stroke="#2C3E4A" stroke-width="2" />
+  <g opacity="0.28" stroke="#5ED1B7" fill="none" stroke-width="1.5">
+    <circle cx="1010" cy="160" r="96" />
+    <ellipse cx="1010" cy="160" rx="138" ry="52" transform="rotate(-28 1010 160)" />
+    <ellipse cx="1010" cy="160" rx="138" ry="52" transform="rotate(32 1010 160)" />
+  </g>
+  <g fill="#5ED1B7">
+    <circle cx="1010" cy="160" r="9" />
+    <circle cx="922" cy="112" r="5" fill="#A5B4FC" />
+    <circle cx="1096" cy="126" r="5" />
+    <circle cx="964" cy="242" r="5" />
+    <circle cx="1078" cy="216" r="5" fill="#A5B4FC" />
+  </g>
+  <rect x="64" y="62" width="176" height="30" rx="15" fill="#142B27" stroke="#5ED1B7" stroke-opacity="0.4" />
+  <text x="152" y="82" text-anchor="middle" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#5ED1B7">PSYCHOLOGY ATLAS · v1.2</text>
+  <text x="64" y="146" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="44" font-weight="800" fill="#EDF3F1">Psychology Atlas</text>
+  <text x="456" y="144" font-family="Vazirmatn, Tahoma, Arial, sans-serif" font-size="34" font-weight="700" fill="#5ED1B7">· اطلس روان‌شناسی</text>
+  <text x="64" y="194" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="19" fill="#C4D1D6">Persian-first RTL Learning Platform · Scientific Knowledge Graph · Governed Editorial CMS</text>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">
+    <rect x="64" y="226" width="134" height="32" rx="8" fill="#1A2934" stroke="#2C3E4A" />
+    <text x="131" y="247" text-anchor="middle" fill="#EDF3F1">PostgreSQL 17</text>
+    <rect x="210" y="226" width="142" height="32" rx="8" fill="#1A2934" stroke="#2C3E4A" />
+    <text x="281" y="247" text-anchor="middle" fill="#EDF3F1">Django 5.2 + DRF</text>
+    <rect x="364" y="226" width="136" height="32" rx="8" fill="#1A2934" stroke="#2C3E4A" />
+    <text x="432" y="247" text-anchor="middle" fill="#EDF3F1">Next.js 16.4 RTL</text>
+    <rect x="512" y="226" width="152" height="32" rx="8" fill="#1A2934" stroke="#2C3E4A" />
+    <text x="588" y="247" text-anchor="middle" fill="url(#accent-dark)">WCAG 2.2 AA · CLS 0.00</text>
+  </g>
+</svg>

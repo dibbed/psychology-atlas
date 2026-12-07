@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { faNumber } from "@/lib/fa";
 import { normalizePersianSearch } from "@/lib/text";
 import type { DSMRecordDetail, Disorder, DisorderDetail } from "@/lib/types";
+import PaginationBar from "./ui/PaginationBar";
 
 export default function CompareClient({ initialSlug }: { initialSlug?: string }) {
   const [all, setAll] = useState<Disorder[]>([]);
@@ -15,6 +16,7 @@ export default function CompareClient({ initialSlug }: { initialSlug?: string })
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [comparing, setComparing] = useState(false);
+  const [page, setPage] = useState(1);
   const compareRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -39,6 +41,13 @@ export default function CompareClient({ initialSlug }: { initialSlug?: string })
     if (!q) return all;
     return all.filter(d => normalizePersianSearch(`${d.name_fa} ${d.name_en} ${d.category}`).includes(q));
   }, [all, query]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
+
+  const pageSize = 12;
+  const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page]);
 
   function toggle(slug: string) {
     setSelected(current => {
@@ -94,30 +103,39 @@ export default function CompareClient({ initialSlug }: { initialSlug?: string })
   return (
     <div className="stack">
       <div className="card stack" style={{ gap: 14 }}>
-        <div>
-          <h3>۲ تا ۴ اختلال انتخاب کن</h3>
-          <p className="muted small">{faNumber(selected.length)} اختلال انتخاب شده است.</p>
-        </div>
-        <input className="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجو برای افزودن به مقایسه..." />
-        {loading ? <p className="muted">در حال دریافت اختلالات...</p> : (
-          <div className="compare-picker">
-            {filtered.map(d => (
-              <button
-                key={d.slug}
-                className={`compare-option ${selected.includes(d.slug) ? "selected" : ""}`}
-                onClick={() => toggle(d.slug)}
-              >
-                <span>{d.name_fa || d.name_en}</span>
-                {d.name_en && d.name_en !== d.name_fa && <small className="latin-label">{d.name_en}</small>}
-                <small>{d.category}</small>
-              </button>
-            ))}
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>۲ تا ۴ اختلال انتخاب کن</h3>
+            <p className="muted" style={{ margin: "4px 0 0", fontSize: "var(--font-size-sm)" }}>{faNumber(selected.length)} اختلال انتخاب شده است.</p>
           </div>
-        )}
-        <div className="actions">
-          <button className="button primary" disabled={selected.length < 2 || comparing} onClick={compare}>{comparing ? "در حال مقایسه..." : "ساخت جدول مقایسه"}</button>
-          {selected.length > 0 && <button className="button" onClick={() => { compareRef.current?.abort(); setSelected([]); setItems([]); setDsmItems({}); setError(""); setComparing(false); }}>پاک‌کردن انتخاب‌ها</button>}
+          <div className="actions">
+            <button className="button primary" disabled={selected.length < 2 || comparing} onClick={compare}>{comparing ? "در حال مقایسه..." : "ساخت جدول مقایسه"}</button>
+            {selected.length > 0 && <button className="button" onClick={() => { compareRef.current?.abort(); setSelected([]); setItems([]); setDsmItems({}); setError(""); setComparing(false); }}>پاک‌کردن انتخاب‌ها</button>}
+          </div>
         </div>
+        <input className="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجو برای افزودن به مقایسه..." aria-label="جست‌وجو برای افزودن به مقایسه" />
+        {loading ? <p className="muted">در حال دریافت اختلالات...</p> : (
+          <>
+            <div className="compare-picker" style={{ maxHeight: "none", overflow: "visible" }}>
+              {paged.map(d => (
+                <button
+                  key={d.slug}
+                  type="button"
+                  aria-pressed={selected.includes(d.slug)}
+                  className={`compare-option pa-compare-option ${selected.includes(d.slug) ? "selected" : ""}`}
+                  onClick={() => toggle(d.slug)}
+                >
+                  <strong>{d.name_fa || d.name_en}</strong>
+                  <div className="pa-compare-meta">
+                    {d.name_en && d.name_en !== d.name_fa && <bdi dir="ltr">{d.name_en}</bdi>}
+                    <span className="pa-compare-cat">{d.category}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <PaginationBar page={page} totalItems={filtered.length} pageSize={pageSize} itemLabel="اختلال" onPageChange={setPage} />
+          </>
+        )}
         {error && <p className="error">{error}</p>}
       </div>
 
