@@ -1,5 +1,11 @@
 # Architecture
 
+[Project overview](../README.md) · [Developer guide](DEVELOPMENT.md) · [Design system](ui/DESIGN_SYSTEM.md)
+
+Psychology Atlas separates reading, personal learning and editorial administration so content review and user progress do not interfere with each other. PostgreSQL 17 stores the primary application state.
+
+## Application at a glance
+
 ```text
 Next.js 16.4 App Router UI (Persian RTL · Design Tokens Light/Dark · Self-Hosted Vazirmatn & Inter · Strict CSP)
    ↓ HTTP / JSON (Public Projections + Learner JWT | Same-Origin Cookie/MFA/CSRF Admin CMS Rewrites)
@@ -11,6 +17,16 @@ Django ORM
    ↓
 PostgreSQL 17 (primary, fail-closed)  |  SQLite (explicit DB_ENGINE=sqlite override for isolated CI/demos)
 ```
+
+## How the application fits together
+
+| Layer | Responsibility |
+| --- | --- |
+| Public atlas | Search, reference reading and graph exploration of eligible published records |
+| Learner workspace | Account-scoped notes, bookmarks, practice, plans, sessions and educational feedback |
+| Editorial CMS | Authorized revisions, scientific review, provenance, rights, publication and audit |
+| Django services and ORM | Server-side business rules, authorization, transactions and persistence |
+| PostgreSQL | Primary data, constraints, concurrency and recovery; SQLite is an explicit isolated fixture option |
 
 ## Important Boundaries
 

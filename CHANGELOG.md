@@ -2,6 +2,13 @@
 
 All notable changes to Psychology Atlas. This project follows Semantic Versioning; a version listed here is not released until an authorized tag and GitHub Release exist.
 
+## [Unreleased]
+
+### Documentation
+
+- Reorganized the repository landing page around the product, screenshots, Persian and English learner guides, and clear feedback paths. Added role-based setup, developer, operations and release-readiness guides, plus an index of historical evidence.
+- Clarified active security maintenance, source-release versus deployment status, and safe isolated demo and database recovery instructions. No application or schema change is implied by these documentation updates.
+
 ## [1.2.0] — 2026-12-07 (UI/UX Redesign, Design System, Typography & Performance Overhaul)
 
 ### Added

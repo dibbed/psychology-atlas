@@ -1,6 +1,6 @@
 # Engineering decisions
 
-This document describes observable design trade-offs, not a claim about who wrote individual lines of code.
+This document describes observable design trade-offs, not a claim about who wrote individual lines of code. For local setup and test commands, see the [developer guide](DEVELOPMENT.md).
 
 | Decision | Rationale and trade-off |
 | --- | --- |
@@ -9,8 +9,10 @@ This document describes observable design trade-offs, not a claim about who wrot
 | Persian-first search | Arabic/Persian character variants support practical lookup without changing stored scientific names. Ranking and alias visibility require regression coverage. |
 | Stable slugs and scientific references | Content can be linked and updated without depending on database IDs. Public projections must respect scientific and rights boundaries. |
 | Separate editorial and public state | Drafts and review actions should not accidentally become public content. The publication path must explicitly validate and preserve history. |
+| Semantic themes and local typography | Shared color tokens and locally hosted Persian/Latin fonts help maintain readability across the atlas and CMS; legacy surfaces still need verification in both themes. |
+| Shareable search and pagination | URL-backed DSM filters and page state make navigation recoverable; debounced history updates and cancellation reduce stale requests. |
 
-Evidence: [architecture](ARCHITECTURE.md), [search implementation](../backend/atlas/search_utils.py), [migration guide](POSTGRESQL_MIGRATION.md), [CI](../.github/workflows/ci.yml). For actual phase outcomes, see [historical records](README-history.md).
+Evidence: [architecture](ARCHITECTURE.md), [search implementation](../backend/atlas/search_utils.py), [migration guide](POSTGRESQL_MIGRATION.md), [CI](../.github/workflows/ci.yml). For release-specific outcomes, see [frontend QA](ui/FRONTEND_QA_v1.2.0.md), [release readiness](RELEASE_READINESS.md) and [historical records](HISTORY.md).
 
 ## Review criteria
 

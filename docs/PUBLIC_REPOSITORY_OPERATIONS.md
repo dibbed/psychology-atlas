@@ -4,7 +4,7 @@ This document records the maintenance and security baseline for the public GitHu
 
 ## Repository intent
 
-The repository is public for portfolio, technical review, and project transparency. It is **not open-source software**. No open-source license is granted; publication on GitHub does not grant general reuse, modification, redistribution, sublicensing, or derivative-work rights beyond permissions necessarily provided by GitHub's platform terms.
+The repository is public for portfolio, technical review, and project transparency. Start with the [project overview](../README.md) and [feedback guide](../CONTRIBUTING.md). It is **not open-source software**. No open-source license is granted; publication on GitHub does not grant general reuse, modification, redistribution, sublicensing, or derivative-work rights beyond permissions necessarily provided by GitHub's platform terms.
 
 ## Main-branch workflow
 
@@ -74,7 +74,7 @@ Expected repository-level controls:
 
 ## Releases
 
-Version releases should be tagged only after the release commit is merged into `main` and the release gate is green. Release notes should summarize user-visible behavior, architecture changes, validation, scientific/data-integrity constraints, and known limitations.
+Source-code milestone releases should be tagged only after the release commit is merged into `main` and required CI and security checks pass. Production deployment, governed publication and destructive privacy operations remain separately gated. See [release readiness](RELEASE_READINESS.md). Release notes should summarize user-visible behavior, architecture changes, validation, scientific/data-integrity constraints and known limitations. Preserve prior release tags and dated evidence.
 
 ## Scientific and educational guardrails
 
