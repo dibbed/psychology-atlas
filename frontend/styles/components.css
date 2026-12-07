@@ -259,12 +259,18 @@ button.tab,
   background: var(--bg);
   border-bottom: 1px solid var(--border);
   position: sticky;
-  top: 65px;
+  top: var(--pa-header-h, 123px);
   z-index: 15;
   overflow-x: auto;
   scrollbar-width: thin;
   mask-image: linear-gradient(to left, black calc(100% - 18px), transparent 100%);
   -webkit-mask-image: linear-gradient(to left, black calc(100% - 18px), transparent 100%);
+}
+
+@media (max-width: 760px) {
+  .tabs {
+    top: var(--pa-header-h, 117px);
+  }
 }
 
 /* Compare workspace: clean item typography & zero half-cut inner row */

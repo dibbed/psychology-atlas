@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { DSM_TYPE_LABELS, dsmTypeLabel, faNumber } from "@/lib/dsm";
 import type { DSMDisplayType, DSMOverview, DSMPaginatedRecords } from "@/lib/types";
 
+const DSM_PAGE_SIZE = 24;
+
 const FILTER_TYPES: DSMDisplayType[] = [
   "diagnosis",
   "clinical_attention",
@@ -43,7 +45,7 @@ export default function DSMExplorer({
     if (displayType !== "all") params.set("type", displayType);
     if (chapter !== "all") params.set("chapter", chapter);
     params.set("page", String(page));
-    params.set("page_size", "24");
+    params.set("page_size", String(DSM_PAGE_SIZE));
     return `/dsm/records/?${params.toString()}`;
   }, [chapter, displayType, page, query]);
 
@@ -163,7 +165,7 @@ export default function DSMExplorer({
 
           <div className="dsm-pagination">
             <button className="button" disabled={!data.previous || page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>صفحه قبل</button>
-            <span>صفحه {faNumber(page)} از {faNumber(Math.max(1, Math.ceil(data.count / 36)))}</span>
+            <span>صفحه {faNumber(page)} از {faNumber(Math.max(1, Math.ceil(data.count / DSM_PAGE_SIZE)))}</span>
             <button className="button" disabled={!data.next} onClick={() => setPage(value => value + 1)}>صفحه بعد</button>
           </div>
         </>

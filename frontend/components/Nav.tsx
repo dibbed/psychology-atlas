@@ -60,6 +60,20 @@ export default function Nav() {
   const [loggedIn, setLoggedIn] = useState(false);
   const atlasRef = useRef<HTMLDetailsElement>(null);
   const mobileRef = useRef<HTMLDetailsElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty("--pa-header-h", `${h}px`);
+    };
+    syncHeight();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pathname]);
   useEffect(() => {
     const sync = () => setLoggedIn(hasToken());
     sync();
@@ -103,7 +117,7 @@ export default function Nav() {
     }
   }
 
-  return <header className="nav site-nav site-header">
+  return <header ref={headerRef} className="nav site-nav site-header">
     <a className="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
     <div className="shell site-nav-main">
       <Link href="/" className="brand site-brand" aria-label="اطلس روان‌شناسی، خانه"><span className="site-brand-symbol" aria-hidden="true"><BrandMark /></span><span>اطلس <em>روان‌شناسی</em></span></Link>
