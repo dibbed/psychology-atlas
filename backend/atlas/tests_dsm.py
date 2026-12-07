@@ -294,7 +294,8 @@ class DSMMasterImportTests(TestCase):
         self.assertGreaterEqual(graph.json()["meta"]["relation_counts"]["hierarchy"], 1)
         self.assertEqual(graph.json()["meta"]["relation_counts"]["nearby"], 1)
 
-        study = self.client.get("/api/dsm/study-kit/")
+        with self.assertNumQueries(3):
+            study = self.client.get("/api/dsm/study-kit/")
         self.assertEqual(study.status_code, 200)
         self.assertEqual(study.json()["stats"]["glossary_terms"], 1)
         self.assertEqual(study.json()["stats"]["self_test_questions"], 2)

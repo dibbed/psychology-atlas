@@ -271,7 +271,11 @@ def dsm_study_kit(request):
     corpus = _active_corpus()
     if not corpus:
         return Response({"detail": "DSM MASTER هنوز وارد نشده است."}, status=404)
-    records = list(public_dsm_records(corpus).filter(is_active=True).only("self_test", "exam_tip", "display_type"))
+    records = list(
+        public_dsm_records(corpus)
+        .filter(is_active=True)
+        .values("self_test", "exam_tip", "display_type")
+    )
     glossary = corpus.metadata.get("واژه‌نامه_مطالعاتی", {})
     return Response({
         "glossary": glossary if isinstance(glossary, dict) else {},
@@ -280,9 +284,9 @@ def dsm_study_kit(request):
         "urgent_warnings": corpus.urgent_warnings,
         "stats": {
             "records": len(records),
-            "diagnoses": sum(1 for row in records if row.display_type == DSMRecord.DisplayType.DIAGNOSIS),
-            "self_test_questions": sum(len(row.self_test) for row in records if isinstance(row.self_test, list)),
-            "exam_tips": sum(1 for row in records if row.exam_tip),
+            "diagnoses": sum(1 for row in records if row["display_type"] == DSMRecord.DisplayType.DIAGNOSIS),
+            "self_test_questions": sum(len(row["self_test"]) for row in records if isinstance(row["self_test"], list)),
+            "exam_tips": sum(1 for row in records if row["exam_tip"]),
             "glossary_terms": len(glossary) if isinstance(glossary, dict) else 0,
         },
     })
