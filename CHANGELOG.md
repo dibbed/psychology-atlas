@@ -4,6 +4,12 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+### Verification
+
+- Added registry-wide CMS API boundary tests for every content kind and governance resource, covering MFA, view-only restrictions, malformed proposals, missing domain permissions, denied audit events and unchanged record counts.
+- Extended the synthetic PostgreSQL restore rehearsal with before/after snapshot markers and measured local recovery intervals. Production RPO/RTO and approval gates remain unverified.
+- Added the production acceptance workstream with explicit remaining per-operation, staging, accessibility, scientific, rights and privacy criteria.
+
 ### Documentation
 
 - Reorganized the repository landing page around the product, screenshots, Persian and English learner guides, and clear feedback paths. Added role-based setup, developer, operations and release-readiness guides, plus an index of historical evidence.
