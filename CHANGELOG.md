@@ -20,6 +20,12 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 - 2026-12-07 — Isolated Homepage overview count fetching into `<AtlasNumbersSection />` `<Suspense>` in `frontend/app/page.tsx`, added fixed-geometry `<HomeStudyEntry />` skeleton placeholders, viewport-stabilizing `#main-content` rules, and `scrollbar-gutter: stable` — dropping Homepage **CLS from `0.62–1.00` to `0.00`** and **LCP from `388 ms` to `165 ms`** (`100/100/100/100` Desktop & Mobile Lighthouse audits).
 - 2026-12-07 — Optimized `dsm_study_kit()` (`backend/atlas/dsm_views.py`) to project fields with `.values("self_test", "exam_tip", "display_type")`, cutting SQL query count on `/api/dsm/study-kit/` from **`441` to `3`** while preserving identical JSON contracts and `public_dsm_records` rights filtering (guarded by `assertNumQueries(3)` in `backend/atlas/tests_dsm.py`).
 
+### Fixed
+
+- 2026-12-07 — Restored shareable DSM page and filter state, handled duplicate search parameters and missing public DSM data, and kept keyboard focus during pagination.
+- 2026-12-07 — Preserved study-plan context after sign-in and kept the public shell usable when browser storage is unavailable.
+- 2026-12-07 — Added keyboard operation to chronology tabs, restored public landmark focus, improved mobile concept reflow and Brain Atlas label size, and added a focused 320px CMS regression check.
+
 ## [1.1.0] — 2026-12-06 (PostgreSQL 17 Primary Database Migration & Hardening)
 
 ### Changed

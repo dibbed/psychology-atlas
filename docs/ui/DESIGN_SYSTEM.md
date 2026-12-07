@@ -67,9 +67,9 @@ Every foreground/surface pairing is computationally verified (`>= 4.5:1` for bod
 
 - **Self-Hosted Open Fonts (`frontend/app/fonts/`):**
   - **Persian Primary:** `Vazirmatn Variable` (SIL OFL 1.1, WOFF2 variable weights `100–900`, loaded via `next/font/local` with zero external CDN requests — preserves `font-src 'self' data:` CSP).
-  - **English / Scientific Code / Diagnostic Keys:** `Inter Variable` (SIL OFL 1.1, WOFF2 variable weights `100–900`, `unicode-range` scoped cleanly via `@font-face` / `next/font/local` variables `--font-persian` and `--font-latin`).
+  - **Latin text:** Inter Variable uses the local Latin WOFF2 through `--font-latin`. The browser requests it when needed. Vazirmatn uses `--font-persian` and is preloaded.
   - **Monospace Tokens / Clinical Codes:** `"JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace` inside `<bdi dir="ltr">` with `font-variant-numeric: tabular-nums`.
-- **Minimum Font Floor:** Global hard minimum of **`0.75rem` (`12px`)** across all tags, captions, badges, tables, and hints — eliminating all `10px–11px` illegible Persian micro-text found in v1.1.0.
+- **Small text.** Use `--font-size-xs` (`0.75rem`) as the minimum design token for captions, badges, tables, and hints. Verify the computed size on legacy domain components.
 - **Line Height & Measure:**
   - Persian prose: `line-height: 1.78` (`var(--leading-prose)`), `letter-spacing: 0` (mandatory for connected Arabic/Persian glyphs), `max-inline-size: 66ch` (`var(--measure-prose)`).
   - Display headings: `H1` standardized cleanly to `clamp(1.75rem, 1.35rem + 1.45vw, 2.5rem)` (`28px–40px`, `line-height: 1.32`); `H2` `clamp(1.375rem, 1.18rem + 0.7vw, 1.75rem)`; `H3` `1.2rem`; Body `1rem` (`16px`) / Long-form Reader `1.0625rem` (`17px`).
@@ -80,8 +80,8 @@ Every foreground/surface pairing is computationally verified (`>= 4.5:1` for bod
 
 - **Spatial Rhythm:** `4px` base grid (`4, 8, 12, 16, 24, 32, 48, 64px`), container width `--shell-max: 1240px` (`--shell-gutter: clamp(1rem, 3vw, 2rem)`).
 - **Strict Logical CSS Properties:** Use `margin-inline-start`, `padding-inline`, `border-inline-start`, `inset-inline-end` instead of left/right physical overrides; wrap English terms, ICD/DSM codes, URLs, and emails in `<bdi dir="ltr">`.
-- **WCAG 2.2 AA Touch Targets (`2.5.8`):** Minimum **`44px` (`2.75rem`)** block height / tap area for primary nav controls, theme toggle, action buttons, mobile drawer triggers, form inputs, pagination buttons, and segmented filter tabs (`40px` desktop dense CMS action bar exception only when `4px` clearance gap holds, targeting `44px` wherever possible).
-- **Focus Visibility (`2.4.11`):** High-contrast double focus ring `outline: 2px solid var(--focus-ring); outline-offset: 2px` on `:focus-visible`, with `scroll-padding-top: 84px` so sticky headers never obscure focused anchors.
+- **Target size.** The design system aims for 44 CSS px on common controls. WCAG 2.2 AA criterion 2.5.8 sets a 24 CSS px minimum with documented exceptions. [W3C Target Size Minimum](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+- **Visible focus.** Focus rings use `--focus-ring`. The skip targets and scrollable tabs use inset outlines so the indicators stay visible at the edges. Anchor scrolling uses the measured public header height. [W3C Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
 
 ---
 

@@ -76,6 +76,8 @@ Most psychology study platforms act as isolated encyclopedias or disconnected qu
 | ![Concepts Atlas](docs/images/concepts.png) | ![Knowledge Graph](docs/images/map.png) |
 | *Concepts browser (`/concepts`) showing taxonomy filters, flashcards, and paginated concept links.* | *Cross-domain Knowledge Graph (`/map`) with path discovery across clinical, conceptual, neuroanatomical, and historical records.* |
 
+[Concepts at 320px with Persian category labels](docs/images/concepts-mobile.png)
+
 *Screenshots captured locally from the `v1.2.0` production Next.js + Django stack backed by PostgreSQL 17 populated with canonical public datasets and pinned Brain/Assessment publication packages, with zero private accounts or PII shown.*
 
 ---
@@ -84,9 +86,9 @@ Most psychology study platforms act as isolated encyclopedias or disconnected qu
 
 Details and verified token contrast matrices are documented in [Design System Specification](docs/ui/DESIGN_SYSTEM.md) and [v1.2.0 Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md):
 
-- **Three-Layer CSS Token Architecture (`frontend/styles/tokens.css`, `components.css`):** Primitive -> Semantic -> Component tokens supporting **Warm Parchment Daylight Reading Mode** (default `[data-theme="light"]`, `#F7F5F0` / `#FFFFFF` / `#0F5E56`) and **Calm Mineral Ink Dark Mode** (`[data-theme="dark"]`, `#0D151B` / `#131F28` / `#5ED1B7`) with pre-paint hydration (zero FOUC).
-- **Self-Hosted SIL OFL 1.1 Fonts (`frontend/app/fonts/`):** `Vazirmatn Variable` (`46.3 KB`) for Persian prose and `Inter Variable` (`48.3 KB`) for Latin/clinical terms loaded via `next/font/local` with zero external CDN requests.
-- **Measured Performance & Core Web Vitals:** Homepage streaming `<Suspense>` isolation + skeleton geometry eliminated initial CLS (`0.62–1.00` -> **`0.00`**) and cut LCP (`388 ms` -> **`165 ms`**), achieving **`100 / 100 / 100 / 100`** on Desktop and Mobile Lighthouse audits; `/api/dsm/study-kit/` query count dropped from **`441` -> `3`**.
+- **Reading themes.** The warm parchment and dark mineral palettes share semantic design tokens. The browser applies the saved or system theme before rendering.
+- **Bilingual typography.** Vazirmatn and Inter are self-hosted. Vazirmatn is preloaded for Persian reading, and Inter loads when Latin text needs it.
+- **Frontend verification.** The v1.2.0 review records browser coverage, keyboard and reflow checks, and local performance measurements. [Frontend QA report](docs/ui/FRONTEND_QA_v1.2.0.md)
 
 ---
 
@@ -183,6 +185,8 @@ npm run dev -- --hostname 127.0.0.1
 ```
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000) and toggle between Light Paper and Dark Ink reading modes cleanly from the header. Keep `backend/.env`, `.sqlite3`, `.local-runtime/`, and credentials untracked, and match browser/backend hostnames (`127.0.0.1` vs `localhost`) for CMS session/CSRF cookies.
+
+The demo seed covers the core atlas and learner activities. The DSM reference and chronology require separately provisioned source data. The optional curated commands above populate the Brain Atlas and Assessments on the disposable database.
 
 ---
 
