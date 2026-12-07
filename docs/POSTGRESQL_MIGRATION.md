@@ -2,6 +2,10 @@
 
 Psychology Atlas uses **PostgreSQL 17** (`DB_ENGINE=postgresql` with `psycopg` v3) as its primary application database. Missing or unreachable PostgreSQL settings fail closed rather than silently falling back to SQLite. Isolated SQLite mode remains strictly opt-in (`DB_ENGINE=sqlite` and `SQLITE_PATH`) for CI and disposable test scripts.
 
+[Getting started](GETTING_STARTED.md) · [Local operations](LOCAL_OPERATIONS.md) · [Release readiness](RELEASE_READINESS.md)
+
+This is a maintenance and migration guide, not a production approval. A fresh local demo does not need a canonical database transfer.
+
 ## 1. Local & Production Environment Configuration
 
 Configure `backend/.env` using `backend/.env.example`:
@@ -35,10 +39,11 @@ powershell -ExecutionPolicy Bypass -File scripts\pg_local.ps1 -Action backup
    .\.venv\Scripts\python.exe manage.py migrate_sqlite_to_postgres --source data\psychology_atlas.sqlite3 --apply --report ..\.local-runtime\pg_migration_report.json
    ```
    `migrate_sqlite_to_postgres` validates source integrity/foreign keys, enforces schema & migration parity (`132` migrations across `201` managed tables), refuses duplicate imports into populated PostgreSQL targets, transfers all rows atomically (`SET CONSTRAINTS ALL DEFERRED` -> `IMMEDIATE`), synchronizes PostgreSQL `pg_get_serial_sequence` cursors, and checks normalized per-table SHA-256 digests and all `369` validated foreign keys.
-4. **Re-verify parity independently at any time:**
+4. **Re-verify parity against the same source snapshot before accepting cutover:**
    ```powershell
    .\.venv\Scripts\python.exe manage.py migrate_sqlite_to_postgres --source data\psychology_atlas.sqlite3 --verify-only
    ```
+   Exact source/target parity is expected immediately after transfer. Legitimate writes after cutover change the target; do not overwrite or reverse them simply to obtain matching digests.
 5. **Analyze PostgreSQL statistics and rehearse dump/restore:**
    - Run `ANALYZE` against the migrated PostgreSQL database and test `pg_dump -Fc` + `pg_restore --exit-on-error --single-transaction` against a disposable database (`scripts\pg_local.ps1 -Action restore -BackupFile <dump> -TargetDb <temp_db>`), then clean up with `-Action drop-db`.
 
@@ -46,6 +51,6 @@ powershell -ExecutionPolicy Bypass -File scripts\pg_local.ps1 -Action backup
 
 Because the canonical SQLite database (`backend/data/psychology_atlas.sqlite3`) and pre-migration snapshot remain untouched:
 
-1. Create a pre-rollback PostgreSQL `pg_dump` backup (`scripts\pg_local.ps1 -Action backup`) if any post-cutover writes must be preserved for audit.
+1. Stop or quiesce application writers and create a verified pre-rollback PostgreSQL `pg_dump` backup (`scripts\pg_local.ps1 -Action backup`). Identify and reconcile post-cutover writes before switching engines; the old SQLite snapshot does not contain them.
 2. Explicitly set `DB_ENGINE=sqlite` and `SQLITE_PATH=./data/psychology_atlas.sqlite3` in `backend/.env` (restoring from the pre-migration verified backup if needed), or restore an earlier PostgreSQL dump into a clean target database.
-3. Verify `python manage.py check --fail-level WARNING` and application health endpoints before resuming traffic.
+3. Verify `python manage.py check --fail-level WARNING`, schema state, data integrity and application health endpoints before resuming traffic. Test the rollback in a disposable environment first; preserve both data histories and obtain explicit authorization before a live cutover.
