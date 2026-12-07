@@ -18,6 +18,12 @@
 
 ---
 
+[Visual tour](#visual-tour) · [Local setup](#quick-start-windows--powershell) · [Usage and rights](#usage-notice--third-party-attribution)
+
+![Actual local Psychology Atlas home screen](docs/images/home.png)
+
+*Existing v1.0.0 local screenshot; no hosted public learner demo is offered. Educational content only, not a clinical tool. The repository is a technical showcase; no open-source code license is granted.*
+
 ## Table of Contents
 
 - [Why Psychology Atlas](#-why-psychology-atlas)
@@ -48,10 +54,6 @@ Most psychology study sites act as isolated encyclopedias or disconnected quiz b
 ---
 
 ## Visual Tour
-
-<p align="center">
-  <img src="docs/images/home.png" alt="Psychology Atlas home page in Persian RTL" width="820" />
-</p>
 
 | Explorer | Knowledge Graph |
 |---|---|
@@ -272,3 +274,6 @@ Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release prepar
 This public repository is provided as a **technical showcase and portfolio reference**. **No open-source license is granted.** No public permission to copy, modify, redistribute, sublicense, or create derivative works from this codebase is granted beyond rights inherent in GitHub's Terms of Service; contact the repository owner for explicit written permission.
 
 Third-party scientific datasets retain their original licenses, including adapted **Foundational Model of Anatomy (FMA)** data (**CC BY 4.0**) and **CBIG** cortical network metadata (**MIT**). See [Third-Party Notices](docs/research/brain/v0.9.2c/THIRD_PARTY_NOTICES.md), [Brain Dataset](docs/research/brain/v0.9.2c/README.md), and [Assessments Dataset](docs/research/assessments/v0.9.4/README.md).
+
+
+[Start here: use cases, examples and limitations](docs/START_HERE.md)
