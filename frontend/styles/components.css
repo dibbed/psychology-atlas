@@ -651,3 +651,42 @@ button.tab,
     display: none;
   }
 }
+
+/* In-page DSM reference navigation; native fragment links preserve history and
+   the measured header scroll offset, including on narrow RTL viewports. */
+.dsm-contents {
+  min-inline-size: 0;
+  display: grid;
+  gap: 12px;
+}
+.dsm-contents h2 {
+  font-size: 1.125rem;
+  margin: 0;
+}
+.dsm-contents ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.dsm-contents li { min-inline-size: 0; }
+.dsm-contents a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dsm-contents a:hover { border-color: var(--accent-border); }
+.dsm-page :is(#dsm-classification, #dsm-explorer, #dsm-chapters, #dsm-reading-guide, #dsm-provenance, #dsm-sources) {
+  scroll-margin-block-start: 12px;
+  min-inline-size: 0;
+}
+.dsm-page :is(#dsm-classification, #dsm-explorer, #dsm-chapters, #dsm-reading-guide, #dsm-provenance, #dsm-sources):focus-visible {
+  outline-offset: -3px;
+}

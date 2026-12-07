@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { GraphPathResult, KnowledgeGraphNode } from "@/lib/types";
+import { verificationStatusLabel } from "./ScientificMeta";
 
 const edgeLabels: Record<string, string> = {
   brain_part_of: "جزء از کل آناتومی · ساختاری",
@@ -95,6 +96,15 @@ function pathEdgeLabel(kind: string) {
   return kind.replaceAll("_", " ");
 }
 
+function safeSourceUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function GraphPathFinder({ nodes, initialFrom }: { nodes: KnowledgeGraphNode[]; initialFrom?: string }) {
   const options = useMemo(() => [...nodes].sort((a, b) => a.label.localeCompare(b.label, "fa")), [nodes]);
   const [from, setFrom] = useState(initialFrom && nodes.some(node => node.id === initialFrom) ? initialFrom : nodes[0]?.id || "");
@@ -142,46 +152,72 @@ export default function GraphPathFinder({ nodes, initialFrom }: { nodes: Knowled
   }
 
   return (
-    <section className="card graph-path-finder stack">
+    <section className="card graph-path-finder stack" aria-labelledby="graph-path-heading">
       <div>
         <div className="meta">مسیر میان گره‌ها</div>
-        <h3>دو گره را انتخاب کن و کوتاه‌ترین مسیر واقعی را پیدا کن.</h3>
+        <h3 id="graph-path-heading">دو گره را انتخاب کن و کوتاه‌ترین مسیر واقعی را پیدا کن.</h3>
         <p className="muted">مسیر فقط از رابطه‌های ثبت‌شدهٔ اطلس ساخته می‌شود؛ رابطه و زنجیرهٔ پیوندها، علت یا تشخیص را اثبات نمی‌کنند. پیوندهای ساختاریِ مرجع DSM و جزء از کل آناتومی میان‌بُر مسیر مفهومی نیستند.</p>
       </div>
-      <div className="graph-path-controls">
+      <form className="graph-path-controls" onSubmit={event => { event.preventDefault(); void findPath(); }}>
         <label>
-          <span>شروع</span>
-          <select className="filter-select" value={from} disabled={loading} onChange={event => { setFrom(event.target.value); setResult(null); setError(""); }}>
+          <span id="graph-path-from-label">شروع</span>
+          <select aria-labelledby="graph-path-from-label" className="filter-select" value={from} disabled={loading} onChange={event => { setFrom(event.target.value); setResult(null); setError(""); }}>
             {options.map(node => <option value={node.id} key={node.id}>{node.label} · {nodeTypeLabels[node.type] || node.type}</option>)}
           </select>
         </label>
         <label>
-          <span>پایان</span>
-          <select className="filter-select" value={to} disabled={loading} onChange={event => { setTo(event.target.value); setResult(null); setError(""); }}>
+          <span id="graph-path-to-label">پایان</span>
+          <select aria-labelledby="graph-path-to-label" className="filter-select" value={to} disabled={loading} onChange={event => { setTo(event.target.value); setResult(null); setError(""); }}>
             {options.map(node => <option value={node.id} key={node.id}>{node.label} · {nodeTypeLabels[node.type] || node.type}</option>)}
           </select>
         </label>
-        <button className="button primary" onClick={findPath} disabled={loading}>{loading ? "در حال محاسبه..." : "پیدا کردن مسیر"}</button>
+        <button className="button primary" type="submit" disabled={loading}>{loading ? "در حال محاسبه..." : "پیدا کردن مسیر"}</button>
+      </form>
+      <div role="status" className="pa-sr-only">
+        {loading ? "در حال محاسبهٔ مسیر…" : result?.found ? `${result.hops?.toLocaleString("fa-IR")} رابطه در مسیر پیدا شد.` : ""}
       </div>
       {error && <div className="error-state" role="alert"><p>{error}</p></div>}
       {result && !result.found && <div className="empty-relation" role="status">بین این دو گره در نقشهٔ فعلی مسیری پیدا نشد.</div>}
       {result?.found && (
         <div className="graph-path-result">
           <div className="graph-path-summary"><strong>{result.hops?.toLocaleString("fa-IR")}</strong><span>رابطه در کوتاه‌ترین مسیر</span></div>
-          <div className="graph-path-chain">
-            {result.nodes.map((node, index) => (
-              <div className="graph-path-step" key={node.id}>
-                <Link href={node.href}><span>{node.label}</span><small>{nodeTypeLabels[node.type] || node.type}</small></Link>
-                {index < result.edges.length && (
-                  <div className="graph-path-edge">
-                    {result.edges[index].traversal_direction === "reverse"
-                      ? `حرکت معکوس روی رابطه: ${pathEdgeLabel(result.edges[index].kind)}`
-                      : pathEdgeLabel(result.edges[index].kind)}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <ol className="graph-path-chain" aria-label="گره‌ها و رابطه‌های مسیر به‌ترتیب">
+            {result.nodes.map((node, index) => {
+              const edge = result.edges[index];
+              return (
+                <li className="graph-path-step" key={node.id}>
+                  <Link href={node.href}><span>{node.label}</span><small>{nodeTypeLabels[node.type] || node.type}</small></Link>
+                  {edge && (
+                    <div className="graph-path-edge">
+                      <strong>{edge.traversal_direction === "reverse"
+                        ? `حرکت معکوس روی رابطه: ${pathEdgeLabel(edge.kind)}`
+                        : pathEdgeLabel(edge.kind)}</strong>
+                      {edge.explanation && <p>{edge.explanation}</p>}
+                      {!!edge.sources?.length ? (
+                        <details className="graph-path-sources">
+                          <summary>منابع این رابطه ({edge.sources.length.toLocaleString("fa-IR")})</summary>
+                          <ul>
+                            {edge.sources.map((source, sourceIndex) => {
+                              const url = safeSourceUrl(source.url);
+                              const title = source.title || source.organization || "منبع بدون عنوان";
+                              return (
+                                <li key={source.id ?? sourceIndex}>
+                                  {url ? <a href={url} target="_blank" rel="noopener noreferrer">{title}</a> : <span>{title}</span>}
+                                  {source.organization && source.organization !== title && <small>{source.organization}</small>}
+                                  <small>{verificationStatusLabel(source.verification_status || "")}</small>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {edge.sources_truncated && <small>فهرست منابع در پاسخ عمومی محدود شده است.</small>}
+                        </details>
+                      ) : <small>در پاسخ عمومی، منبعی برای این پیوند نمایش داده نشده است.</small>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         </div>
       )}
     </section>
