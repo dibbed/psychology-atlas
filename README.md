@@ -1,14 +1,23 @@
 <div align="center">
 
-# Psychology Atlas · اطلس روان‌شناسی
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg" />
+  <img src="docs/images/banner-light.svg" alt="Psychology Atlas · اطلس روان‌شناسی — Persian-first RTL Learning Platform & Knowledge Graph" width="900" />
+</picture>
 
-**A Persian-first, right-to-left (RTL) interactive learning platform, knowledge graph, and governed editorial CMS connecting psychological science across clinical disorders, concepts, therapies, neuroscience, assessments, and active study workflows.**
+<br />
 
 [![CI](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml/badge.svg)](https://github.com/dibbed/psychology-atlas/actions/workflows/codeql.yml)
 [![Latest GitHub Release](https://img.shields.io/github/v/release/dibbed/psychology-atlas)](https://github.com/dibbed/psychology-atlas/releases)
-![Version](https://img.shields.io/badge/version-1.1.0-0f766e)
-![Stack](https://img.shields.io/badge/stack-Django%205.2%20%7C%20Next.js%2016.4-1e293b)
+![Version](https://img.shields.io/badge/version-1.2.0-0F5E56)
+![Database](https://img.shields.io/badge/PostgreSQL-17-336791)
+![Stack](https://img.shields.io/badge/stack-Django%205.2%20%7C%20Next.js%2016.4-1E293B)
+
+# Psychology Atlas · اطلس روان‌شناسی
+
+**A Persian-first, right-to-left (RTL) interactive learning platform, knowledge graph, and governed editorial CMS connecting psychological science across clinical disorders, DSM MASTER structures, concepts, therapies, neuroanatomy, assessments, and active spaced-repetition study workflows.**
 
 *اطلس روان‌شناسی یک وب‌اپ آموزشی فارسی و راست‌به‌چپ برای مطالعهٔ پیوسته، کاوش گراف دانش، تمرین فعال و مدیریت علمی نسخه‌مند مفاهیم و داده‌های روان‌شناسی است.*
 
@@ -20,27 +29,27 @@
 
 ## Table of Contents
 
-- [Why Psychology Atlas](#-why-psychology-atlas)
-- [Visual Tour](#-visual-tour)
-- [Core Capabilities](#-core-capabilities)
-- [Architecture & Security Boundaries](#-architecture--security-boundaries)
-- [Technology Stack & System Requirements](#-technology-stack--system-requirements)
-- [Repository Structure](#-repository-structure)
-- [Quick Start (Windows / PowerShell)](#-quick-start-windows--powershell)
-- [Database Migrations, Backups & Recovery](#-database-migrations-backups--recovery)
-- [Admin Authentication & MFA](#-admin-authentication--mfa)
-- [Testing, CI & Quality Assurance](#-testing-ci--quality-assurance)
-- [Documentation Navigation](#-documentation-navigation)
-- [v1.1.0 Maturity & External Release Gates](#-v110-maturity--external-release-gates)
-- [Usage Notice & Third-Party Attribution](#-usage-notice--third-party-attribution)
+- [Why Psychology Atlas](#why-psychology-atlas)
+- [Visual Tour](#visual-tour)
+- [Design System & Accessibility (`v1.2.0`)](#design-system--accessibility-v120)
+- [Core Capabilities](#core-capabilities)
+- [Architecture & Security Boundaries](#architecture--security-boundaries)
+- [Technology Stack & System Requirements](#technology-stack--system-requirements)
+- [Quick Start (Windows / PowerShell)](#quick-start-windows--powershell)
+- [Database Migrations, Backups & Recovery](#database-migrations-backups--recovery)
+- [Admin Authentication & MFA](#admin-authentication--mfa)
+- [Testing, CI & Quality Assurance](#testing-ci--quality-assurance)
+- [Documentation Navigation](#documentation-navigation)
+- [v1.2.0 Maturity & External Release Gates](#v120-maturity--external-release-gates)
+- [Usage Notice & Third-Party Attribution](#usage-notice--third-party-attribution)
 
 ---
 
 ## Why Psychology Atlas
 
-Most psychology study sites act as isolated encyclopedias or disconnected quiz banks. Psychology Atlas models psychological knowledge as an **interconnected, provenance-backed learning system** with strict lifecycle separation:
+Most psychology study platforms act as isolated encyclopedias or disconnected quiz banks. Psychology Atlas models psychological knowledge as an **interconnected, provenance-backed learning system** with strict lifecycle separation:
 
-1. **Persian-first RTL scholarship:** Native `dir="rtl"` typography, `fa-IR` formatting, bilingual scientific terminology, and Arabic/Persian orthographic normalization in search (`search_variants`) without altering underlying scientific identifiers.
+1. **Persian-first RTL scholarship:** Self-hosted `Vazirmatn Variable` & `Inter Variable` typography (`font-src 'self' data:`), Warm Parchment Daylight Reading + Calm Mineral Ink Dark modes, `>= 12px` minimum legibility floor, `fa-IR` formatting, and Persian orthographic search normalization (`search_variants`) without altering underlying scientific identifiers.
 2. **Evidence and rights before visibility:** Public readers fail closed whenever source attribution is archived, scientific review is incomplete, or material/translation rights are restricted or expired.
 3. **Strict lifecycle isolation:** Public projections, private editorial drafts/manifests (`P00–P21`), and personal learner study/SRS/case attempts are isolated at the API, session, and data layers so editorial experimentation never mutates canonical public content or learner history.
 4. **Honest scientific boundaries:** Where published hierarchy or rights data are partial (such as Brain Atlas functional associations or restricted psychological assessments), the platform records `not_established` or `unknown` explicitly instead of fabricating claims.
@@ -50,15 +59,34 @@ Most psychology study sites act as isolated encyclopedias or disconnected quiz b
 ## Visual Tour
 
 <p align="center">
-  <img src="docs/images/home.png" alt="Psychology Atlas home page in Persian RTL" width="820" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/home.png" />
+    <img src="docs/images/home.png" alt="Psychology Atlas home page in Persian RTL with instant search and 6 domain pathways" width="880" />
+  </picture>
 </p>
 
-| Explorer | Knowledge Graph |
+| Disorders Catalog (Paginated + Chapter Rail) | Editorial Disorder Reader (`66ch` Measure) |
 |---|---|
-| ![Concepts Atlas](docs/images/concepts.png) | ![Interactive Knowledge Graph](docs/images/map.png) |
-| *Concepts browser (`/concepts`) showing active concepts, SRS flashcards, and semantic links.* | *Knowledge Graph (`/map`) with path tracing across clinical, conceptual, neuroanatomical, and historical domains.* |
+| ![Disorders Explorer](docs/images/disorders.png) | ![Disorder Detail Reader](docs/images/disorder-reader.png) |
+| *Disorders browser (`/disorders`) featuring DSM chapter navigation, grid/compact switcher, and paginated catalog navigation.* | *Disorder reader (`/disorders/acute-stress-disorder`) isolating `66ch` study prose alongside contextual tabs and non-clinical scope notice.* |
 
-*Screenshots captured locally from the `v1.0.0` production Next.js + Django stack backed by a disposable SQLite database populated with `seed_mvp` and the pinned Brain/Assessment publication packages (`publish_curated_brain`, `publish_curated_assessments`). They do not include private accounts or claim production deployment.*
+| Concepts Explorer | Interactive Knowledge Graph |
+|---|---|
+| ![Concepts Atlas](docs/images/concepts.png) | ![Knowledge Graph](docs/images/map.png) |
+| *Concepts browser (`/concepts`) showing taxonomy filters, flashcards, and paginated concept links.* | *Cross-domain Knowledge Graph (`/map`) with path discovery across clinical, conceptual, neuroanatomical, and historical records.* |
+
+*Screenshots captured locally from the `v1.2.0` production Next.js + Django stack backed by PostgreSQL 17 populated with canonical public datasets and pinned Brain/Assessment publication packages, with zero private accounts or PII shown.*
+
+---
+
+## Design System & Accessibility (`v1.2.0`)
+
+Details and verified token contrast matrices are documented in [Design System Specification](docs/ui/DESIGN_SYSTEM.md) and [v1.2.0 Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md):
+
+- **Three-Layer CSS Token Architecture (`frontend/styles/tokens.css`, `components.css`):** Primitive -> Semantic -> Component tokens supporting **Warm Parchment Daylight Reading Mode** (default `[data-theme="light"]`, `#F7F5F0` / `#FFFFFF` / `#0F5E56`) and **Calm Mineral Ink Dark Mode** (`[data-theme="dark"]`, `#0D151B` / `#131F28` / `#5ED1B7`) with pre-paint hydration (zero FOUC).
+- **Self-Hosted SIL OFL 1.1 Fonts (`frontend/app/fonts/`):** `Vazirmatn Variable` (`46.3 KB`) for Persian prose and `Inter Variable` (`48.3 KB`) for Latin/clinical terms loaded via `next/font/local` with zero external CDN requests.
+- **Measured Performance & Core Web Vitals:** Homepage streaming `<Suspense>` isolation + skeleton geometry eliminated initial CLS (`0.62–1.00` -> **`0.00`**) and cut LCP (`388 ms` -> **`165 ms`**), achieving **`100 / 100 / 100 / 100`** on Desktop and Mobile Lighthouse audits; `/api/dsm/study-kit/` query count dropped from **`441` -> `3`**.
 
 ---
 
@@ -68,28 +96,24 @@ Most psychology study sites act as isolated encyclopedias or disconnected quiz b
 
 | Domain | Routes | Highlights & Data Boundaries |
 |---|---|---|
-| **Disorders & DSM Explorer** | `/disorders`, `/disorders/[slug]`, `/compare`, `/dsm`, `/dsm/[masterId]` | Canonical disorder pages paired with structural DSM MASTER records, chapter/classification filters, side-by-side comparison, differential notes, and source links. |
-| **Concepts & Cognitive Distortions** | `/concepts`, `/concepts/[slug]`, `/cognitive-distortions` | Simple and academic definitions, examples/counterexamples, recognition cues, common confusions, related neighborhoods, and interactive cognitive distortion identification practice. |
-| **Brain Atlas & Neuroscience** | `/brain`, `/brain/[slug]` | Curated anatomical entities, sourced child-to-parent `brain_part_of` hierarchy links, external identifiers (FMA/UBERON/Allen/RDoC), and standalone CBIG network metadata with no fabricated functional claims. |
-| **Assessments Atlas** | `/assessments`, `/assessments/[slug]` | Educational metadata catalog for instrument families, editions, language forms, contextual findings, and explicit copyright/translation-rights status (no questionnaire delivery or diagnostic scoring). |
+| **Disorders & DSM Explorer** | `/disorders`, `/disorders/[slug]`, `/compare`, `/dsm`, `/dsm/[masterId]` | Paginated disorder catalog (`grid`/`compact`), DSM MASTER structural explorer, side-by-side comparison, differential notes, and source citations. |
+| **Concepts & Cognitive Distortions** | `/concepts`, `/concepts/[slug]`, `/cognitive-distortions` | Simple and academic definitions, examples/counterexamples, recognition cues, common confusions, related neighborhoods, and distortion identification practice. |
+| **Brain Atlas & Neuroscience** | `/brain`, `/brain/[slug]` | Curated anatomical entities, sourced child-to-parent `brain_part_of` hierarchy links, external identifiers (FMA/UBERON/Allen/RDoC), and standalone CBIG network metadata with no fabricated claims. |
+| **Assessments Atlas** | `/assessments`, `/assessments/[slug]` | Educational metadata catalog for instrument families, editions, language forms, contextual findings, and explicit copyright/translation-rights status. |
 | **Therapies, History & Timeline** | `/therapies`, `/techniques/[slug]`, `/psychologists`, `/theories`, `/timeline` | Evidence-linked therapies and clinical techniques alongside historical figures, theoretical schools, and precision-aware chronology events. |
 | **Knowledge Graph & Search** | `/map`, `/search` | Cross-domain node/edge explorer with shortest-path discovery and unified Persian/English search across public rights-cleared records. |
 
 ### Active Learning & Personal Workspace
 
 - **Spaced Repetition & Quizzes (`/flashcards`, `/quizzes`):** Server-authoritative SRS scheduling queues, daily challenges, and quiz evaluation.
-- **Branching Clinical Cases & Analytics (`/cases`, `/case-analytics`):** Deterministic, revision-pinned branching educational cases where in-progress attempts stay anchored to their exact started `CaseRevision`, paired with server-side analytics (`analytics_version=1`).
-- **Study Planning, Blocks & Focus Mode (`/study`, `/study/plans`, `/study/session/[id]`):** Personalized exam/general study plans, weekday capacity modeling, deterministic StudyBlock scheduling, explainable Recommendations V2 (`/api/study/recommendations/`), and Today Command Center focus sessions.
-- **Personal Knowledge Management (`/notes`, `/saved`, `/dashboard`):** Strictly owner-scoped (`request.user`) notes, bookmarks, and learning progress tracking isolated from anonymous and cross-user access.
+- **Branching Clinical Cases & Analytics (`/cases`, `/case-analytics`):** Deterministic, revision-pinned branching educational cases paired with server-side analytics (`analytics_version=1`).
+- **Study Planning, Blocks & Focus Mode (`/study`, `/study/plans`, `/study/session/[id]`):** Personalized exam/general study plans, weekday capacity modeling, deterministic StudyBlock scheduling, explainable Recommendations V2, and Today Command Center focus sessions.
+- **Personal Knowledge Management (`/notes`, `/saved`, `/dashboard`):** Strictly owner-scoped (`request.user`) notes, bookmarks, and learning progress tracking.
 
 ### Admin CMS & Scientific Governance (`/admin-console`)
 
-- **Role-Based Capabilities & Auth:** Capability-gated management console covering **188 ready capabilities** across **90 content kinds** and **104 governance resource types**, secured by password + TOTP/recovery MFA (`django-otp` / `django-two-factor-auth`), revocable `AdminSession` records, session-bound CSRF, and MFA + session binding on Django Admin (`/admin/`).
-- **Editorial & Review Workflows:** Isolated revision drafts with server `ETag` (`If-Match`) optimistic concurrency, three-way field conflict detection, configurable `solo_owner` / `two_person` scientific & source review queues, and append-only decision logs.
-- **Source & Rights Governance:** Structured bibliographic records (`SourceReference`), successor mapping (`SourceSuccessor`), and scope/expiry-aware material rights enforced identically in publication preflight and public readers.
-- **Multi-Domain Publication & Withdrawal:** Preflight validation digests, immutable frozen manifests, independent conflict-checked reviewer attestations, atomic domain activation (`CMS_PUBLICATION_TARGET`), withdrawal/reinstatement receipts, and shared `PublicGraphGeneration` cache invalidation.
-- **Portable Citation Transfer v2 & Privacy Ops:** Versioned `claim-context-v2` import/export packages across Quizzes, Flashcards, Daily Challenges, and Distortion Practice; purpose-bound privacy reads/exports, legal holds, atomic erasure workers, and restore suppression manifests (`reconcile_privacy_suppressions`) kept fail-closed until policy sign-off.
-- **Operations & Auditability:** Durable background worker/job leases (`cms_worker`), study support diagnostics without learner history tampering, versioned settings (`SystemNotice`, review deadlines, transfer limits, privacy retention) with preview/rollback, and bounded CSV/JSON audit exports.
+- **Role-Based Capabilities & Auth:** Capability-gated console covering **188 ready capabilities** across **90 content kinds** and **104 governance resource types**, secured by password + TOTP/recovery MFA (`django-otp` / `django-two-factor-auth`), revocable `AdminSession` tokens, session-bound CSRF, and MFA + session binding on Django Admin (`/admin/`).
+- **Editorial, Review, Publication & Privacy:** Revision drafts (`If-Match` ETag), three-way conflict detection, `solo_owner`/`two_person` queues, source & material rights governance, frozen manifests, portable citation transfer v2, purpose-bound privacy ops (`CMS_PRIVACY_ERASE_ENABLED=0` by default), background worker leases (`cms_worker`), and bounded audit exports.
 
 ---
 
@@ -97,8 +121,8 @@ Most psychology study sites act as isolated encyclopedias or disconnected quiz b
 
 ```mermaid
 flowchart LR
-    PublicUI["Next.js 16.4 Public & Learner UI<br/>(Persian RTL · CSP · no-store CMS)"] --> PublicAPI["Django REST Public API<br/>(/api/ · Versioned JWT · AllowAny Projections)"]
-    CmsUI["Next.js /admin-console<br/>(Persian RTL · Same-Origin Rewrites)"] --> CmsAPI["Django CMS API & /admin/<br/>(/api/admin/ · MFA + AdminSession + CSRF)"]
+    PublicUI["Next.js 16.4 Public & Learner UI<br/>(Persian RTL · Light/Dark Tokens · Strict CSP)"] --> PublicAPI["Django REST Public API<br/>(/api/ · Versioned JWT · AllowAny Projections)"]
+    CmsUI["Next.js /admin-console<br/>(Persian RTL · Same-Origin Rewrites · no-store)"] --> CmsAPI["Django CMS API & /admin/<br/>(/api/admin/ · MFA + AdminSession + CSRF)"]
     PublicAPI --> PubGate["PublicRights & Review Gate<br/>(Fail-Closed Redaction)"]
     CmsAPI --> PolicyLock["policy_lock & Capability RBAC<br/>(ETag / Audit / Worker Leases)"]
     PubGate --> ORM["Django 5.2 ORM"]
@@ -106,12 +130,9 @@ flowchart LR
     ORM --> DB["PostgreSQL 17 (primary) or explicit SQLite override"]
 ```
 
-Key architectural invariants documented in [Architecture](docs/ARCHITECTURE.md) and [Engineering Decisions](docs/ENGINEERING.md):
-
 - **Dual auth isolation:** Public/learner endpoints use JWT (`VersionedJWTAuthentication` with single-query erasure-suppression checking); CMS and Django Admin strictly enforce cookie-based `AdminSession`, MFA verification (`OTPMiddleware`), and origin-bound CSRF.
-- **Schema safety on startup:** `CMSIntegrationMiddleware` fails closed with HTTP `503 DATABASE_SCHEMA_OUTDATED` and pending migration diagnostics when started against an unmigrated database instead of leaking raw `OperationalError` 500s or auto-migrating silently.
-- **Notice rate isolation:** `/api/system-notice/` uses an independent `NoticeRateThrottle` bucket (`DRF_NOTICE_RATE`) so layout notice fetches never exhaust the anonymous API throttle.
-- **Security headers:** [next.config.ts](frontend/next.config.ts) enforces `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Cache-Control: no-store` on `/admin-console/*`.
+- **Schema safety on startup:** `CMSIntegrationMiddleware` fails closed with HTTP `503 DATABASE_SCHEMA_OUTDATED` instead of silently auto-migrating or exposing raw `OperationalError` 500s.
+- **Security headers:** [next.config.ts](frontend/next.config.ts) enforces `Content-Security-Policy` (`font-src 'self' data:`, `style-src 'self' 'unsafe-inline'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Cache-Control: no-store` on `/admin-console/*`.
 
 ---
 
@@ -119,41 +140,16 @@ Key architectural invariants documented in [Architecture](docs/ARCHITECTURE.md) 
 
 | Layer | Verified Stack | Notes / Versions |
 |---|---|---|
-| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `djangorestframework-simplejwt >=5.3,<6` (`PyJWT >=2.15.1,<3`), `django-cors-headers >=4.4,<5`, `python-dotenv >=1.2.4,<2`, `psycopg[binary] >=3.2,<4` |
+| **Backend** | Python · Django · DRF | Python `3.12+`, `Django >=5.2.17,<6`, `djangorestframework >=3.18.3,<4`, `PyJWT >=2.15.1,<3`, `psycopg[binary] >=3.2,<4` |
 | **Admin MFA** | OTP & 2FA | `django-two-factor-auth[phonenumberslite]==1.18.1`, `django-otp==1.7.3` |
-| **Frontend** | Next.js · React · TypeScript | `next 16.4.6` (Turbopack), `react 19.3`, `typescript ^5.7.0`, `lucide-react`, Node.js `>=20.9` (`22` tested in CI) |
-| **Database** | PostgreSQL 17 (primary) | PostgreSQL `17` (`DB_ENGINE=postgresql` default, fail-closed without silent fallback); explicit `DB_ENGINE=sqlite` (`IMMEDIATE` mode) for isolated demos/CI; schema `0087_w14_privacy_erase_retention` (`201` managed tables) |
-
----
-
-## Repository Structure
-
-```text
-psychology-atlas/
-├── backend/
-│   ├── atlas/                 # Models, migrations (0001..0087), public APIs, CMS modules, audits & tests
-│   │   └── management/commands/  # seed_mvp, import_dsm_master, publish_curated_*, cms_worker, cms_release_gate
-│   ├── config/                # Django settings.py, urls.py, wsgi.py
-│   ├── .env.example           # Safe configuration template
-│   └── requirements.txt       # Python backend dependencies
-├── frontend/
-│   ├── app/                   # Next.js App Router pages (public atlas, study center, /admin-console)
-│   ├── components/            # Public RTL components & modular CMS UI components
-│   ├── lib/                   # Typed API clients (api.ts, cms.ts, cmsDomains.ts, assessment.ts)
-│   └── next.config.ts         # CSP, security headers & same-origin /api/admin/ rewrites
-├── scripts/                   # Model inventory checks, PG QA runner, Playwright CMS & a11y harnesses
-├── docs/                      # Architecture, recovery runbooks, dataset dossiers, handoffs & release notes
-├── .github/workflows/         # CI (10 jobs), CodeQL (python & js/ts), Dependabot & Dependency Review
-├── CHANGELOG.md               # Repository change history
-├── PROJECT_SPEC.md            # Product specification and domain invariants
-└── BUILD_MANIFEST.json        # Machine-readable build & verification manifest (v1.1.0)
-```
+| **Frontend** | Next.js · React · TypeScript | `next 16.4.6`, `react 19.3`, `typescript ^5.7.0`, `lucide-react`, self-hosted `Vazirmatn` & `Inter` WOFF2 |
+| **Database** | PostgreSQL 17 (primary) | PostgreSQL `17` (`DB_ENGINE=postgresql` default, fail-closed); explicit `DB_ENGINE=sqlite` for isolated CI/demos; schema `0087_w14_privacy_erase_retention` (`201` tables) |
 
 ---
 
 ## Quick Start (Windows / PowerShell)
 
-Primary local and production deployments run on **PostgreSQL 17** (`backend/.env.example`, managed via [pg_local.ps1](scripts/pg_local.ps1) and documented in [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md)). For a **quick clean disposable demo** without setting up PostgreSQL first, explicitly opt into `$env:DB_ENGINE = "sqlite"` as shown below:
+Primary deployments run on **PostgreSQL 17** (`backend/.env.example`, managed via [pg_local.ps1](scripts/pg_local.ps1) and [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md)). For a **quick clean disposable demo** without setting up PostgreSQL first, explicitly opt into `$env:DB_ENGINE = "sqlite"`:
 
 ### 1. Configure & Start the Backend (Terminal 1)
 
@@ -186,32 +182,28 @@ $env:NEXT_PUBLIC_API_URL = "http://127.0.0.1:8000/api"
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to browse disorders, concepts, knowledge graph, brain anatomy, assessments, and study tools.
-
-> **Important Configuration Notes:** Keep environment files (`backend/.env`), `.sqlite3` databases, `.local-runtime/`, and credentials untracked. Primary runtime configuration defaults to **PostgreSQL 17** (`DB_ENGINE=postgresql` in [backend/.env.example](backend/.env.example)) and fails closed when `POSTGRES_*` variables are incomplete or unreachable (use `DB_ENGINE=sqlite` only for isolated demo/CI fixtures). Keep browser origin and Django origin hostnames aligned (`127.0.0.1` or `localhost`) so session/CSRF cookies match, and keep `CMS_PRIVACY_ERASE_ENABLED=0` / `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0`.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) and toggle between Light Paper and Dark Ink reading modes cleanly from the header. Keep `backend/.env`, `.sqlite3`, `.local-runtime/`, and credentials untracked, and match browser/backend hostnames (`127.0.0.1` vs `localhost`) for CMS session/CSRF cookies.
 
 ---
 
 ## Database Migrations, Backups & Recovery
 
-- **PostgreSQL 17 primary workflow:** Configure `backend/.env` for PostgreSQL 17 (`POSTGRES_DB=psychology_atlas`, `POSTGRES_TEST_DB=test_psychology_atlas`), manage the local loopback cluster and verified `pg_dump`/`pg_restore` backups with [pg_local.ps1](scripts/pg_local.ps1), and follow [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md).
-- **Never delete, flush, or blindly re-seed an existing canonical database.** When migrating an existing canonical SQLite snapshot into PostgreSQL, preserve the original file read-only, create an online SHA-256-verified backup first, apply `manage.py migrate --noinput`, and run `manage.py migrate_sqlite_to_postgres --source ... --apply` + `--verify-only` to validate all `201` tables, sequences, and `369` foreign keys.
-- **Migration graph:** Schema state spans `0001_initial` through `0087_w14_privacy_erase_retention` (`201` managed runtime tables).
+- **PostgreSQL 17 primary workflow:** Configure `backend/.env` (`POSTGRES_DB=psychology_atlas`, `POSTGRES_TEST_DB=test_psychology_atlas`), manage backups with [pg_local.ps1](scripts/pg_local.ps1), and follow [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md).
+- **Never delete, flush, or blindly re-seed an existing canonical database.** Migrate canonical SQLite snapshots safely with `manage.py migrate_sqlite_to_postgres --source ... --apply` + `--verify-only` (`201` tables, sequences, and `369` foreign keys).
 
 ---
 
 ## Admin Authentication & MFA
 
-- Navigate to `/admin-console` on the matching host (`http://127.0.0.1:3000/admin-console`). An unauthenticated `GET /api/admin/me/` returning `403 UNAUTHENTICATED` is expected behavior before sign-in so the console renders the login screen.
-- **First-time TOTP enrollment:** Enter username/password, follow the enrollment link (`/account/two_factor/setup/`), confirm the TOTP device, and finish session binding (`/api/admin/auth/complete/`).
-- **Django Admin (`/admin/`):** Requires **both** verified MFA and an active CMS `AdminSession`; direct login loops without an `AdminSession` fail closed with `403 CMS_SESSION_REQUIRED`.
-- **Offline Owner Recovery:** Use `manage.py changepassword` and `manage.py cms_recover_owner --user-id <id> --reason <ticket> --identity-verified` on a backed-up database; see [Development & Recovery Guide](docs/README.md) and [Target-Account Recovery Architecture](docs/cms-account-recovery.md).
+- Navigate to `/admin-console` on the matching host (`http://127.0.0.1:3000/admin-console`). Initial unauthenticated `GET /api/admin/me/` returning `403 UNAUTHENTICATED` is expected so the MFA login flow renders.
+- **TOTP enrollment:** Enter credentials, open `/account/two_factor/setup/`, confirm TOTP, and click `/api/admin/auth/complete/`.
+- **Django Admin (`/admin/`):** Requires both verified MFA and an active `AdminSession`.
 
 ---
 
 ## Testing, CI & Quality Assurance
 
-All automated checks run via [GitHub Actions CI](.github/workflows/ci.yml) and [CodeQL](.github/workflows/codeql.yml) across SQLite, PostgreSQL 17, Next.js build/typecheck, headless Chromium E2E, and PR Dependency Review:
+Automated checks run via [GitHub Actions CI](.github/workflows/ci.yml) and [CodeQL](.github/workflows/codeql.yml) across SQLite, PostgreSQL 17, Next.js build/typecheck, headless Chromium E2E, and PR Dependency Review:
 
 ```powershell
 # Backend static checks & test suite (PostgreSQL 17 default or explicit DB_ENGINE=sqlite)
@@ -230,40 +222,32 @@ node --experimental-strip-types app/assessments/assessment.selfcheck.mjs
 npm run build
 ```
 
-Historical browser reports and per-milestone verification logs belong in `docs/` rather than duplicating volatile counts here; see [P22 Release Handoff](docs/v1.0-p22-release-handoff.md) and [Acceptance Evidence Ledger](docs/v1.0-p20-acceptance-evidence-ledger.md).
-
 ---
 
 ## Documentation Navigation
 
 | Document | Purpose |
 |---|---|
+| [v1.2.0 Release Notes](docs/RELEASE_NOTES_v1.2.0.md) | UI/UX redesign, Light/Dark tokens, typography, CLS & DSM query performance overhaul (`1.2.0`) |
+| [Design System Specification](docs/ui/DESIGN_SYSTEM.md) | Three-layer palette, contrast verification matrix, bilingual RTL scale & component rules |
+| [v1.2.0 UI/UX Baseline Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md) | Evidence-based baseline findings (`CLS`, micro-typography, viewport & IA matrix) |
 | [v1.1.0 Release Notes](docs/RELEASE_NOTES_v1.1.0.md) | PostgreSQL 17 primary database migration, asset hardening, and rollback guide (`1.1.0`) |
 | [v1.0.0 Release Notes](docs/RELEASE_NOTES_v1.0.0.md) | Baseline `1.0.0` feature summary, upgrade notes, and external gate boundaries |
 | [Security Policy](SECURITY.md) | Supported versions, trust boundaries, scope, and private vulnerability reporting |
-| [Application Security Audit Report](docs/security/SECURITY_AUDIT_v1.0.0.md) | Comprehensive `v1.0.0` security audit, remediations (`SEC-01`–`SEC-05`), and threat/verification links |
-| [Development & Canonical Recovery Guide](docs/README.md) | Developer commands, canonical SQLite recovery, MFA setup, and admin troubleshooting |
-| [Architecture](docs/ARCHITECTURE.md) | Service boundaries, ORM isolation, and public vs. editorial separation |
-| [Engineering Decisions](docs/ENGINEERING.md) | Key technical trade-offs and contributor review expectations |
+| [Application Security Audit Report](docs/security/SECURITY_AUDIT_v1.0.0.md) | Comprehensive `v1.0.0` security audit, remediations (`SEC-01`–`SEC-05`), and threat links |
+| [Development & Canonical Recovery Guide](docs/README.md) | Developer commands, canonical recovery, MFA setup, and admin troubleshooting |
+| [Architecture](docs/ARCHITECTURE.md) | Service boundaries, design system layering, and public vs. editorial separation |
+| [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md) | Primary PostgreSQL runtime, SQLite transfer, `pg_dump`/`pg_restore`, and rollback procedure |
 | [P22 Release Handoff & Rollback Runbook](docs/v1.0-p22-release-handoff.md) | Release checklist, verification ledger, and rollback procedure |
 | [Acceptance Evidence Ledger](docs/v1.0-p20-acceptance-evidence-ledger.md) | Full `A01–A48` and `OP01–OP34` acceptance coverage matrix |
-| [PostgreSQL 17 Migration Guide](docs/POSTGRESQL_MIGRATION.md) | Primary PostgreSQL runtime, SQLite transfer, `pg_dump`/`pg_restore`, and rollback procedure |
-| [Target-Account Recovery (P14.04)](docs/cms-account-recovery.md) | Verified-channel recovery adapter contract and security invariants |
-| [Public Repository Operations](docs/PUBLIC_REPOSITORY_OPERATIONS.md) | Protected branch rules, CI gates, CodeQL, and Dependabot configuration |
-| [Contributing Guide](CONTRIBUTING.md) | Workflow, safety rules, and verification expectations for contributors |
 | [Changelog](CHANGELOG.md) | Chronological release and fix history |
-| [Product Specification](PROJECT_SPEC.md) | Detailed behavioral contracts across v0.5–v1.0.0 |
-| [Historical Reference Archive](docs/README-history.md) | Archived pre-v1.0 public README & historical feature documentation |
+| [Product Specification](PROJECT_SPEC.md) | Detailed behavioral contracts across `v0.5–v1.2.0` |
 
 ---
 
-## v1.1.0 Maturity & External Release Gates
+## v1.2.0 Maturity & External Release Gates
 
-Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release preparation are integrated on `main` (`0087_w14_privacy_erase_retention`, `201` managed tables). **Source-code milestone status** (`W22-02` / GitHub Releases) is distinct from **production deployment and clinical/scientific/legal approval** (`W22-03` / `cms_release_gate`, which intentionally fails closed until real operational, legal, and scientific gates close):
-
-- Production owner MFA identity provisioning (`G01`) & HTTPS/TLS/secrets/CSRF configuration (`G02`)
-- Target supervised worker & private artifact storage adapters (`G03`), shared multi-instance cache topology (`G04`), and representative backup/restore + RPO/RTO verification (`G08`)
-- Independent scientific/rights sign-off (`G05`), privacy retention & Legal Hold policy approval (`G06`), target publication authorization (`G07`), production SLA monitoring (`G10`), non-Chrome browser matrix acceptance, and explicit human rollout authorization (`G12`)
+Engineering milestones **`P00–P21`**, **`v1.1.0` PostgreSQL 17 primary migration**, and **`v1.2.0` UI/UX & performance overhaul** are integrated on `main`. **Source-code milestone status** (`GitHub Releases`) remains distinct from **production deployment and clinical/scientific/legal approval** (`cms_release_gate`, which intentionally fails closed until real external operational, legal, and scientific gates `G01–G12` close).
 
 ---
 
@@ -271,4 +255,5 @@ Engineering milestones **`P00–P21`** (`22/23`) and **`W22-01`** release prepar
 
 This public repository is provided as a **technical showcase and portfolio reference**. **No open-source license is granted.** No public permission to copy, modify, redistribute, sublicense, or create derivative works from this codebase is granted beyond rights inherent in GitHub's Terms of Service; contact the repository owner for explicit written permission.
 
-Third-party scientific datasets retain their original licenses, including adapted **Foundational Model of Anatomy (FMA)** data (**CC BY 4.0**) and **CBIG** cortical network metadata (**MIT**). See [Third-Party Notices](docs/research/brain/v0.9.2c/THIRD_PARTY_NOTICES.md), [Brain Dataset](docs/research/brain/v0.9.2c/README.md), and [Assessments Dataset](docs/research/assessments/v0.9.4/README.md).
+- Fonts: `Vazirmatn Variable` & `Inter Variable` bundled cleanly under the **SIL Open Font License 1.1** (`frontend/app/fonts/VAZIRMATN-OFL-1.1.txt`, `frontend/app/fonts/INTER-OFL-1.1.txt`).
+- Scientific datasets retain their original licenses, including adapted **Foundational Model of Anatomy (FMA)** data (**CC BY 4.0**) and **CBIG** cortical network metadata (**MIT**). See [Third-Party Notices](docs/research/brain/v0.9.2c/THIRD_PARTY_NOTICES.md), [Brain Dataset](docs/research/brain/v0.9.2c/README.md), and [Assessments Dataset](docs/research/assessments/v0.9.4/README.md).

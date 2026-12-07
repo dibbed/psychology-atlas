@@ -2,6 +2,24 @@
 
 All notable changes to Psychology Atlas. This project follows Semantic Versioning; a version listed here is not released until an authorized tag and GitHub Release exist.
 
+## [1.2.0] — 2026-12-07 (UI/UX Redesign, Design System, Typography & Performance Overhaul)
+
+### Added
+
+- 2026-12-07 — Implemented a three-layer CSS design-token system (`frontend/styles/tokens.css`, `frontend/styles/components.css`) supporting **Warm Parchment Daylight Reading Mode** (default `[data-theme="light"]`) and **Calm Mineral Ink Dark Mode** (`[data-theme="dark"]`) with zero-flicker pre-paint theme initialization in `frontend/app/layout.tsx` and accessible `<ThemeToggle />` controls in `frontend/components/Nav.tsx` and `frontend/components/cms/CmsShell.tsx`.
+- 2026-12-07 — Self-hosted SIL OFL 1.1 `Vazirmatn Variable` and `Inter Variable` `.woff2` fonts in `frontend/app/fonts/` loaded via `next/font/local` with zero external CDN requests (`font-src 'self' data:` CSP preserved).
+- 2026-12-07 — Added reusable `<PaginationBar />` (`frontend/components/ui/PaginationBar.tsx`) across overgrown index directories (`/disorders`, `/concepts`, `/therapies`, `/psychologists`, `/theories`, `/timeline`, `/compare`), inline search form + quick query chips + 6-domain pathway grid + geometric SVG Brand Mark & Knowledge Constellation on `/`, balanced two-column Auth showcase with show/hide password toggle (`/login`, `/register`), and design documentation (`docs/ui/UI_UX_AUDIT_v1.2.0.md`, `docs/ui/DESIGN_SYSTEM.md`, `docs/RELEASE_NOTES_v1.2.0.md`, light/dark SVG repository banners).
+
+### Changed
+
+- 2026-12-07 — Replaced hardcoded dark hex surfaces across `frontend/app/globals.css`, `frontend/app/redesign.css`, `frontend/app/admin-console/cms.css`, and `backend/atlas/templates/two_factor/_base.html` with semantic tokens (fixing `/map` dark node card contrast, unifying fluid `H1` scales, elevating minimum typography to `>= 12px` globally, raising interactive hit targets toward `44px`, wrapping `/admin-console` cards in a multi-column grid with a single-row scrollable mobile sidebar ribbon, and translating `"جدیدترین anchor"` -> `"جدیدترین ثبت"` in `CategoryList.tsx`).
+- 2026-12-07 — Refactored `README.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `PROJECT_SPEC.md`, and `BUILD_MANIFEST.json` to `1.2.0` with updated screenshots (`docs/images/`) and theme-aware GitHub banners.
+
+### Performance
+
+- 2026-12-07 — Isolated Homepage overview count fetching into `<AtlasNumbersSection />` `<Suspense>` in `frontend/app/page.tsx`, added fixed-geometry `<HomeStudyEntry />` skeleton placeholders, viewport-stabilizing `#main-content` rules, and `scrollbar-gutter: stable` — dropping Homepage **CLS from `0.62–1.00` to `0.00`** and **LCP from `388 ms` to `165 ms`** (`100/100/100/100` Desktop & Mobile Lighthouse audits).
+- 2026-12-07 — Optimized `dsm_study_kit()` (`backend/atlas/dsm_views.py`) to project fields with `.values("self_test", "exam_tip", "display_type")`, cutting SQL query count on `/api/dsm/study-kit/` from **`441` to `3`** while preserving identical JSON contracts and `public_dsm_records` rights filtering (guarded by `assertNumQueries(3)` in `backend/atlas/tests_dsm.py`).
+
 ## [1.1.0] — 2026-12-06 (PostgreSQL 17 Primary Database Migration & Hardening)
 
 ### Changed
