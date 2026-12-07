@@ -1,8 +1,10 @@
 # Psychology Atlas Product Spec
 
+For the product overview, see [README](README.md). For current user-facing guidance and development workflows, see the [documentation index](docs/README.md). This specification preserves versioned behavioral contracts; dated sections describe their original implementation scope, not necessarily the currently published dataset or deployment status.
+
 ## Current implementation: v1.2.0 — UI/UX Redesign, Design System, Typography & Performance Overhaul (on v1.1.0 PostgreSQL 17 baseline)
 
-The `v1.2.0` release introduces a three-layer CSS design-token architecture (`frontend/styles/tokens.css`, `frontend/styles/components.css`) supporting Warm Parchment Daylight Reading Mode (default) and Calm Mineral Ink Dark Mode, self-hosted SIL OFL 1.1 `Vazirmatn Variable` + `Inter Variable` fonts (`next/font/local`, strict CSP safe), `>= 12px` typography floor, unified heading scale, directory pagination, balanced Auth cards, multi-column Admin CMS overview, Homepage `CLS: 0.00` rendering, and `3`-query `/api/dsm/study-kit/` execution (down from `441`). UI/UX specifications are recorded in [Design System](docs/ui/DESIGN_SYSTEM.md), [Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md), and [v1.2.0 Release Notes](docs/RELEASE_NOTES_v1.2.0.md). All `v1.1.0` PostgreSQL 17 storage invariants and `v1.0.0` governance/security boundaries remain unchanged.
+The `v1.2.0` release introduces a three-layer CSS design-token architecture (`frontend/styles/tokens.css`, `frontend/styles/components.css`) supporting Warm Parchment Daylight Reading Mode (default) and Calm Mineral Ink Dark Mode, self-hosted SIL OFL 1.1 `Vazirmatn Variable` + `Inter Variable` fonts (`next/font/local`, strict CSP safe), `>= 12px` typography floor, unified heading scale, directory pagination, balanced Auth cards, multi-column Admin CMS overview, homepage CLS of 0.000 in the recorded local Lighthouse runs, and `3`-query `/api/dsm/study-kit/` execution (down from `441`). UI/UX specifications are recorded in [Design System](docs/ui/DESIGN_SYSTEM.md), [Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md), and [v1.2.0 Release Notes](docs/RELEASE_NOTES_v1.2.0.md). All `v1.1.0` PostgreSQL 17 storage invariants and `v1.0.0` governance/security boundaries remain unchanged.
 
 ## Prior implementation: v1.1.0 — PostgreSQL 17 Primary Runtime & Hardening (on v1.0.0 baseline)
 
@@ -12,11 +14,13 @@ The v0.7 Clinical Case line, v0.8 Study Planning/Blocks/Recommendations V2/Sessi
 
 ### v0.9–v1.0.0 implemented boundaries
 
+The Brain and Assessments figures below describe the reviewed publication packages and historical validation scope, not a claim that every package is published in the canonical database. The canonical Assessments dataset is empty pending authorization; see [release readiness](docs/RELEASE_READINESS.md).
+
 - Brain: 87 reviewed anatomical identities, 70 sourced primary hierarchy links, seven separate network definitions, 50 aliases and 94 external identifiers. Zero network memberships or functional associations are published. The hierarchy is partial; no coordinate, image, mesh, localization or Brain→Concept claim is fabricated.
 - Assessments: four instrument families, five exact versions, six language forms, two separate study contexts and two contextual findings. Six access records retain three unknown permissions, two official questionnaire public-domain scopes and one restricted scope. Display translations and validation publications do not establish translation authorization.
 - `/brain`, `/brain/[slug]`, `/assessments` and `/assessments/[slug]` provide Persian-first read-only browsing. Public API routes, Search and Graph reuse active/reviewed/provenance gates. The only new graph edges are sourced child-to-parent `brain_part_of`; Assessment nodes remain isolated.
 - Additive migrations through `0087_w14_privacy_erase_retention` preserve existing domains and learner history. Controlled publication is explicit, hash-pinned, atomic, conflict-aware and verified on repeat.
-- Admin CMS (`/admin-console`, `/api/admin/`) enforces MFA, revocable `AdminSession` tokens, 188 ready capabilities across 90 content kinds and 104 governance resource types, explicit ETag/optimistic concurrency, source/rights decisions, frozen publication plans, and fail-closed privacy/erasure/retention gates (`CMS_PRIVACY_ERASE_ENABLED=0`, `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0` until external legal/DPO policy approval). Official release tagging and production deployment remain subject to external gates `G01–G12`.
+- Admin CMS (`/admin-console`, `/api/admin/`) enforces MFA, revocable `AdminSession` tokens, 188 ready capabilities across 90 content kinds and 104 governance resource types, explicit ETag/optimistic concurrency, source/rights decisions, frozen publication plans, and fail-closed privacy/erasure/retention gates (`CMS_PRIVACY_ERASE_ENABLED=0`, `CMS_PRIVACY_RETENTION_ENFORCEMENT_ENABLED=0` until external legal/DPO policy approval). Production deployment, governed publication and destructive privacy operations remain subject to the applicable external gates `G01–G12`; source-code milestone releases are separate.
 
 Psychology Atlas is an interactive educational system for psychology students. It should behave as a connected learning system, not as a psychology blog and not as a diagnostic product.
 

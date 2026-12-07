@@ -1,6 +1,6 @@
 # Security Policy
 
-> **Educational & Clinical Safety Notice:** Psychology Atlas (`v1.0.0`) is an educational study and scientific-governance platform. It is **not** a medical device, diagnostic service, psychological scoring engine, or substitute for qualified clinical care.
+> **Educational & Clinical Safety Notice:** Psychology Atlas is an educational study and scientific-governance platform. It is **not** a medical device, diagnostic service, psychological scoring engine, or substitute for qualified clinical care.
 
 ---
 
@@ -8,10 +8,11 @@
 
 | Version / Branch | Security Support Status | Notes |
 |---|---|---|
-| `v1.0.0` / `main` | **Supported (Active)** | Receives security fixes, dependency updates, CodeQL analysis, and regression verification via protected pull requests. |
-| `< 1.0.0` (`v0.9.x`, historical tags) | Unsupported | Preserved strictly for git traceability; upgrade to `main` / `v1.0.0`. |
+| `main` (current source) | **Active maintenance branch** | Security fixes, dependency review, CodeQL and regression verification through protected pull requests. |
+| `v1.2.0` (latest release at this update) | Current source-code milestone | Check `main` and the latest release for subsequent fixes. |
+| Older tags | Not independently maintained | Preserved for traceability; use the current release or `main` as appropriate. |
 
-See also [GitHub Security Reporting Policy](.github/SECURITY.md) and [Public Repository Operations](docs/PUBLIC_REPOSITORY_OPERATIONS.md).
+See the [latest release](https://github.com/dibbed/psychology-atlas/releases/latest), [public repository operations](docs/PUBLIC_REPOSITORY_OPERATIONS.md) and [release readiness](docs/RELEASE_READINESS.md).
 
 ---
 
@@ -58,11 +59,13 @@ Psychology Atlas separates public educational discovery, personal learner study 
 - Scientific-content disagreements, DSM educational summaries, or non-security UX feature requests
 - Self-XSS requiring manual browser console paste or attacks requiring physical access to an already unlocked administrator session
 - Reports solely claiming missing production deployment gates (`G01–G12`) that are intentionally documented as disabled/fail-closed in source configuration
-- Automated vulnerability scanner noise without demonstrated exploitability against `v1.0.0` source
+- Automated vulnerability scanner output without a clear, relevant finding against current source
 
 ---
 
-## Security Documentation Suite
+## Historical security evidence
+
+These v1.0.0 audits record the scope and results of that release. They are not a guarantee of current or future security; report new findings against the affected revision.
 
 - [Application Security Audit Report (`v1.0.0`)](docs/security/SECURITY_AUDIT_v1.0.0.md)
 - [System Threat Model (`v1.0.0`)](docs/security/THREAT_MODEL_v1.0.0.md)
