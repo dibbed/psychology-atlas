@@ -5,6 +5,7 @@ const { chromium, firefox, webkit } = require("playwright");
 
 const origin = process.env.UI_QA_ORIGIN;
 const api = process.env.UI_QA_API_ORIGIN;
+assert.equal(process.env.UI_QA_DISPOSABLE, "1", "Use a disposable QA database. This suite creates learner records.");
 assert(origin && api && [origin, api].every(value => new URL(value).hostname === "127.0.0.1"));
 const engine = process.env.UI_QA_BROWSER || "chromium";
 
@@ -155,6 +156,8 @@ async function main() {
       await page.locator("#register-password").pressSequentially(password);
       await page.getByRole("button", { name: "ساخت حساب", exact: true }).click();
       await page.waitForURL(/\/dashboard$/);
+      await page.goto(origin + "/login");
+      await page.locator("#login-email").waitFor();
       await page.evaluate(() => localStorage.clear());
       await page.goto(origin + "/study/plans/new", { waitUntil: "commit" });
       await page.waitForURL(url => url.searchParams.get("next") === "/study/plans/new");
@@ -164,9 +167,11 @@ async function main() {
       await page.waitForURL(/\/study\/plans\/new$/);
       const name = "برنامهٔ آزمایشی رابط کاربری";
       await page.getByLabel("نام برنامه").pressSequentially(name);
+      const catalog = page.waitForResponse(response => new URL(response.url()).pathname === "/api/study/scope-catalog/" && response.ok());
       await page.getByRole("button", { name: "ساخت پیش‌نویس" }).click();
       await page.waitForURL(/\/study\/plans\/\d+$/);
       await page.getByRole("heading", { name, exact: true }).waitFor();
+      await catalog;
       await page.reload();
       await page.getByRole("heading", { name, exact: true }).waitFor();
     });
@@ -176,12 +181,13 @@ async function main() {
         const { results } = await get(endpoint);
         assert(results.length, "Chronology fixture is empty");
         const route = `/${prefix}/${results[0].slug}`;
+        await page.goto(origin + route);
         for (const width of [320, 1440]) {
           await page.setViewportSize({ width, height: 580 });
-          await page.goto(origin + route);
           const tabs = page.getByRole("tablist");
           const first = tabs.getByRole("tab").first();
           await first.focus();
+          await page.keyboard.press("Home");
           await tabs.evaluate(bar => {
             const header = document.querySelector(".site-header");
             window.scrollTo(0, window.scrollY + bar.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 24);
@@ -199,6 +205,11 @@ async function main() {
           await page.keyboard.press("End");
           const last = tabs.getByRole("tab").last();
           assert.equal(await last.getAttribute("aria-selected"), "true");
+          await page.waitForFunction(() => {
+            const tab = document.activeElement;
+            const rect = tab.getBoundingClientRect();
+            return tab.matches('[role="tab"]') && tab.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          }, undefined, { timeout: 5000 });
           const geometry = await last.evaluate(tab => {
             const rect = tab.getBoundingClientRect();
             const nav = document.querySelector(".site-header").getBoundingClientRect();
