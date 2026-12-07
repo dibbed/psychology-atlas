@@ -8,6 +8,7 @@
 .cms-root .button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: normal; text-align: center; }
 .cms-root button:disabled { opacity: .55; cursor: not-allowed; }
 .cms-root .card { padding: clamp(16px, 3vw, 28px); min-width: 0; }
+.cms-root .stack > * { min-width: 0; }
 .cms-header { min-height: 76px; padding: 14px 28px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .cms-account { margin-inline-start: auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
 .cms-account > bdi { max-width: 180px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }

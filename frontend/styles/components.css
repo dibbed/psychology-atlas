@@ -6,7 +6,12 @@
 
 html {
   scroll-padding-top: 96px;
-  scrollbar-gutter: stable;
+}
+
+@media (min-width: 761px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 #main-content {
@@ -33,6 +38,12 @@ pre,
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+main[tabindex="-1"]:focus-visible,
+#main-content:focus-visible,
+#cms-main:focus-visible {
+  outline-offset: -3px;
 }
 
 /* Ensure <small> never drops below 12px minimum readability floor */
