@@ -21,10 +21,10 @@ const inter = localFont({
   variable: "--font-latin",
   display: "swap",
   weight: "100 900",
-  preload: true,
+  preload: false,
 });
 
-const themeInitScript = `try{var t=localStorage.getItem("pa-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;}catch(e){}`;
+const themeInitScript = `var t;try{t=localStorage.getItem("pa-theme");}catch(e){}if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;`;
 
 export const metadata: Metadata = {
   title: "اطلس روان‌شناسی",

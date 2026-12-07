@@ -14,7 +14,7 @@ button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: var(--accent-border); color: var(--text); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-#main-content:focus { outline: none; }
+#main-content:focus:not(:focus-visible) { outline: none; }
 .sr-only {
   position: absolute;
   width: 1px;
@@ -886,8 +886,8 @@ button { cursor: pointer; }
 .concepts-summary div:last-child { border-left: 0; }
 .concepts-summary strong { font-size: 22px; }
 .concepts-summary span { color: var(--muted); font-size: 12px; }
-.concept-kind-rail { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.concept-kind-rail div { min-width: 118px; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; display: grid; gap: 2px; background: var(--surface-3); }
+.concept-kind-rail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); gap: 8px; }
+.concept-kind-rail div { overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; display: grid; gap: 2px; background: var(--surface-3); }
 .concept-kind-rail strong { font-size: 18px; }
 .concept-kind-rail span { color: var(--muted); font-size: 12px; }
 .concept-detail-metrics { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1328,6 +1328,7 @@ button { cursor: pointer; }
 .dsm-atlas-link { color: var(--accent) !important; border: 1px solid var(--accent-border); border-radius: 999px; padding: 4px 7px; }
 .dsm-pagination { display: flex; justify-content: center; align-items: center; gap: 14px; padding-top: 8px; }
 .dsm-pagination span { color: var(--muted); font-size: 12px; }
+.dsm-pagination .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 
 .dsm-chapter-grid { display: grid; grid-template-columns: repeat(2,1fr); border-top: 1px solid var(--border); }
 .dsm-chapter-grid > a { display: grid; grid-template-columns: 45px minmax(0,1fr) 150px; gap: 14px; align-items: center; min-height: 94px; border-bottom: 1px solid var(--border); padding: 12px 6px; }

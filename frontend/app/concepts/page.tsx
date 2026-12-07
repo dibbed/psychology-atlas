@@ -1,4 +1,5 @@
 import ConceptExplorer from "@/components/ConceptExplorer";
+import { conceptKindLabel } from "@/components/ConceptCard";
 import { publicFetch } from "@/lib/api";
 import type { AtlasOverview } from "@/lib/types";
 
@@ -29,7 +30,7 @@ export default async function ConceptsPage() {
       {overview && (
         <div className="concept-kind-rail">
           {overview.concept_kinds.map(row => (
-            <div key={row.kind}><strong>{row.count.toLocaleString("fa-IR")}</strong><span>{row.label}</span></div>
+            <div key={row.kind}><strong>{row.count.toLocaleString("fa-IR")}</strong><span>{conceptKindLabel(row.kind)}</span></div>
           ))}
         </div>
       )}

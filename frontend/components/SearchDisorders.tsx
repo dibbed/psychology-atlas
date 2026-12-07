@@ -236,7 +236,7 @@ export default function SearchDisorders() {
         {error ? (
           <div className="card error-state"><h3>دریافت اطلاعات انجام نشد</h3><p>{error}</p><button className="button" onClick={resetFilters}>بازگشت به کاتالوگ</button></div>
         ) : loading ? (
-          <div className="disorder-loading-grid" aria-label="در حال دریافت اختلالات">
+          <div className="disorder-loading-grid" role="status" aria-label="در حال دریافت اختلالات">
             {Array.from({ length: 6 }).map((_, index) => <div className="disorder-loading-card" key={index} />)}
           </div>
         ) : items.length ? (

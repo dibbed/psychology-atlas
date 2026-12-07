@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { TheoryDetail } from "@/lib/types";
+import AtlasTabs from "./AtlasTabs";
 import {
   BilingualList,
   BilingualText,
@@ -93,11 +94,9 @@ export default function TheoryDetailView({ theory }: { theory: TheoryDetail }) {
         </div>
       </header>
 
-      <div className="tabs v6-tabs" role="tablist" aria-label="بخش‌های پروفایل نظریه">
-        {tabs.map(([id, label]) => <button className={`tab ${active === id ? "active" : ""}`} key={id} onClick={() => setActive(id)} role="tab" aria-selected={active === id}>{label}</button>)}
-      </div>
+      <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل نظریه" idPrefix="theory-tab" className="v6-tabs" />
 
-      <section className="v6-tab-panel">
+      <section className="v6-tab-panel" role="tabpanel" id="theory-tab-panel" aria-labelledby={`theory-tab-${active}`} tabIndex={0}>
         {active === "overview" && <Overview theory={theory} />}
         {active === "people" && <People theory={theory} />}
         {active === "concepts" && <Concepts theory={theory} />}

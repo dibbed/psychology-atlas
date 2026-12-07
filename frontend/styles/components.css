@@ -5,7 +5,7 @@
    ========================================================================== */
 
 html {
-  scroll-padding-top: 96px;
+  scroll-padding-top: var(--pa-header-h, 96px);
 }
 
 @media (min-width: 761px) {
@@ -265,7 +265,6 @@ button.tab,
   100% { background-position: -200% 0; }
 }
 
-/* Subtle gradient fade on horizontally scrollable tabs on narrow screens */
 .tabs {
   background: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -274,8 +273,10 @@ button.tab,
   z-index: 15;
   overflow-x: auto;
   scrollbar-width: thin;
-  mask-image: linear-gradient(to left, black calc(100% - 18px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to left, black calc(100% - 18px), transparent 100%);
+}
+
+.tabs .tab:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (max-width: 760px) {
@@ -420,11 +421,21 @@ button.tab,
 }
 
 .pa-auth-card {
+  grid-template-columns: minmax(0, 1fr);
   padding: clamp(24px, 3vw, 32px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+}
+
+.pa-auth-card .field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pa-auth-card input {
+  min-inline-size: 0;
+  inline-size: 100%;
 }
 
 .pa-password-wrap {

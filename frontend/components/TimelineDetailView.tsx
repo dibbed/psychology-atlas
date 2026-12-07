@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { TimelineEvent, TimelineEventDetail } from "@/lib/types";
+import AtlasTabs from "./AtlasTabs";
 import {
   BilingualText,
   faNumber,
@@ -107,11 +108,9 @@ export default function TimelineDetailView({
         </nav>
       )}
 
-      <div className="tabs v6-tabs timeline-tabs" role="tablist" aria-label="بخش‌های رویداد Timeline">
-        {tabs.map(([id, label]) => <button className={`tab ${active === id ? "active" : ""}`} key={id} onClick={() => setActive(id)} role="tab" aria-selected={active === id}>{label}</button>)}
-      </div>
+      <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های رویداد Timeline" idPrefix="timeline-tab" className="v6-tabs timeline-tabs" />
 
-      <section className="v6-tab-panel">
+      <section className="v6-tab-panel" role="tabpanel" id="timeline-tab-panel" aria-labelledby={`timeline-tab-${active}`} tabIndex={0}>
         {active === "overview" && <Overview event={event} />}
         {active === "people" && <People event={event} />}
         {active === "theories" && <Theories event={event} />}

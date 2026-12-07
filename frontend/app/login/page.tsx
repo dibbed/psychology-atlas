@@ -6,6 +6,8 @@ import { FormEvent, useState } from "react";
 import { API_URL } from "@/lib/api";
 import { setTokens } from "@/lib/auth";
 
+const studyReturnPath = /^\/study\/plans(?:\/(?:new|[1-9]\d*))?\/?$/;
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,6 +33,10 @@ export default function LoginPage() {
       const data = await response.json();
       setTokens(data.access, data.refresh);
       const requestedNext = new URLSearchParams(location.search).get("next");
+      if (requestedNext && studyReturnPath.test(requestedNext)) {
+        location.href = requestedNext;
+        return;
+      }
       const caseMatch = requestedNext?.match(/^\/cases\/([A-Za-z0-9_-]+)\/?$/);
       if (caseMatch) {
         location.href = `/cases/${encodeURIComponent(caseMatch[1])}`;

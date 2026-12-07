@@ -69,10 +69,12 @@ export default function Nav() {
       if (h > 0) document.documentElement.style.setProperty("--pa-header-h", `${h}px`);
     };
     syncHeight();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(syncHeight);
-    ro.observe(el);
-    return () => ro.disconnect();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(syncHeight);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      document.documentElement.style.removeProperty("--pa-header-h");
+    };
   }, [pathname]);
   useEffect(() => {
     const sync = () => setLoggedIn(hasToken());
