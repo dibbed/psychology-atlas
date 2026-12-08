@@ -4,6 +4,8 @@ import "@/styles/tokens.css";
 import "./globals.css";
 import "./redesign.css";
 import "@/styles/components.css";
+import "@/styles/experience-workspaces.css";
+import WorkspaceNavigation from "@/components/WorkspaceNavigation";
 import Nav from "@/components/Nav";
 import PublicChrome from "@/components/PublicChrome";
 import SystemNotice from "@/components/SystemNotice";
@@ -47,6 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <PublicChrome><Nav /></PublicChrome>
         <PublicChrome><SystemNotice /></PublicChrome>
         <div id="main-content" tabIndex={-1}>{children}</div>
+        <PublicChrome><WorkspaceNavigation /></PublicChrome>
         <PublicChrome><footer className="footer">
           <div className="shell">
             اطلس روان‌شناسی یک پلتفرم آموزشی است و برای تشخیص پزشکی یا درمان طراحی نشده است.

@@ -25,10 +25,11 @@ export default async function ComparePage({
           </p>
         </div>
         <nav className="compare-domain-switch" aria-label="نوع مقایسه">
-          <Link className={`button ${!therapyMode ? "primary" : ""}`} href="/compare">مقایسه اختلالات</Link>
-          <Link className={`button ${therapyMode ? "primary" : ""}`} href="/compare?type=therapy">مقایسه درمان‌ها</Link>
+          <Link className={`button ${!therapyMode ? "primary" : ""}`} aria-current={!therapyMode ? "page" : undefined} href="/compare">مقایسه اختلالات</Link>
+          <Link className={`button ${therapyMode ? "primary" : ""}`} aria-current={therapyMode ? "page" : undefined} href="/compare?type=therapy">مقایسه درمان‌ها</Link>
         </nav>
       </header>
+      <p className="muted small">جدول را در نمایشگر کوچک به‌صورت افقی پیمایش کن. علامت تفاوت فقط مقادیر ثبت‌شده را نشان می‌دهد، نه تفاوت بالینی یا میزان شباهت.</p>
       {therapyMode ? <TherapyCompareClient initialSlug={add} /> : <CompareClient initialSlug={add} />}
     </main>
   );

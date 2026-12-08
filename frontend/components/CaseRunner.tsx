@@ -199,6 +199,7 @@ export default function CaseRunner({ item }: { item: ClinicalCase }) {
         </div>
       </section>
 
+      {!completed && <nav className="case-workspace-jumps" aria-label="مسیر کیس"><a className="button" href="#case-current-step-title">گام جاری</a>{attempt.history.length > 0 && <a className="button" href="#case-history">مراحل ثبت‌شده</a>}</nav>}
       {resumeNotice && !completed && (
         <div className="case-resume-notice" role="status">
           این تلاش از آخرین مرحله ثبت‌شده ادامه پیدا کرده است. تصمیم‌های قبلی قابل تغییر نیستند.
@@ -214,7 +215,7 @@ export default function CaseRunner({ item }: { item: ClinicalCase }) {
       )}
 
       {attempt.history.length > 0 && (
-        <details className="case-history" aria-labelledby="case-history-title">
+        <details id="case-history" className="case-history reader-anchor" aria-labelledby="case-history-title">
           <summary className="section-heading-row">
             <div>
               <div className="meta">مسیر ثبت‌شده</div>
@@ -311,7 +312,7 @@ export default function CaseRunner({ item }: { item: ClinicalCase }) {
           <div className="case-stage-heading">
             <div>
               <div className="meta">{nodeLabel(step.node_kind)} · گام {faNumber(attempt.history.length + 1)}</div>
-              <h2 id="case-current-step-title" ref={stageHeadingRef} tabIndex={-1}>{step.title}</h2>
+              <h2 id="case-current-step-title" className="reader-anchor" ref={stageHeadingRef} tabIndex={-1}>{step.title}</h2>
             </div>
           </div>
           <p className="case-narrative">{step.narrative}</p>
