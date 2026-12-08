@@ -83,7 +83,7 @@ For authorized local evaluation, the [getting started guide](docs/GETTING_STARTE
 | Run a local evaluation | [Getting started](docs/GETTING_STARTED.md) |
 | Understand the code | [Architecture](docs/ARCHITECTURE.md) · [Developer guide](docs/DEVELOPMENT.md) |
 | Explore the visual design | [Design system](docs/ui/DESIGN_SYSTEM.md) |
-| Review test evidence | [Frontend QA](docs/ui/FRONTEND_QA_v1.2.0.md) · [CI results](https://github.com/dibbed/psychology-atlas/actions/runs/47852020011) |
+| Review test evidence | [Frontend QA](docs/ui/FRONTEND_QA_v1.2.0.md) · [Reader and graph QA](docs/ui/READER_GRAPH_QA.md) · [Acceptance evidence](docs/PRODUCTION_ACCEPTANCE.md) |
 | Follow development | [Releases](https://github.com/dibbed/psychology-atlas/releases) · [Changelog](CHANGELOG.md) |
 
 ## Built with
@@ -96,7 +96,7 @@ The [architecture guide](docs/ARCHITECTURE.md) explains the separation between p
 
 ## Current status
 
-**v1.2.0 — Frontend Redesign and Accessibility** is the latest source-code milestone. The tagged release passed the required PR checks and post-merge CI/CodeQL; see [release notes](docs/RELEASE_NOTES_v1.2.0.md) and [verification details](docs/ui/FRONTEND_QA_v1.2.0.md).
+**v1.3.0 | Reliability & Quality** builds on the Persian-first redesign with clearer documentation, accessible DSM and graph navigation, broader CMS boundary tests, recovery evidence and dependency maintenance. See [release notes](docs/RELEASE_NOTES_v1.3.0.md), [acceptance evidence](docs/PRODUCTION_ACCEPTANCE.md) and [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases/latest) for the published version.
 
 This is not a production deployment claim. Governed publication, scientific/legal approvals, production infrastructure, real-device and assistive-technology validation, and human usability research have separate acceptance requirements. The Assessments Atlas supports educational instrument metadata; its canonical dataset is intentionally empty until authorized publication. A seeded demo is not the complete scientific corpus.
 
