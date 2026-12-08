@@ -20,3 +20,10 @@
 No full build, hosted CI, accessibility audit, browser or device acceptance is claimed for this follow-up. Previous 72/72 focused checks per browser engine apply only to the earlier local workstream, not this combined candidate. The historical WebKit notice cancellation remains a concern despite a later zero-page-error run. Re-run all affected routes and roles, both themes, 320 through 1920 CSS px, zoom and keyboard workflows, existing and new tests, including no focus obscuration from the mobile navigation and correct scroll anchors. Preserve privacy and publication gates. The version remains 1.3.0 until the combined release candidate is verified. Physical Safari and assistive-technology testing and real learner research remain open.
 
 Before any release, integrate the local changes to auth, study creation, account menu, global search, practice layout and CMS navigation regression fixes; run full CI and CodeQL against the final head. Record exact evidence and only then prepare version metadata and the release.
+
+## Follow-up verification evidence
+
+- Exact Git blob identities of the library helper and its test file were verified in isolated Node 22.16.0: 2/2 test methods passed; helper blob `9d01f295ba7e3fd76b00d01356fae15f3aa41e08`, test blob `7ce9da1b2be39718b8d47fdd0fed7c31dae688f8`.
+- Added read-only release browser harness checks for real Brain and Assessment contents targets, mobile workspace navigation, guest home, graph details and login chrome. Those tests are not yet executed.
+- GitHub comparison confirmed no path overlap with the fourteen locally modified files from the last successful ComputerPilot inspection. This is path-level verification, not a substitute for integrating and testing both sets together.
+- Local ComputerPilot tunnel remained unavailable and isolated container GitHub DNS resolution failed, so a full checkout/build was not possible. No local changes were overwritten, and no new release was created.

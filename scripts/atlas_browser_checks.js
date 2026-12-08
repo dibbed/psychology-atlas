@@ -165,6 +165,62 @@ async (page) => {
         assert(await page.locator("main:visible h1").count() === 1, "one main heading: " + path);
       }
     }
+    // v1.4 workspace acceptance uses the same real, read-only fixture.
+    async function checkContents(label) {
+      const nav = page.locator("main .reader-contents");
+      await nav.waitFor();
+      const anchors = await nav.locator("a[href^='#']").evaluateAll(links => links.map(link => ({
+        href: link.getAttribute("href"),
+        exists: !!document.getElementById(link.getAttribute("href").slice(1))
+      })));
+      assert(anchors.length >= 3 && anchors.every(anchor => anchor.exists) &&
+        new Set(anchors.map(anchor => anchor.href)).size === anchors.length, label + " reader links resolve to unique real sections");
+      await nav.locator("a").first().click();
+      await page.waitForURL(url => url.hash === anchors[0].href);
+      assert(await page.evaluate(() => {
+        const target = document.getElementById(location.hash.slice(1));
+        const header = document.querySelector(".site-header");
+        if (!target || !header) return false;
+        return target.getBoundingClientRect().top + 2 >= header.getBoundingClientRect().bottom;
+      }), label + " reader target is not hidden under header");
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await goto("/brain/" + brain.slug);
+    await checkContents("Brain");
+    await goto("/assessments/" + phq.slug);
+    await checkContents("Assessment");
+    await page.setViewportSize({ width: 320, height: 844 });
+    await goto("/");
+    const workspaces = page.getByRole("navigation", { name: "فضاهای اصلی موبایل", exact: true });
+    await workspaces.waitFor();
+    assert(await workspaces.getByRole("link").count() === 4, "four mobile learner workspaces");
+    assert(await workspaces.locator("[aria-current]").count() === 1, "one active mobile workspace");
+    assert(await workspaces.getByRole("link").evaluateAll(links => links.every(link => {
+      const rect = link.getBoundingClientRect();
+      return rect.width >= 44 && rect.height >= 44;
+    })), "mobile workspace controls have 44px targets");
+    await page.locator(".guest-entry-grid").waitFor();
+    assert(await page.locator(".guest-entry-grid a").count() === 4, "guest home provides four real starting paths");
+    await overflow("guest home fits 320px with workspace navigation");
+    await workspaces.getByRole("link", { name: "تمرین", exact: true }).click();
+    await page.waitForURL(url => url.pathname === "/practice");
+    assert(await workspaces.getByRole("link", { name: "تمرین", exact: true }).getAttribute("aria-current") === "page", "practice workspace marked current");
+    await overflow("practice fits with mobile workspace bar");
+    await goto("/map?node=" + encodeURIComponent(legacy.id));
+    await page.locator("#map-selected-title").waitFor();
+    await page.getByRole("link", { name: "جزئیات گرهٔ انتخاب‌شده", exact: true }).click();
+    await page.waitForURL(url => url.hash === "#map-selected");
+    await overflow("mobile graph details reflow");
+    await goto("/assessments/" + phq.slug);
+    await checkContents("Mobile assessment");
+    await overflow("mobile assessment reader contents reflow");
+    await goto("/login");
+    assert(await workspaces.count() === 0, "authentication does not show fixed workspace navigation");
+    await goto("/brain/" + brain.slug);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    assert(!(await workspaces.isVisible()), "mobile workspace navigation hidden on desktop");
+
     await page.emulateMedia({ reducedMotion: "reduce" });
     await overflow("reduced motion reflow");
     assert(failures.length === 0, "no page runtime errors: " + failures.join(" | "));
