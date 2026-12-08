@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { dsmTypeLabel } from "@/lib/dsm";
 import type { DSMPaginatedRecords, SearchResults } from "@/lib/types";
 import ConceptCard from "./ConceptCard";
@@ -15,6 +15,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
   const [dsmData, setDsmData] = useState<DSMPaginatedRecords | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [dsmUnavailable, setDsmUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
   const urlQuery = useSearchParams().get("q") || "";
 
@@ -25,6 +26,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
     setData(null);
     setDsmData(null);
     setError("");
+    setDsmUnavailable(false);
     if (q.length < 2) {
       setLoading(false);
       return;
@@ -32,21 +34,19 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
     setLoading(true);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      Promise.all([
+      Promise.allSettled([
         api<SearchResults>(`/search/?q=${encodeURIComponent(q)}`, { signal: controller.signal }),
         api<DSMPaginatedRecords>(`/dsm/records/?q=${encodeURIComponent(q)}&page_size=6`, { signal: controller.signal }),
       ])
         .then(([atlas, dsm]) => {
           if (controller.signal.aborted) return;
-          setData(atlas);
-          setDsmData(dsm);
-        })
-        .catch((e: any) => {
-          if (!controller.signal.aborted && e?.name !== "AbortError") {
-            setData(null);
-            setDsmData(null);
-            setError(e.message || "جست‌وجو انجام نشد.");
-          }
+          const problems: string[] = [];
+          if (atlas.status === "fulfilled") setData(atlas.value);
+          else problems.push("جست‌وجوی اطلس انجام نشد.");
+          if (dsm.status === "fulfilled") setDsmData(dsm.value);
+          else if (dsm.reason instanceof ApiError && dsm.reason.status === 404) setDsmUnavailable(true);
+          else problems.push("جست‌وجوی مرجع DSM انجام نشد.");
+          setError(problems.join(" "));
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -98,12 +98,13 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
       {query.trim().length < 2 && <div className="card"><p>برای جست‌وجو در اطلس و مرجع DSM دست‌کم دو حرف بنویس.</p></div>}
       {loading && <p className="muted" role="status">در حال جست‌وجو…</p>}
       {error && <div className="card error-state" role="alert"><p>{error}</p><button type="button" className="button" onClick={() => setRetry(value => value + 1)}>تلاش دوباره</button></div>}
-      {data && dsmData && !loading && (
+      {dsmUnavailable && !loading && <p className="card muted" role="status">مرجع DSM فعلاً برای مرور عمومی در دسترس نیست.</p>}
+      {(data || dsmData) && !loading && (
         <>
-          <div className="results-count" role="status">{total.toLocaleString("fa-IR")} نتیجه پیدا شد.</div>
-          {total === 0 && <p className="card muted">نتیجه‌ای مطابق این عبارت پیدا نشد. نام یا اختصار دیگری را امتحان کنید.</p>}
+          {data && dsmData ? <div className="results-count" role="status">{total.toLocaleString("fa-IR")} نتیجه پیدا شد.</div> : <div className="search-partial-count" role="status">{total.toLocaleString("fa-IR")} نتیجه در بخش در دسترس؛ نتیجهٔ کل جست‌وجو هنوز مشخص نیست.</div>}
+          {data && dsmData && total === 0 && <p className="card muted">نتیجه‌ای مطابق این عبارت پیدا نشد. نام یا اختصار دیگری را امتحان کنید.</p>}
           <p className="muted">نتایج، هویت‌های ثبت‌شدهٔ اطلس هستند؛ جست‌وجو رابطهٔ علمی، محل عملکرد مغز یا تشخیص ایجاد نمی‌کند.</p>
-          {data.alias_disambiguation &&
+          {data?.alias_disambiguation &&
             (data.alias_disambiguation.status === "multiple_exact_public_matches" ||
              data.alias_disambiguation.status === "more_than_limit") &&
             <section className="card stack" aria-label="ابهام نام جایگزین در جست‌وجوی عمومی">
@@ -121,11 +122,12 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
               <p className="muted">این بررسی فقط Aliasهای عمومیِ موجود در نتایج قابل‌نمایش فعلی دو حوزه را پوشش می‌دهد. در صورت محدودشدن نتایج، یکتایی سراسری قابل اثبات نیست؛ هویت‌های خصوصی و سایر حوزه‌ها نیز بررسی نمی‌شوند.</p>
             </section>}
           {total > 0 && <nav className="search-domain-jumps" aria-label="رفتن به دستهٔ نتایج">
-            {data.brain_entities.length > 0 && <a href="#search-brain">اطلس مغز <span>{data.brain_entities.length.toLocaleString("fa-IR")}</span></a>}
-            {data.assessments.length > 0 && <a href="#search-assessments">ابزارهای ارزیابی <span>{data.assessments.length.toLocaleString("fa-IR")}</span></a>}
-            {([["search-dsm", "مرجع DSM", dsmData.count], ["search-disorders", "اختلالات", data.disorders.length], ["search-concepts", "مفاهیم", data.concepts.length], ["search-therapies", "درمان‌ها", data.therapies.length], ["search-techniques", "تکنیک‌ها", data.techniques.length], ["search-symptoms", "نشانه‌ها", data.symptoms.length], ["search-psychologists", "روان‌شناسان", data.psychologists.length], ["search-theories", "نظریه‌ها", data.theories.length], ["search-timeline", "تاریخ", data.timeline_events.length]] as const).filter(([, , count]) => count > 0).map(([id, label, count]) => <a href={`#${id}`} key={id}>{label} <span>{count.toLocaleString("fa-IR")}</span></a>)}
+            {(data?.brain_entities.length ?? 0) > 0 && <a href="#search-brain">اطلس مغز <span>{(data?.brain_entities.length ?? 0).toLocaleString("fa-IR")}</span></a>}
+            {(data?.assessments.length ?? 0) > 0 && <a href="#search-assessments">ابزارهای ارزیابی <span>{(data?.assessments.length ?? 0).toLocaleString("fa-IR")}</span></a>}
+            {([["search-dsm", "مرجع DSM", (dsmData?.count ?? 0)], ["search-disorders", "اختلالات", (data?.disorders.length ?? 0)], ["search-concepts", "مفاهیم", (data?.concepts.length ?? 0)], ["search-therapies", "درمان‌ها", (data?.therapies.length ?? 0)], ["search-techniques", "تکنیک‌ها", (data?.techniques.length ?? 0)], ["search-symptoms", "نشانه‌ها", (data?.symptoms.length ?? 0)], ["search-psychologists", "روان‌شناسان", (data?.psychologists.length ?? 0)], ["search-theories", "نظریه‌ها", (data?.theories.length ?? 0)], ["search-timeline", "تاریخ", (data?.timeline_events.length ?? 0)]] as const).filter(([, , count]) => count > 0).map(([id, label, count]) => <a href={`#${id}`} key={id}>{label} <span>{count.toLocaleString("fa-IR")}</span></a>)}
           </nav>}
 
+          {data && <>
           <section className="search-section" id="search-brain">
             <div className="search-section-head"><h2>ساختارهای مغز</h2><span>{data.brain_entities.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
@@ -152,7 +154,8 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section dsm-search-results" id="search-dsm">
+          </>}
+          {dsmData && <section className="search-section dsm-search-results" id="search-dsm">
             <div className="search-section-head">
               <div><div className="meta">مرجع آموزشی DSM</div><h2>مرجع DSM-5-TR فارسی</h2></div>
               <span>{dsmData.count.toLocaleString("fa-IR")}</span>
@@ -170,6 +173,8 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             {dsmData.count > dsmData.results.length && <Link className="button ghost" href={`/dsm?q=${encodeURIComponent(query.trim())}`}>دیدن همه {dsmData.count.toLocaleString("fa-IR")} نتیجه DSM</Link>}
           </section>
 
+          }
+          {data && <>
           <section className="search-section" id="search-disorders">
             <div className="search-section-head"><div><div className="meta">اختلالات</div><h2>اختلالات اطلس</h2></div><span>{data.disorders.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
@@ -303,6 +308,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
               {!data.symptoms.length && <div className="card muted">نتیجه‌ای در نشانه‌ها نیست.</div>}
             </div>
           </section>
+          </>}
         </>
       )}
     </div>

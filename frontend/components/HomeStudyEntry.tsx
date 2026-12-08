@@ -37,8 +37,8 @@ export default function HomeStudyEntry() {
       <div className="home-continue-guest">
         <p>با ورود به حساب، موضوع‌های اخیر و مرورهای موعدرسیده‌ات اینجا دیده می‌شوند.</p>
         <div className="actions">
-          <Link className="button primary" href="/login">ورود به حساب</Link>
-          <Link className="button" href="/disorders">کاوش بدون حساب</Link>
+          <Link className="button primary" href="/disorders">کاوش بدون حساب</Link>
+          <Link className="button" href="/login">ورود به حساب</Link>
         </div>
       </div>
     )}

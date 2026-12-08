@@ -150,7 +150,22 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
     { href: "/admin-console/accounts", label: "حساب‌ها", icon: ShieldCheck, ready: can("cms_user_view") },
     { href: "/admin-console/roles", label: "نقش‌ها و گروه‌ها", icon: ShieldCheck, ready: can("cms_roles_view") },
     { href: "/admin-console/security", label: "امنیت حساب من", icon: ShieldCheck, ready: can("cms_enter") },
+    { href: "/admin-console/search", label: "جست‌وجوی داخلی", icon: BookOpenText, ready: can("cms_search") },
+    { href: "/admin-console/operations", label: "سلامت و عملیات", icon: ListChecks, ready: can("cms_owner") },
+    { href: "/admin-console/study-ops", label: "عملیات مطالعه", icon: ListChecks, ready: can("cms_study_view") },
+    { href: "/admin-console/help", label: "راهنمای مدیر", icon: BookOpenText, ready: can("cms_enter") },
   ].filter(item => item.ready);
+  const sections = [
+    { label: "میز کار", routes: ["", "/search", "/analytics"] },
+    { label: "تحریریه", routes: ["/content", "/reviews", "/publication-preflight"] },
+    { label: "منابع و پژوهش", routes: ["/sources", "/rights", "/terminology", "/research", "/research/intake"] },
+    { label: "کاربران و امنیت", routes: ["/accounts", "/roles", "/security"] },
+    { label: "عملیات و تنظیمات", routes: ["/jobs", "/operations", "/study-ops", "/audit", "/settings"] },
+    { label: "راهنما", routes: ["/help"] },
+  ].map(section => ({ ...section, items: section.routes.flatMap(route => items.filter(item => item.href === "/admin-console" + route)) })).filter(section => section.items.length);
+  const current = [...items].sort((a, b) => b.href.length - a.href.length).find(item =>
+    item.href === "/admin-console" ? path === item.href : path === item.href || path.startsWith(item.href + "/") ||
+    (item.href === "/admin-console/publication-preflight" && path.startsWith("/admin-console/publication-release/")));
   return <Context.Provider value={{ me, can, setDirty: markDirty, leave }}>
     <div className="cms-root" onClickCapture={event => {
       const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
@@ -162,7 +177,7 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
       <div className="cms-workspace">
         <aside className="cms-sidebar">
           <p className="eyebrow">مدیریت اطلس</p>
-          <nav aria-label="بخش‌های مدیریت">{items.map(({ href, label, icon: Icon }) => <a key={href} href={href} aria-current={(href === "/admin-console" ? path === href : path.startsWith(href)) ? "page" : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</nav>
+          <nav aria-label="بخش‌های مدیریت">{sections.map(section => <div className="cms-nav-group" key={section.label}><p className="cms-nav-group-title">{section.label}</p>{section.items.map(({ href, label, icon: Icon }) => <a key={href} href={href} aria-current={current?.href === href ? (path === href ? "page" : "location") : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</div>)}</nav>
           <p className="cms-sidebar-note">ذخیرهٔ پیشنهاد، محتوای عمومی را منتشر نمی‌کند.</p>
         </aside>
         <main id="cms-main" tabIndex={-1} className="cms-main">

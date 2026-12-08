@@ -131,3 +131,12 @@
   .cms-conflict, .cms-merge-field { padding: 12px; }
   .cms-login { padding-block: 24px; }
 }
+
+/* Group the existing role-filtered console navigation without changing access. */
+.cms-nav-group { display: grid; gap: 4px; min-inline-size: 0; }
+.cms-nav-group + .cms-nav-group { margin-block-start: 10px; }
+.cms-nav-group-title { margin: 0; padding-inline: 12px; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+@media (max-width: 640px) {
+  .cms-nav-group { display: contents; }
+  .cms-nav-group-title { display: none; }
+}

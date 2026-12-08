@@ -115,7 +115,7 @@ export default function Home() {
       </div>
       <aside className="home-side-column" aria-label="ابزارهای یادگیری">
         <section className="home-side-section"><div className="home-side-heading"><CalendarDays size={19} aria-hidden="true" /><h2>مسیر مطالعه</h2></div><p>برنامه، مرور فاصله‌دار و پیشنهادهای توضیح‌پذیر را در یک‌جا ببین.</p><Link href="/study" className="button primary">رفتن به مرکز مطالعه</Link></section>
-        <section className="home-side-section"><div className="home-side-heading"><Sparkles size={19} aria-hidden="true" /><h2>تمرین فعال</h2></div><div className="home-side-links"><Link href="/flashcards">فلش‌کارت‌ها <ArrowUpLeft size={15} /></Link><Link href="/quizzes">آزمون‌ها <ArrowUpLeft size={15} /></Link><Link href="/cases">کیس‌های بالینی <ArrowUpLeft size={15} /></Link></div></section>
+        <section className="home-side-section"><div className="home-side-heading"><Sparkles size={19} aria-hidden="true" /><h2>تمرین فعال</h2></div><div className="home-side-links"><Link href="/practice">همهٔ تمرین‌ها <ArrowUpLeft size={15} /></Link><Link href="/flashcards">فلش‌کارت‌ها <ArrowUpLeft size={15} /></Link><Link href="/quizzes">آزمون‌ها <ArrowUpLeft size={15} /></Link><Link href="/cases">کیس‌های بالینی <ArrowUpLeft size={15} /></Link></div></section>
         <section className="home-side-section home-atlas-numbers" style={{ minBlockSize: 185 }}>
           <div className="home-side-heading"><BookOpenText size={19} aria-hidden="true" /><h2>در اطلس</h2></div>
           <Suspense fallback={<div><span><strong aria-hidden="true">—</strong> اختلال فعال</span><span><strong aria-hidden="true">—</strong> مفهوم</span><span><strong aria-hidden="true">—</strong> رابطهٔ ثبت‌شده</span></div>}>
