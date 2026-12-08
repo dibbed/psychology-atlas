@@ -1,18 +1,27 @@
 import Link from "next/link";
 import DSMGraphLoader from "@/components/DSMGraphLoader";
 import KnowledgeMapLoader from "@/components/KnowledgeMapLoader";
-import { publicFetch } from "@/lib/api";
+import { ApiError, publicFetch } from "@/lib/api";
 import type { DSMOverview } from "@/lib/types";
 
 type MapPageProps = {
-  searchParams: Promise<{ node?: string; scope?: string }>;
+  searchParams: Promise<{ node?: string | string[]; scope?: string | string[] }>;
 };
 
 export default async function MapPage({ searchParams }: MapPageProps) {
   const params = await searchParams;
-  const dsmScope = params.scope === "dsm";
+  const first = (value?: string | string[]) => Array.isArray(value) ? value[0] : value;
+  const dsmScope = first(params.scope) === "dsm";
+  const initialNodeId = first(params.node);
 
-  const dsmOverview = dsmScope ? await publicFetch<DSMOverview>("/dsm/overview/") : null;
+  let dsmOverview: DSMOverview | null = null;
+  if (dsmScope) {
+    try {
+      dsmOverview = await publicFetch<DSMOverview>("/dsm/overview/");
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    }
+  }
   const nodeCount = dsmOverview?.counts.records ?? 0;
 
   return (
@@ -37,9 +46,18 @@ export default async function MapPage({ searchParams }: MapPageProps) {
         </div>
       </header>
       {dsmScope ? (
-        <DSMGraphLoader initialNodeId={params.node} />
+        dsmOverview ? <DSMGraphLoader initialNodeId={initialNodeId} /> : (
+          <section className="card stack" aria-labelledby="dsm-graph-empty">
+            <h2 id="dsm-graph-empty">نقشهٔ مرجع DSM در دسترس نیست</h2>
+            <p>در حال حاضر نسخه‌ای از مرجع DSM برای مرور عمومی منتشر نشده است.</p>
+            <div className="actions">
+              <Link className="button primary" href="/map">بازگشت به نقشهٔ اطلس</Link>
+              <Link className="button" href="/dsm">مرجع آموزشی DSM</Link>
+            </div>
+          </section>
+        )
       ) : (
-        <KnowledgeMapLoader initialNodeId={params.node} />
+        <KnowledgeMapLoader initialNodeId={initialNodeId} />
       )}
     </main>
   );

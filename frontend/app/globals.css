@@ -998,19 +998,28 @@ button { cursor: pointer; }
 
 .graph-path-finder { padding: 18px; }
 .graph-path-finder h3 { margin: 5px 0 7px; }
-.graph-path-controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.graph-path-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.graph-path-controls label, .graph-path-controls select { min-inline-size: 0; max-inline-size: 100%; }
 .graph-path-controls label { display: grid; gap: 6px; }
 .graph-path-controls label > span { color: var(--muted); font-size: 12px; }
 .graph-path-result { border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 12px; }
 .graph-path-summary { display: flex; gap: 8px; align-items: baseline; }
 .graph-path-summary strong { font-size: 24px; }
 .graph-path-summary span { color: var(--muted); font-size: 12px; }
-.graph-path-chain { display: flex; align-items: stretch; gap: 7px; overflow-x: auto; padding-bottom: 4px; }
-.graph-path-step { display: flex; align-items: center; gap: 7px; }
-.graph-path-step > a { min-width: 150px; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; display: grid; gap: 3px; background: var(--surface-3); }
+.graph-path-chain { display: grid; gap: 12px; margin: 0; padding-inline-start: 1.5rem; min-inline-size: 0; }
+.graph-path-step { min-inline-size: 0; }
+.graph-path-step::marker { color: var(--text-secondary); font-weight: 600; }
+.graph-path-step > a { min-inline-size: 0; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; display: grid; gap: 3px; background: var(--surface-3); overflow-wrap: anywhere; }
 .graph-path-step > a:hover { border-color: var(--accent-border); }
 .graph-path-step small { color: var(--muted); font-size: 12px; }
-.graph-path-edge { color: var(--muted); font-size: 12px; white-space: nowrap; padding: 0 3px; }
+.graph-path-edge { color: var(--text-secondary); font-size: 0.875rem; margin-block-start: 8px; padding-block: 4px; padding-inline-start: 12px; border-inline-start: 2px solid var(--border); overflow-wrap: anywhere; }
+.graph-path-edge > p { margin-block: 4px; }
+.graph-path-sources { margin-block-start: 6px; }
+.graph-path-sources > summary { cursor: pointer; min-block-size: 44px; align-content: center; }
+.graph-path-sources ul { margin-block: 4px 8px; padding-inline-start: 1.25rem; }
+.graph-path-sources li { margin-block: 6px; }
+.graph-path-sources small { display: block; }
+.graph-path-sources a { text-decoration: underline; }
 .map-advanced-filters { display: grid; gap: 7px; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .degree-filter { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
 .degree-filter input { width: 100%; }

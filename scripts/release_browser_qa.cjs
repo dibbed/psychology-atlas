@@ -228,7 +228,7 @@ async function main() {
   }
   await stop(backend);
   await startBackend(process.env.EMPTY_SQLITE_PATH);
-  for (const [route, text] of [["/brain", "هنوز ساختاری منتشر نشده است"], ["/assessments", "هنوز ابزاری در این مجموعه منتشر نشده است"], ["/map", "نقشه هنوز داده‌ای ندارد."], ["/dsm", "در حال حاضر نسخه‌ای از مرجع DSM برای مرور عمومی در دسترس نیست."]]) {
+  for (const [route, text] of [["/brain", "هنوز ساختاری منتشر نشده است"], ["/assessments", "هنوز ابزاری در این مجموعه منتشر نشده است"], ["/map", "نقشه هنوز داده‌ای ندارد."], ["/dsm", "در حال حاضر نسخه‌ای از مرجع DSM برای مرور عمومی در دسترس نیست."], ["/map?scope=dsm", "نقشهٔ مرجع DSM در دسترس نیست"]]) {
     await goto(route);
     await page.getByText(text, { exact: true }).waitFor();
     check(await page.locator('main:visible [role="alert"]').count() === 0, "empty migrated database " + route);
