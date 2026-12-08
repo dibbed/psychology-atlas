@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { clearTokens, hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import type { Concept, ConceptNote, Disorder, Therapy, TherapyNote, UserNote } from "@/lib/types";
 
 type DisorderNote = UserNote & { id: number; disorder: Disorder };
@@ -17,7 +18,7 @@ export default function NotesPage() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!hasToken()) { location.href = "/login"; return; }
+    if (!hasToken()) { location.href = currentLearnerLoginHref(); return; }
     const controller = new AbortController();
     setError("");
     Promise.all([
@@ -52,7 +53,7 @@ export default function NotesPage() {
       </div>
       {data && !empty && <div className="library-filter"><label htmlFor="notes-query">جست‌وجو در یادداشت‌ها</label><input id="notes-query" className="search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="موضوع یا متن یادداشت…" /></div>}
       {noMatch && <div className="card"><h2>یادداشتی پیدا نشد</h2><p>عبارت جست‌وجو را تغییر بده.</p><button className="button" onClick={() => setQuery("")}>پاک‌کردن جست‌وجو</button></div>}
-      {error && <div className="card error-state"><h3>یادداشت‌ها بارگذاری نشد</h3><p>{error}</p><div className="actions"><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = "/login"; }}>ورود دوباره</button></div></div>}
+      {error && <div className="card error-state"><h3>یادداشت‌ها بارگذاری نشد</h3><p>{error}</p><div className="actions"><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = currentLearnerLoginHref(); }}>ورود دوباره</button></div></div>}
       {!data && !error && <p className="muted">در حال بارگذاری یادداشت‌ها...</p>}
       {empty && <div className="card"><h3>هنوز یادداشتی نداری</h3><p>از صفحه هر اختلال، مفهوم یا درمان، بخش «یادداشت من» را باز کن.</p></div>}
       {visible && visible.therapies.length > 0 && (

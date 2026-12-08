@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { learnerAuthHref } from "@/lib/learnerReturn";
 import { faNumber } from "@/lib/fa";
 import type { ReviewQueueItem } from "@/lib/types";
 
@@ -90,7 +91,7 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
 
   if (authenticated === null || loading) return <div className="card"><p className="muted">در حال ساخت صف مرور...</p></div>;
   if (!authenticated) {
-    return <div className="card"><h3>مرور شخصی نیاز به حساب دارد</h3><p>زمان‌بندی SRS برای هر کاربر جدا ذخیره می‌شود.</p><Link className="button primary" href="/login">ورود به حساب</Link></div>;
+    return <div className="card"><h3>مرور شخصی نیاز به حساب دارد</h3><p>زمان‌بندی SRS برای هر کاربر جدا ذخیره می‌شود.</p><Link className="button primary" href={learnerAuthHref("login", "/flashcards")}>ورود به حساب</Link></div>;
   }
   if (error && !items.length) return <div className="card error-state"><p>{error}</p><button className="button" onClick={load}>تلاش دوباره</button></div>;
 

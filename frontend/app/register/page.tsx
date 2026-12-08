@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpenCheck, CheckCircle2, Eye, EyeOff, UserPlus } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { setTokens } from "@/lib/auth";
+import { learnerAuthHref, learnerNextFromSearch } from "@/lib/learnerReturn";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -12,6 +13,8 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => { setNext(learnerNextFromSearch(window.location.search)); }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -30,9 +33,9 @@ export default function RegisterPage() {
       }
       const data = await response.json();
       setTokens(data.access, data.refresh);
-      location.href = "/dashboard";
+      location.href = learnerNextFromSearch(window.location.search) || "/dashboard";
     } catch {
-      setError("ارتباط با سرور برقرار نشد. اتصال Backend را بررسی کن و دوباره تلاش کن.");
+      setError("ارتباط با سرور برقرار نشد. دوباره تلاش کن.");
     } finally {
       setBusy(false);
     }
@@ -66,7 +69,7 @@ export default function RegisterPage() {
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary" disabled={busy}>{busy ? "در حال ساخت حساب..." : "ساخت حساب"}</button>
-        <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>قبلاً ثبت‌نام کرده‌ای؟ <Link href="/login">وارد شو</Link></p>
+        <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>قبلاً ثبت‌نام کرده‌ای؟ <Link href={learnerAuthHref("login", next)}>وارد شو</Link></p>
       </form>
     </main>
   );

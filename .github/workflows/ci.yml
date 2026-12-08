@@ -206,6 +206,9 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Learner authentication continuation contract
+        run: node --experimental-strip-types --test lib/learnerReturn.test.mjs
+
       - name: P07 typed authoring and transport checks
         run: node components/cms/CmsDomains.test.cjs
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import { faNumber, faPercent } from "@/lib/fa";
 import type { Quiz } from "@/lib/types";
 
@@ -38,7 +39,7 @@ export default function QuizRunner({ quiz }: { quiz: Quiz }) {
   async function submit() {
     if (busy) return;
     if (!hasToken()) {
-      location.href = "/login";
+      location.href = currentLearnerLoginHref();
       return;
     }
     setError("");

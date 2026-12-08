@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { learnerAuthHref } from "@/lib/learnerReturn";
 import { faNumber } from "@/lib/fa";
 import type { StudySession, StudyToday, TodayBlock } from "@/lib/types";
 import DailyChallengeCard from "./DailyChallengeCard";
@@ -151,7 +152,7 @@ export default function StudyCenter() {
   }
 
   if (authenticated === null || loading) return <div className="card" role="status">در حال آماده‌کردن مرکز مطالعه...</div>;
-  if (!authenticated) return <div className="stack"><div className="card"><h2>برای دیدن برنامه امروز وارد شو</h2><p>جلسه‌ها و برنامهٔ شخصی پس از ورود نمایش داده می‌شوند.</p><Link href="/login" className="button primary">ورود به حساب</Link></div><DailyChallengeCard /><DSMStudyPanel /></div>;
+  if (!authenticated) return <div className="stack"><div className="card"><h2>برای دیدن برنامه امروز وارد شو</h2><p>جلسه‌ها و برنامهٔ شخصی پس از ورود نمایش داده می‌شوند.</p><Link href={learnerAuthHref("login", "/study")} className="button primary">ورود به حساب</Link></div><DailyChallengeCard /><DSMStudyPanel /></div>;
   if (!today) return <div className="card error-state" role="alert"><p>{error || "اطلاعات امروز آماده نیست."}</p><button className="button" onClick={() => void loadToday().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "بارگذاری انجام نشد."))}>تلاش دوباره</button></div>;
 
   const next = today.next_action;

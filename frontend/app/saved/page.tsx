@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { clearTokens, hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import type { Concept, Disorder, TherapyBookmark } from "@/lib/types";
 
 type DisorderBookmark = { id: number; disorder: Disorder; created_at: string };
@@ -20,7 +21,7 @@ export default function SavedPage() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!hasToken()) { location.href = "/login"; return; }
+    if (!hasToken()) { location.href = currentLearnerLoginHref(); return; }
     const controller = new AbortController();
     setError("");
     Promise.all([
@@ -39,7 +40,7 @@ export default function SavedPage() {
 
   if (error) {
     return (
-      <main className="shell page"><div className="card error-state"><h2>ذخیره‌شده‌ها بارگذاری نشد</h2><p>{error}</p><div className="actions" style={{ marginTop: 16 }}><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = "/login"; }}>ورود دوباره</button></div></div></main>
+      <main className="shell page"><div className="card error-state"><h2>ذخیره‌شده‌ها بارگذاری نشد</h2><p>{error}</p><div className="actions" style={{ marginTop: 16 }}><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = currentLearnerLoginHref(); }}>ورود دوباره</button></div></div></main>
     );
   }
 
