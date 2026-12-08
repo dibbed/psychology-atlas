@@ -140,28 +140,29 @@ export default function CompareClient({ initialSlug }: { initialSlug?: string })
       </div>
 
       {items.length > 0 && (
-        <div className="compare-table">
+        <div className="compare-table" role="region" aria-label="جدول مقایسه، قابل پیمایش افقی" tabIndex={0}>
           <table>
+              <caption className="pa-sr-only">مقایسه داده‌های ثبت‌شده، بدون رتبه‌بندی یا نتیجه‌گیری بالینی</caption>
             <thead>
               <tr>
-                <th>بعد مقایسه</th>
-                {items.map(x => <th key={x.slug}><span>{x.name_fa || x.name_en}</span>{x.name_en && x.name_en !== x.name_fa && <small className="latin-label compare-head-en">{x.name_en}</small>}</th>)}
+                <th scope="col">بعد مقایسه</th>
+                {items.map(x => <th scope="col" key={x.slug}><span>{x.name_fa || x.name_en}</span>{x.name_en && x.name_en !== x.name_fa && <small className="latin-label compare-head-en">{x.name_en}</small>}</th>)}
               </tr>
             </thead>
             <tbody>
-              <tr><td>دسته</td>{items.map(x => <td key={x.slug}>{x.category}</td>)}</tr>
-              <tr><td>خلاصه</td>{items.map(x => <td key={x.slug}>{x.short_description}</td>)}</tr>
-              <tr><td>شروع معمول</td>{items.map(x => <td key={x.slug}>{x.typical_onset || "متغیر"}</td>)}</tr>
-              <tr><td>ویژگی‌های بالینی</td>{items.map(x => <td key={x.slug}>{x.clinical_features}</td>)}</tr>
-              <tr><td>تمرکز ارزیابی</td>{items.map(x => <td key={x.slug}>{x.assessment_overview}</td>)}</tr>
-              <tr><td>نشانه‌های ثبت‌شده</td>{items.map(x => <td key={x.slug}>{x.symptoms.map(s => s.name_fa || s.name_en).join("، ") || "ثبت نشده"}</td>)}</tr>
-              <tr><td>سیر</td>{items.map(x => <td key={x.slug}>{x.course_note}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>وضعیت DSM MASTER</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.classification_status || "رکورد متصل ندارد"}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>خلاصه MASTER</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.summary || "ثبت نشده"}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>ارزیابی هدفمند MASTER</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.assessment.filter(item => typeof item === "string").slice(0, 6).join("، ") || "ثبت نشده"}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>افتراق‌های MASTER</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.differential.slice(0, 6).map(item => typeof item === "string" ? item : typeof item === "object" && item && "عنوان" in item ? String((item as Record<string, unknown>)["عنوان"]) : "").filter(Boolean).join("، ") || "ثبت نشده"}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>زمینه فرهنگی/رشدی</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.context_considerations || "ثبت نشده"}</td>)}</tr>
-              <tr className="compare-dsm-row"><td>نکته امتحانی MASTER</td>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.exam_tip || "ثبت نشده"}</td>)}</tr>
+              <tr><th scope="row">دسته{new Set(items.map(x => x.category)).size > 1 && <small className="compare-difference">مقدارهای ثبت‌شده متفاوت</small>}</th>{items.map(x => <td key={x.slug}>{x.category}</td>)}</tr>
+              <tr><th scope="row">خلاصه</th>{items.map(x => <td key={x.slug}>{x.short_description}</td>)}</tr>
+              <tr><th scope="row">شروع معمول{new Set(items.map(x => x.typical_onset || "متغیر")).size > 1 && <small className="compare-difference">مقدارهای ثبت‌شده متفاوت</small>}</th>{items.map(x => <td key={x.slug}>{x.typical_onset || "متغیر"}</td>)}</tr>
+              <tr><th scope="row">ویژگی‌های بالینی</th>{items.map(x => <td key={x.slug}>{x.clinical_features}</td>)}</tr>
+              <tr><th scope="row">تمرکز ارزیابی</th>{items.map(x => <td key={x.slug}>{x.assessment_overview}</td>)}</tr>
+              <tr><th scope="row">نشانه‌های ثبت‌شده</th>{items.map(x => <td key={x.slug}>{x.symptoms.map(s => s.name_fa || s.name_en).join("، ") || "ثبت نشده"}</td>)}</tr>
+              <tr><th scope="row">سیر</th>{items.map(x => <td key={x.slug}>{x.course_note}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">وضعیت DSM MASTER</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.classification_status || "رکورد متصل ندارد"}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">خلاصه MASTER</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.summary || "ثبت نشده"}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">ارزیابی هدفمند MASTER</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.assessment.filter(item => typeof item === "string").slice(0, 6).join("، ") || "ثبت نشده"}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">افتراق‌های MASTER</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.differential.slice(0, 6).map(item => typeof item === "string" ? item : typeof item === "object" && item && "عنوان" in item ? String((item as Record<string, unknown>)["عنوان"]) : "").filter(Boolean).join("، ") || "ثبت نشده"}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">زمینه فرهنگی/رشدی</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.context_considerations || "ثبت نشده"}</td>)}</tr>
+              <tr className="compare-dsm-row"><th scope="row">نکته امتحانی MASTER</th>{items.map(x => <td key={x.slug}>{dsmItems[x.slug]?.exam_tip || "ثبت نشده"}</td>)}</tr>
             </tbody>
           </table>
         </div>

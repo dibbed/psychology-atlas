@@ -50,3 +50,15 @@
 .cms-workspace-heading p { margin: 0; }
 .map-workspace-jumps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .map-workspace-jumps a { display: inline-flex; align-items: center; min-block-size: 44px; }
+
+.compare-table tbody th[scope=row] { position: static; min-inline-size: 140px; }
+.therapy-compare-table tbody th[scope=row] { position: sticky; inset-inline-start: 0; z-index: 2; }
+.compare-table tbody tr:nth-child(even) td { background: var(--surface-2); }
+@media (min-width: 1120px) { .knowledge-map-layout-v2 { grid-template-columns: minmax(240px, 24%) minmax(0,1fr); } }
+.review-focus-tools, .quiz-question-nav, .case-workspace-jumps, .search-example-queries { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-focus-tools { justify-content: space-between; }
+.review-focused .review-summary[hidden] { display: none !important; }
+.quiz-question-nav { margin-block: 12px; }
+.quiz-question-nav button { min-block-size: 44px; min-inline-size: 44px; }
+.quiz-question-nav [aria-current=step] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+.search-example-queries a { min-block-size: 44px; display: inline-flex; align-items: center; }

@@ -176,13 +176,14 @@ export default function TherapyCompareClient({ initialSlug }: { initialSlug?: st
       {!!items.length && (
         <>
           <div className="study-hint therapy-compare-note">{note}</div>
-          <div className="compare-table therapy-compare-table">
+          <div className="compare-table therapy-compare-table" role="region" aria-label="جدول مقایسه، قابل پیمایش افقی" tabIndex={0}>
             <table>
+              <caption className="pa-sr-only">مقایسه داده‌های ثبت‌شده، بدون رتبه‌بندی یا نتیجه‌گیری بالینی</caption>
               <thead>
                 <tr>
-                  <th>بعد مقایسه</th>
+                  <th scope="col">بعد مقایسه</th>
                   {items.map(item => (
-                    <th key={item.slug}>
+                    <th scope="col" key={item.slug}>
                       <Link href={`/therapies/${item.slug}`}>{item.name_fa || item.name_en}</Link>
                       <small className="latin-label compare-head-en">{item.name_en}</small>
                     </th>
@@ -190,24 +191,24 @@ export default function TherapyCompareClient({ initialSlug }: { initialSlug?: st
                 </tr>
               </thead>
               <tbody>
-                <tr><td>خانواده اصلی</td>{items.map(item => <td key={item.slug}>{item.family.name_fa || item.family.name_en}<small className="compare-cell-sub">{item.family.name_en}</small></td>)}</tr>
-                <tr><td>وضعیت بررسی علمی</td>{items.map(item => <td key={item.slug}>{item.review_status === "source_checked" ? "Source checked" : item.review_status}</td>)}</tr>
-                <tr><td>طبقه‌بندی‌ها</td>{items.map(item => <td key={item.slug}>{joined(item.classifications.map(row => row.name_fa || row.name_en))}</td>)}</tr>
-                <tr><td>خلاصه</td>{items.map(item => <td key={item.slug}>{item.summary}</td>)}</tr>
-                <tr><td>تعریف دانشگاهی</td>{items.map(item => <td key={item.slug}>{item.academic_definition || "ثبت نشده"}</td>)}</tr>
-                <tr><td>اصول محوری</td>{items.map(item => <td key={item.slug}>{item.core_principles || "ثبت نشده"}</td>)}</tr>
-                <tr><td>ساختار معمول</td>{items.map(item => <td key={item.slug}>{item.typical_structure || "ثبت نشده"}</td>)}</tr>
-                <tr><td>تکنیک‌های ثبت‌شده</td>{items.map(item => <td key={item.slug}>{joined(item.techniques.map(row => `${row.technique.name_fa || row.technique.name_en} (${label(row.role)})`))}</td>)}</tr>
-                <tr><td>منابع روابط تکنیکی</td>{items.map(item => <td key={item.slug}>{joined([...new Set(item.techniques.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
-                <tr><td>زمینه‌های بالینی</td>{items.map(item => <td key={item.slug}>{joined(item.disorders.map(row => `${row.disorder.name_fa || row.disorder.name_en} · ${label(row.clinical_role)} · ${label(row.evidence_basis)}`))}</td>)}</tr>
-                <tr><td>منابع روابط بالینی</td>{items.map(item => <td key={item.slug}>{joined([...new Set(item.disorders.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
-                <tr><td>مفاهیم متصل</td>{items.map(item => <td key={item.slug}>{joined(item.concepts.map(row => row.concept.name_fa || row.concept.name_en))}</td>)}</tr>
-                <tr><td>منابع روابط مفهومی</td>{items.map(item => <td key={item.slug}>{joined([...new Set(item.concepts.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
-                <tr><td>زمینه‌های مناسب آموزشی</td>{items.map(item => <td key={item.slug}>{item.appropriate_contexts || "ثبت نشده"}</td>)}</tr>
-                <tr><td>محدودیت‌ها</td>{items.map(item => <td key={item.slug}>{item.limitations || "ثبت نشده"}</td>)}</tr>
-                <tr><td>Safety Notes</td>{items.map(item => <td key={item.slug}>{item.safety_notes || "ثبت نشده"}</td>)}</tr>
-                <tr><td>یادداشت شواهد</td>{items.map(item => <td key={item.slug}>{item.evidence_note || "ثبت نشده"}</td>)}</tr>
-                <tr><td>منابع مستقیم</td>{items.map(item => <td key={item.slug}>{joined(item.sources.map(source => source.organization || source.title))}</td>)}</tr>
+                <tr><th scope="row">خانواده اصلی{new Set(items.map(item => item.family.name_en)).size > 1 && <small className="compare-difference">مقدارهای ثبت‌شده متفاوت</small>}</th>{items.map(item => <td key={item.slug}>{item.family.name_fa || item.family.name_en}<small className="compare-cell-sub">{item.family.name_en}</small></td>)}</tr>
+                <tr><th scope="row">وضعیت بررسی علمی{new Set(items.map(item => item.review_status)).size > 1 && <small className="compare-difference">مقدارهای ثبت‌شده متفاوت</small>}</th>{items.map(item => <td key={item.slug}>{item.review_status === "source_checked" ? "Source checked" : item.review_status}</td>)}</tr>
+                <tr><th scope="row">طبقه‌بندی‌ها</th>{items.map(item => <td key={item.slug}>{joined(item.classifications.map(row => row.name_fa || row.name_en))}</td>)}</tr>
+                <tr><th scope="row">خلاصه</th>{items.map(item => <td key={item.slug}>{item.summary}</td>)}</tr>
+                <tr><th scope="row">تعریف دانشگاهی</th>{items.map(item => <td key={item.slug}>{item.academic_definition || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">اصول محوری</th>{items.map(item => <td key={item.slug}>{item.core_principles || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">ساختار معمول</th>{items.map(item => <td key={item.slug}>{item.typical_structure || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">تکنیک‌های ثبت‌شده</th>{items.map(item => <td key={item.slug}>{joined(item.techniques.map(row => `${row.technique.name_fa || row.technique.name_en} (${label(row.role)})`))}</td>)}</tr>
+                <tr><th scope="row">منابع روابط تکنیکی</th>{items.map(item => <td key={item.slug}>{joined([...new Set(item.techniques.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
+                <tr><th scope="row">زمینه‌های بالینی</th>{items.map(item => <td key={item.slug}>{joined(item.disorders.map(row => `${row.disorder.name_fa || row.disorder.name_en} · ${label(row.clinical_role)} · ${label(row.evidence_basis)}`))}</td>)}</tr>
+                <tr><th scope="row">منابع روابط بالینی</th>{items.map(item => <td key={item.slug}>{joined([...new Set(item.disorders.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
+                <tr><th scope="row">مفاهیم متصل</th>{items.map(item => <td key={item.slug}>{joined(item.concepts.map(row => row.concept.name_fa || row.concept.name_en))}</td>)}</tr>
+                <tr><th scope="row">منابع روابط مفهومی</th>{items.map(item => <td key={item.slug}>{joined([...new Set(item.concepts.flatMap(row => row.sources.map(source => source.organization || source.title)))])}</td>)}</tr>
+                <tr><th scope="row">زمینه‌های مناسب آموزشی</th>{items.map(item => <td key={item.slug}>{item.appropriate_contexts || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">محدودیت‌ها</th>{items.map(item => <td key={item.slug}>{item.limitations || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">Safety Notes</th>{items.map(item => <td key={item.slug}>{item.safety_notes || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">یادداشت شواهد</th>{items.map(item => <td key={item.slug}>{item.evidence_note || "ثبت نشده"}</td>)}</tr>
+                <tr><th scope="row">منابع مستقیم</th>{items.map(item => <td key={item.slug}>{joined(item.sources.map(source => source.organization || source.title))}</td>)}</tr>
               </tbody>
             </table>
           </div>

@@ -299,8 +299,9 @@ export default function KnowledgeMap({ data, initialNodeId }: { data: KnowledgeG
 
       <details className="map-path-tool" onToggle={event => setPathOpen(event.currentTarget.open)}><summary>پیدا کردن مسیر میان دو گره</summary>{pathOpen && <GraphPathFinder nodes={data.nodes} initialFrom={selected?.id} />}</details>
 
+      <nav className="map-workspace-jumps" aria-label="دسترسی سریع نقشه"><a className="button" href="#map-browser">انتخاب گره</a><a className="button" href="#map-selected">جزئیات گرهٔ انتخاب‌شده</a></nav>
       <div className="knowledge-map-layout knowledge-map-layout-v2">
-        <aside className="card map-browser map-browser-v2">
+        <aside id="map-browser" tabIndex={-1} className="card map-browser map-browser-v2 reader-anchor">
           <div>
             <div className="meta">مرور گره‌ها</div>
             <h3>از هر نقطه وارد شبکه شو</h3>
@@ -399,13 +400,13 @@ export default function KnowledgeMap({ data, initialNodeId }: { data: KnowledgeG
             </div>
           </div>
 
-          <section className="map-stage card map-stage-v2">
+          <section id="map-selected" tabIndex={-1} aria-labelledby="map-selected-title" className="map-stage card map-stage-v2 reader-anchor">
             <div className="map-stage-head map-stage-head-v2">
               <div className="node-heading">
                 <span className={`node-type-dot ${selected.type}`} />
                 <div>
                   <div className="meta">{nodeTypeLabel(selected.type)} · {selected.group}</div>
-                  <h2><bdi>{selected.label}</bdi></h2>
+                  <h2 id="map-selected-title"><bdi>{selected.label}</bdi></h2>
                   <div className="latin-title" lang="en" dir="ltr">{selected.name_en}</div>
                 </div>
               </div>
