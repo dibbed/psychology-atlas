@@ -150,7 +150,7 @@ export default function CmsShell({ children }: { children: React.ReactNode }) {
     { href: "/admin-console/accounts", label: "حساب‌ها", icon: ShieldCheck, ready: can("cms_user_view") },
     { href: "/admin-console/roles", label: "نقش‌ها و گروه‌ها", icon: ShieldCheck, ready: can("cms_roles_view") },
     { href: "/admin-console/security", label: "امنیت حساب من", icon: ShieldCheck, ready: can("cms_enter") },
-    { href: "/admin-console/search", label: "جست‌وجوی داخلی", icon: BookOpenText, ready: can("cms_search") },
+    { href: "/admin-console/search", label: "جست‌وجوی مدیریت", icon: BookOpenText, ready: can("cms_search") },
     { href: "/admin-console/operations", label: "سلامت و عملیات", icon: ListChecks, ready: can("cms_owner") },
     { href: "/admin-console/study-ops", label: "عملیات مطالعه", icon: ListChecks, ready: can("cms_study_view") },
     { href: "/admin-console/help", label: "راهنمای مدیر", icon: BookOpenText, ready: can("cms_enter") },

@@ -251,15 +251,37 @@ async function main() {
       check(await page.locator('main a[href="' + target + '"]').count() === 1, "practice navigation " + width + " " + target);
     }
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "practice hub fits " + width);
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.evaluate(() => { localStorage.setItem("pa-theme", "dark"); document.documentElement.dataset.theme = "dark"; window.dispatchEvent(new Event("pa-theme-change")); });
+    check(await page.locator(".practice-card").first().evaluate(el => {
+      const probe = document.createElement("span"); probe.style.color = "var(--surface)"; el.append(probe);
+      const color = getComputedStyle(probe).color; probe.remove();
+      return getComputedStyle(el).backgroundColor === color;
+    }), "practice card dark surface token " + width);
+    await page.evaluate(() => { localStorage.setItem("pa-theme", "light"); document.documentElement.dataset.theme = "light"; window.dispatchEvent(new Event("pa-theme-change")); });
   }
+  await page.waitForFunction(() => !!document.documentElement.style.getPropertyValue("--pa-header-h"));
   await page.keyboard.press("Control+k");
   await page.waitForURL(url => url.pathname === "/search");
   await page.waitForFunction(() => document.activeElement?.classList.contains("global-search-input"));
   check(true, "keyboard shortcut opens and focuses global search");
+  await goto("/search?q=PHQ-9", ".results-count");
+  await page.getByLabel("فیلتر بر اساس بخش").selectOption("assessments");
+  await page.waitForURL(url => url.searchParams.get("domain") === "assessments");
+  await page.locator("#search-assessments").waitFor({state:"visible"});
+  await page.locator("#search-brain").waitFor({state:"hidden"});
+  check(await page.locator("#search-assessments").isVisible() && !await page.locator("#search-brain").isVisible(), "search filter narrows categories");
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector("#search-domain")?.value === "all");
+  check(true, "search category follows browser Back");
+  await goto("/search?q=zzzz-release-no-match&domain=assessments", ".results-count");
+  await page.locator("#search-assessments").waitFor({state:"visible"});
+  check(await page.locator("#search-assessments .card.muted").isVisible(), "explicit empty category is not hidden");
 
-  const reader = finalGraph.nodes.find(node => node.type === "concept" && typeof node.href === "string" && node.href.startsWith("/concepts/"));
+
+  const reader = finalGraph.nodes.find(node => node.type === "concept" && typeof node.slug === "string" && node.slug.length > 0);
   check(!!reader, "real fixture concept for reader history");
-  await goto(reader.href, '[role="tablist"]');
+  await goto("/concepts/" + encodeURIComponent(reader.slug), '[role="tablist"]');
   const secondTab = page.getByRole("tab").nth(1);
   await secondTab.click();
   await page.waitForURL(url => !!url.searchParams.get("section"));
@@ -283,15 +305,39 @@ async function main() {
   await page.waitForURL(url => url.pathname === "/saved");
   await page.getByRole("heading", { name: "ذخیره‌شده‌ها", exact: true }).waitFor();
   check(true, "synthetic registration returns to requested learner library");
+  await page.locator(".site-account-menu > summary").click();
+  check(await page.locator(".site-account-panel a[href='/notes']").isVisible(), "learner account menu exposes notes");
+  await page.keyboard.press("Escape");
+  check(await page.locator(".site-account-menu > summary").evaluate(el => el === document.activeElement), "account disclosure Escape restores focus");
+  await page.locator(".site-account-menu > summary").click();
   await page.locator(".site-nav-actions").getByRole("button", { name: "خروج", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/");
   await goto("/login?next=%2Fnotes", "#login-email");
   await page.locator("#login-email").fill(learnerEmail);
   await page.locator("#login-password").fill(learnerPassword);
+  check(await page.locator("#login-email").inputValue() === learnerEmail, "sign-in email persists through client initialization");
+  check(await page.locator("#login-password").inputValue() === learnerPassword, "sign-in password remains in its field");
   await page.getByRole("button", { name: "ورود به حساب", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/notes");
   await page.getByRole("heading", { name: "یادداشت‌ها", exact: true }).waitFor();
   check(true, "synthetic sign-in returns to requested learner notes");
+  await goto("/study/plans/new", "input[maxlength='180']");
+  const draftTitle = "Synthetic v1.4 release QA " + require("node:crypto").randomUUID();
+  await page.getByLabel("نام برنامه", { exact: true }).fill(draftTitle);
+  check(await page.getByLabel("نام برنامه", { exact: true }).inputValue() === draftTitle, "study draft name survives settings initialization");
+  check(!!await page.locator('input[type="date"]').first().inputValue(), "study start date uses the learner settings");
+  await page.getByRole("button", { name: "ساخت پیش‌نویس", exact: true }).click();
+  await page.waitForURL(url => /^\/study\/plans\/[1-9]\d*$/.test(url.pathname));
+  await page.locator(".study-plan-contents").waitFor();
+  for (const section of ["goal", "capacity", "scope", "schedule"]) {
+    check(await page.locator('a[href="#study-plan-' + section + '"]').count() === 1, "study plan section " + section);
+  }
+  await page.setViewportSize({ width: 320, height: 900 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "study plan fits Persian 320px");
+  await page.locator('a[href="#study-plan-schedule"]').click();
+  await page.waitForURL(url => url.hash === "#study-plan-schedule");
+  check(true, "study plan quick section navigation");
+
 
   const unexpected = report.diagnostics.filter(item => {
     if (item.phase === "atlas_browser_resilience_checks" && /127\.0\.0\.1:8015\/api\/(search|concept-map)\//.test(item.url || "") && (item.kind === "requestfailed" && /ERR_FAILED|ERR_CONNECTION_REFUSED/.test(item.text) || item.kind === "console" && /net::ERR_|Failed to load resource/.test(item.text))) return false;

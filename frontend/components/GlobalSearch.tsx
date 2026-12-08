@@ -9,6 +9,14 @@ import type { DSMPaginatedRecords, SearchResults } from "@/lib/types";
 import ConceptCard from "./ConceptCard";
 import { ReviewStatus, humanizeCode } from "./ScientificMeta";
 
+const domains = [
+  ["all", "همهٔ بخش‌ها"], ["disorders", "اختلالات"], ["concepts", "مفاهیم"],
+  ["therapies", "درمان‌ها"], ["techniques", "تکنیک‌ها"], ["symptoms", "نشانه‌ها"],
+  ["dsm", "مرجع DSM"], ["brain", "اطلس مغز"], ["assessments", "ابزارهای ارزیابی"],
+  ["psychologists", "روان‌شناسان"], ["theories", "نظریه‌ها"], ["timeline", "تاریخ"],
+] as const;
+type Domain = typeof domains[number][0];
+
 export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
   const [data, setData] = useState<SearchResults | null>(null);
@@ -17,7 +25,22 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
   const [error, setError] = useState("");
   const [dsmUnavailable, setDsmUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
-  const urlQuery = useSearchParams().get("q") || "";
+  const params = useSearchParams();
+  const urlQuery = params.get("q") || "";
+  const domain = domains.find(([id]) => id === params.get("domain"))?.[0] ?? "all";
+
+  function changeDomain(next: Domain) {
+    const url = new URL(window.location.href);
+    if (query) url.searchParams.set("q", query);
+    else url.searchParams.delete("q");
+    if (next === "all") url.searchParams.delete("domain");
+    else url.searchParams.set("domain", next);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+  }
+
+  function hideSection(id: Domain, count: number) {
+    return domain === "all" ? count === 0 : domain !== id;
+  }
 
   useEffect(() => setQuery(urlQuery), [urlQuery]);
 
@@ -102,7 +125,16 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
       {(data || dsmData) && !loading && (
         <>
           {data && dsmData ? <div className="results-count" role="status">{total.toLocaleString("fa-IR")} نتیجه پیدا شد.</div> : <div className="search-partial-count" role="status">{total.toLocaleString("fa-IR")} نتیجه در بخش در دسترس؛ نتیجهٔ کل جست‌وجو هنوز مشخص نیست.</div>}
-          {data && dsmData && total === 0 && <p className="card muted">نتیجه‌ای مطابق این عبارت پیدا نشد. نام یا اختصار دیگری را امتحان کنید.</p>}
+          <div className="search-filter-bar">
+            <label htmlFor="search-domain">فیلتر بر اساس بخش</label>
+            <select id="search-domain" value={domain} onChange={event => changeDomain(event.target.value as Domain)}>
+              {domains.map(([id, title]) => <option value={id} key={id}>{title}</option>)}
+            </select>
+            {domain !== "all" && <button className="button" type="button" onClick={() => changeDomain("all")}>همهٔ نتایج</button>}
+          </div>
+          {domain === "dsm" && !dsmData && <p className="muted">نتایج این بخش هنوز قابل نمایش نیستند.</p>}
+          {domain !== "all" && domain !== "dsm" && !data && <p className="muted">نتایج این بخش هنوز قابل نمایش نیستند.</p>}
+          {domain === "all" && data && dsmData && total === 0 && <p className="card muted">نتیجه‌ای مطابق این عبارت پیدا نشد. نام یا اختصار دیگری را امتحان کنید.</p>}
           <p className="muted">نتایج، هویت‌های ثبت‌شدهٔ اطلس هستند؛ جست‌وجو رابطهٔ علمی، محل عملکرد مغز یا تشخیص ایجاد نمی‌کند.</p>
           {data?.alias_disambiguation &&
             (data.alias_disambiguation.status === "multiple_exact_public_matches" ||
@@ -121,14 +153,14 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
                 </li>)}</ul>
               <p className="muted">این بررسی فقط Aliasهای عمومیِ موجود در نتایج قابل‌نمایش فعلی دو حوزه را پوشش می‌دهد. در صورت محدودشدن نتایج، یکتایی سراسری قابل اثبات نیست؛ هویت‌های خصوصی و سایر حوزه‌ها نیز بررسی نمی‌شوند.</p>
             </section>}
-          {total > 0 && <nav className="search-domain-jumps" aria-label="رفتن به دستهٔ نتایج">
+          {domain === "all" && total > 0 && <nav className="search-domain-jumps" aria-label="رفتن به دستهٔ نتایج">
             {(data?.brain_entities.length ?? 0) > 0 && <a href="#search-brain">اطلس مغز <span>{(data?.brain_entities.length ?? 0).toLocaleString("fa-IR")}</span></a>}
             {(data?.assessments.length ?? 0) > 0 && <a href="#search-assessments">ابزارهای ارزیابی <span>{(data?.assessments.length ?? 0).toLocaleString("fa-IR")}</span></a>}
             {([["search-dsm", "مرجع DSM", (dsmData?.count ?? 0)], ["search-disorders", "اختلالات", (data?.disorders.length ?? 0)], ["search-concepts", "مفاهیم", (data?.concepts.length ?? 0)], ["search-therapies", "درمان‌ها", (data?.therapies.length ?? 0)], ["search-techniques", "تکنیک‌ها", (data?.techniques.length ?? 0)], ["search-symptoms", "نشانه‌ها", (data?.symptoms.length ?? 0)], ["search-psychologists", "روان‌شناسان", (data?.psychologists.length ?? 0)], ["search-theories", "نظریه‌ها", (data?.theories.length ?? 0)], ["search-timeline", "تاریخ", (data?.timeline_events.length ?? 0)]] as const).filter(([, , count]) => count > 0).map(([id, label, count]) => <a href={`#${id}`} key={id}>{label} <span>{count.toLocaleString("fa-IR")}</span></a>)}
           </nav>}
 
           {data && <>
-          <section className="search-section" id="search-brain">
+          <section className="search-section" id="search-brain" hidden={hideSection("brain", data.brain_entities.length)}>
             <div className="search-section-head"><h2>ساختارهای مغز</h2><span>{data.brain_entities.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.brain_entities.map(item => <Link className="card" href={`/brain/${item.slug}`} key={item.slug}>
@@ -140,7 +172,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
               {!data.brain_entities.length && <div className="card muted">ساختاری مطابق این عبارت پیدا نشد.</div>}
             </div>
           </section>
-          <section className="search-section" id="search-assessments">
+          <section className="search-section" id="search-assessments" hidden={hideSection("assessments", data.assessments.length)}>
             <div className="search-section-head"><h2>ابزارهای ارزیابی</h2><span>{data.assessments.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.assessments.map(item => <Link className="card" href={`/assessments/${item.slug}`} key={item.slug}>
@@ -155,7 +187,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
           </section>
 
           </>}
-          {dsmData && <section className="search-section dsm-search-results" id="search-dsm">
+          {dsmData && <section className="search-section dsm-search-results" id="search-dsm" hidden={hideSection("dsm", dsmData.count)}>
             <div className="search-section-head">
               <div><div className="meta">مرجع آموزشی DSM</div><h2>مرجع DSM-5-TR فارسی</h2></div>
               <span>{dsmData.count.toLocaleString("fa-IR")}</span>
@@ -175,7 +207,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
 
           }
           {data && <>
-          <section className="search-section" id="search-disorders">
+          <section className="search-section" id="search-disorders" hidden={hideSection("disorders", data.disorders.length)}>
             <div className="search-section-head"><div><div className="meta">اختلالات</div><h2>اختلالات اطلس</h2></div><span>{data.disorders.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.disorders.map(item => (
@@ -190,7 +222,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-concepts">
+          <section className="search-section" id="search-concepts" hidden={hideSection("concepts", data.concepts.length)}>
             <div className="search-section-head"><div><div className="meta">اطلس مفاهیم</div><h2>مفاهیم</h2></div><span>{data.concepts.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.concepts.map(item => <ConceptCard concept={item} key={item.slug} />)}
@@ -198,7 +230,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-psychologists">
+          <section className="search-section" id="search-psychologists" hidden={hideSection("psychologists", data.psychologists.length)}>
             <div className="search-section-head"><div><div className="meta">افراد</div><h2>روان‌شناسان و پژوهشگران</h2></div><span>{data.psychologists.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.psychologists.map(item => (
@@ -217,7 +249,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-theories">
+          <section className="search-section" id="search-theories" hidden={hideSection("theories", data.theories.length)}>
             <div className="search-section-head"><div><div className="meta">اندیشه‌ها</div><h2>نظریه‌ها و مدل‌ها</h2></div><span>{data.theories.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.theories.map(item => (
@@ -236,7 +268,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-timeline">
+          <section className="search-section" id="search-timeline" hidden={hideSection("timeline", data.timeline_events.length)}>
             <div className="search-section-head"><div><div className="meta">خط زمانی</div><h2>رویدادهای تاریخی</h2></div><span>{data.timeline_events.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.timeline_events.map(item => (
@@ -254,7 +286,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-therapies">
+          <section className="search-section" id="search-therapies" hidden={hideSection("therapies", data.therapies.length)}>
             <div className="search-section-head"><div><div className="meta">اطلس درمان</div><h2>رویکردهای درمانی</h2></div><span>{data.therapies.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.therapies.map(item => (
@@ -270,7 +302,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-techniques">
+          <section className="search-section" id="search-techniques" hidden={hideSection("techniques", data.techniques.length)}>
             <div className="search-section-head"><div><div className="meta">روش‌ها</div><h2>تکنیک‌های درمانی</h2></div><span>{data.techniques.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.techniques.map(item => (
@@ -286,7 +318,7 @@ export default function GlobalSearch({ initialQuery = "" }: { initialQuery?: str
             </div>
           </section>
 
-          <section className="search-section" id="search-symptoms">
+          <section className="search-section" id="search-symptoms" hidden={hideSection("symptoms", data.symptoms.length)}>
             <div className="search-section-head"><div><div className="meta">نشانه‌ها</div><h2>نشانه‌ها</h2></div><span>{data.symptoms.length.toLocaleString("fa-IR")}</span></div>
             <div className="grid">
               {data.symptoms.map(item => (

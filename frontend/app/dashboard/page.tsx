@@ -7,6 +7,7 @@ import StudyHeatmap from "@/components/StudyHeatmap";
 import StudyRecommendationsV2 from "@/components/StudyRecommendationsV2";
 import { api } from "@/lib/api";
 import { clearTokens, hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import { faNumber } from "@/lib/fa";
 
 type Topic = { slug: string; name_fa?: string; name_en?: string; progress_percent: number };
@@ -23,16 +24,16 @@ export default function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!hasToken()) { location.href = "/login"; return; }
+    if (!hasToken()) { location.href = currentLearnerLoginHref(); return; }
     const controller = new AbortController();
     api<Dashboard>("/dashboard/", { signal: controller.signal }, true).then(setData).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : "دریافت داشبورد انجام نشد.");
-      if (!hasToken()) location.href = "/login";
+      if (!hasToken()) location.href = currentLearnerLoginHref();
     });
     return () => controller.abort();
   }, []);
-  if (error) return <main className="shell page"><div className="card error-state"><h1>داشبورد بارگذاری نشد</h1><p>{error}</p><div className="actions"><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = "/login"; }}>ورود دوباره</button></div></div></main>;
+  if (error) return <main className="shell page"><div className="card error-state"><h1>داشبورد بارگذاری نشد</h1><p>{error}</p><div className="actions"><button className="button primary" onClick={() => location.reload()}>تلاش دوباره</button><button className="button" onClick={() => { clearTokens(); location.href = currentLearnerLoginHref(); }}>ورود دوباره</button></div></div></main>;
   if (!data) return <main className="shell page dashboard-page"><div className="dashboard-skeleton" role="status">در حال آماده‌کردن داشبورد…</div></main>;
   const continueTopics = [
     ...data.continue_learning.slice(0, 2).map(item => ({ ...item, href: `/disorders/${item.slug}`, kind: "اختلال" })),

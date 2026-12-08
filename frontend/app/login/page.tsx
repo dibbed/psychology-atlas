@@ -14,11 +14,15 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<string | null>(null);
-  useEffect(() => { setNext(learnerNextFromSearch(window.location.search)); }, []);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setNext(learnerNextFromSearch(window.location.search));
+    setReady(true);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (!ready || busy) return;
     setError("");
     setBusy(true);
     try {
@@ -60,13 +64,13 @@ export default function LoginPage() {
         </div>
       </section>
 
-      <form className="form card pa-auth-card" onSubmit={submit}>
+      <form className="form card pa-auth-card" aria-busy={!ready || busy} onSubmit={submit}>
         <div><div className="meta"><LockKeyhole size={14} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginInlineEnd: 6 }} />حساب کاربری</div><h1>ورود</h1></div>
-        <div className="field"><label htmlFor="login-email">ایمیل</label><input id="login-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></div>
+        <div className="field"><label htmlFor="login-email">ایمیل</label><input id="login-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={!ready || busy} /></div>
         <div className="field">
           <label htmlFor="login-password">رمز عبور</label>
           <div className="pa-password-wrap" dir="ltr">
-            <input id="login-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+            <input id="login-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} disabled={!ready || busy} />
             <button type="button" className="pa-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}>
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
@@ -74,7 +78,7 @@ export default function LoginPage() {
         </div>
         <Link className="text-link" href="/account-recovery">بازیابی حساب</Link>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary" disabled={busy}>{busy ? "در حال ورود..." : "ورود به حساب"}</button>
+        <button className="button primary" disabled={!ready || busy}>{busy ? "در حال ورود..." : "ورود به حساب"}</button>
         <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>حساب نداری؟ <Link href={learnerAuthHref("register", next)}>ثبت‌نام کن</Link></p>
       </form>
     </main>

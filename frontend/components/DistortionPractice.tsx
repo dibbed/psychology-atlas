@@ -156,7 +156,7 @@ export default function DistortionPractice({ totalAvailable }: { totalAvailable:
               );
             })}
           </div>
-          {error && <div className="error-state"><p>{error}</p>{error.includes("وارد حساب") && <Link className="button" href="/login">ورود</Link>}</div>}
+          {error && <div className="error-state"><p>{error}</p>{error.includes("وارد حساب") && <Link className="button" href="/login?next=%2Fcognitive-distortions">ورود</Link>}</div>}
           {!result ? (
             <button className="button primary practice-submit" onClick={submit} disabled={selected == null || busy}>
               {busy ? "در حال ارزیابی..." : "ثبت پاسخ"}

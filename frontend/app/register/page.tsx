@@ -14,11 +14,15 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<string | null>(null);
-  useEffect(() => { setNext(learnerNextFromSearch(window.location.search)); }, []);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setNext(learnerNextFromSearch(window.location.search));
+    setReady(true);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (!ready || busy) return;
     setError("");
     setBusy(true);
     try {
@@ -55,20 +59,20 @@ export default function RegisterPage() {
         </ul>
       </section>
 
-      <form className="form card pa-auth-card" onSubmit={submit}>
+      <form className="form card pa-auth-card" aria-busy={!ready || busy} onSubmit={submit}>
         <div><div className="meta"><UserPlus size={14} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginInlineEnd: 6 }} />ساخت حساب</div><h1>اطلس خودت را شروع کن</h1></div>
-        <div className="field"><label htmlFor="register-email">ایمیل</label><input id="register-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></div>
+        <div className="field"><label htmlFor="register-email">ایمیل</label><input id="register-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={!ready || busy} /></div>
         <div className="field">
           <label htmlFor="register-password">رمز عبور</label>
           <div className="pa-password-wrap" dir="ltr">
-            <input id="register-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="new-password" minLength={8} required value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+            <input id="register-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="new-password" minLength={8} required value={password} onChange={e => setPassword(e.target.value)} disabled={!ready || busy} />
             <button type="button" className="pa-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}>
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary" disabled={busy}>{busy ? "در حال ساخت حساب..." : "ساخت حساب"}</button>
+        <button className="button primary" disabled={!ready || busy}>{busy ? "در حال ساخت حساب..." : "ساخت حساب"}</button>
         <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>قبلاً ثبت‌نام کرده‌ای؟ <Link href={learnerAuthHref("login", next)}>وارد شو</Link></p>
       </form>
     </main>
