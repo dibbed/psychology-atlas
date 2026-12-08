@@ -413,9 +413,30 @@ jobs:
 
   repository-hygiene:
     name: Repository hygiene
+    # Keep the existing required check, but make it fail closed unless every
+    # application validation job has succeeded on this exact workflow run.
+    needs: [backend-tests, brain-postgresql, frontend-build, browser-release-qa, cms-extended-browser-qa]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Require all application validation jobs
+        shell: bash
+        env:
+          BACKEND_RESULT: ${{ needs.backend-tests.result }}
+          POSTGRES_RESULT: ${{ needs.brain-postgresql.result }}
+          FRONTEND_RESULT: ${{ needs.frontend-build.result }}
+          BROWSER_RESULT: ${{ needs.browser-release-qa.result }}
+          EXTENDED_BROWSER_RESULT: ${{ needs.cms-extended-browser-qa.result }}
+        run: |
+          set -euo pipefail
+          for name in BACKEND_RESULT POSTGRES_RESULT FRONTEND_RESULT BROWSER_RESULT EXTENDED_BROWSER_RESULT; do
+            if [[ "${!name}" != "success" ]]; then
+              echo "::error::$name did not succeed (${!name})."
+              exit 1
+            fi
+          done
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
