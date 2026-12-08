@@ -30,3 +30,7 @@ Prioritize public directory and detail-page information hierarchy, accessible re
 Positive per-kind CMS operation acceptance, real PostgreSQL host recovery, target TLS/secrets, live supervision, production-scale restore/RPO/RTO, scientific rights and legal/privacy approvals, and human educational validation remain separately tracked in [production acceptance](PRODUCTION_ACCEPTANCE.md). Do not manufacture evidence or enable destructive/publication gates.
 
 At initial development, the local computer connector was unavailable. Remote source edits and local isolated pure-function tests do not establish full product or production acceptance.
+
+## Integration update (2026-12-08)
+
+The two workstreams were integrated at b5bdbae. Subsequent local work completed a shared six-reader desktop frame, guided study links and time meter, CMS field and review shortcuts, recovery continuation, scoped practice CSS and homepage prefetch budget. Earlier connection/branch limitations above are historical; see [release notes](RELEASE_NOTES_v1.4.0.md) and [actual local QA evidence](ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json) for current scope. This is a source candidate; hosted CI on the final commit, physical devices, assistive technology and real learner validation are not represented as complete.

@@ -2,7 +2,7 @@
 
 [Documentation home](README.md) · [Getting started](GETTING_STARTED.md) · [Architecture](ARCHITECTURE.md)
 
-Use the current source, migration state, tests and CI as implementation evidence. Psychology Atlas v1.3.0 uses PostgreSQL 17 as its default runtime and SQLite only as an explicit isolated fixture option.
+Use the current source, migration state, tests and CI as implementation evidence. Psychology Atlas v1.4.0 uses PostgreSQL 17 as its default runtime and SQLite only as an explicit isolated fixture option.
 
 ## Repository map
 

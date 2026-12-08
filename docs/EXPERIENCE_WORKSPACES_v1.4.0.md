@@ -27,3 +27,7 @@ Before any release, integrate the local changes to auth, study creation, account
 - Added read-only release browser harness checks for real Brain and Assessment contents targets, mobile workspace navigation, guest home, graph details and login chrome. Those tests are not yet executed.
 - GitHub comparison confirmed no path overlap with the fourteen locally modified files from the last successful ComputerPilot inspection. This is path-level verification, not a substitute for integrating and testing both sets together.
 - Local ComputerPilot tunnel remained unavailable and isolated container GitHub DNS resolution failed, so a full checkout/build was not possible. No local changes were overwritten, and no new release was created.
+
+## Integration update (2026-12-08)
+
+The two workstreams were integrated at b5bdbae. Subsequent local work completed a shared six-reader desktop frame, guided study links and time meter, CMS field and review shortcuts, recovery continuation, scoped practice CSS and homepage prefetch budget. Earlier connection/branch limitations above are historical; see [release notes](RELEASE_NOTES_v1.4.0.md) and [actual local QA evidence](ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json) for current scope. This is a source candidate; hosted CI on the final commit, physical devices, assistive technology and real learner validation are not represented as complete.

@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [Latest release](https://github.com/dibbed/psychology-atlas/releases/latest) · [راهنمای فارسی](USER_GUIDE_FA.md)
 
-Psychology Atlas v1.3.0 combines a Persian-first reference atlas, learning workspace and scientific editorial system. Choose the guide that matches what you want to do.
+Psychology Atlas v1.4.0 combines a Persian-first reference atlas, learning workspace and scientific editorial system. Choose the guide that matches what you want to do.
 
 ## Explore the product
 
@@ -12,7 +12,8 @@ Psychology Atlas v1.3.0 combines a Persian-first reference atlas, learning works
 | [User guide (English)](USER_GUIDE.md) | Anyone exploring the product |
 | [Visual tour](../README.md#visual-tour) | Visitors who want to see the interface |
 | [Social preview artwork](media/social-preview.png) | Shareable project illustration (not a live deployment screenshot) |
-| [Release notes](RELEASE_NOTES_v1.3.0.md) | What changed in v1.3.0 |
+| [Release notes](RELEASE_NOTES_v1.4.0.md) | What changed in v1.4.0 |
+| [Experience QA evidence](ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json) | Local browser, layout and laboratory performance evidence |
 | [Feedback and contribution](../CONTRIBUTING.md) | Reviewers, educators and people reporting issues |
 
 ## Evaluate or develop locally

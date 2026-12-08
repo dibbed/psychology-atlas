@@ -4,6 +4,16 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+## [1.4.0] (Experience Architecture)
+
+- Reorganize navigation around explore, study, practice and personal workspaces; add responsive mobile navigation and guest/member starting paths.
+- Preserve safe learner return paths through sign-in, registration and account recovery; add readiness guards and private library filtering.
+- Preserve partial global search results, URL-backed categories, keyboard search and reader section history; unify scientific reader navigation and comparison tables.
+- Guide study-plan setup through explicit steps; improve time display, practice focus, quiz review and case navigation.
+- Group CMS workspaces by existing permissions; surface queue summaries and schema field shortcuts without changing review, MFA or publication controls.
+- Scope practice styles to prevent legacy exercise overflow; avoid speculative homepage navigation requests and record lab measurements.
+- Add targeted browser and logic regressions. See [release notes](docs/RELEASE_NOTES_v1.4.0.md) and [local QA evidence](docs/ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json). Release and target production clearance remain independently gated.
+
 ## [1.3.0] (Reliability & Quality)
 
 ### User experience
