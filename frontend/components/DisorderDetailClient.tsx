@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import BookmarkButton from "./BookmarkButton";
 import ConceptMap from "./ConceptMap";
 import NoteEditor from "./NoteEditor";
@@ -10,6 +10,7 @@ import { StructuredValue } from "./DSMRecordView";
 import type { DSMRecordDetail, DisorderDetail } from "@/lib/types";
 import { rememberDisorder } from "@/lib/recentlyViewed";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 
 const tabs = [
   ["overview", "معرفی"],
@@ -47,7 +48,7 @@ function domainLabel(value: string) {
 }
 
 export default function DisorderDetailClient({ disorder: d, dsmMaster = null }: { disorder: DisorderDetail; dsmMaster?: DSMRecordDetail | null }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
 
   useEffect(() => {
     rememberDisorder(d);
@@ -70,7 +71,7 @@ export default function DisorderDetailClient({ disorder: d, dsmMaster = null }: 
 
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های صفحه اختلال" idPrefix="disorder-tab" />
 
-      <section className="tab-panel" role="tabpanel" id="disorder-tab-panel" aria-labelledby={`disorder-tab-${active}`}>
+      <section className="tab-panel" role="tabpanel" id="disorder-tab-panel" aria-labelledby={`disorder-tab-${active}`} tabIndex={0}>
         {active === "overview" && (
           <div className="grid-2">
             <article className="prose card">

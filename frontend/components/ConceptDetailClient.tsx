@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { ConceptDetail } from "@/lib/types";
 import ConceptBookmarkButton from "./ConceptBookmarkButton";
 import ConceptNoteEditor from "./ConceptNoteEditor";
@@ -9,6 +8,7 @@ import ConceptNeighborhood from "./ConceptNeighborhood";
 import ConceptProgressTracker from "./ConceptProgressTracker";
 import { conceptKindLabel } from "./ConceptCard";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 
 const tabs = [
   ["overview", "تعریف"],
@@ -55,7 +55,7 @@ const roleLabels: Record<string, string> = {
 };
 
 export default function ConceptDetailClient({ concept }: { concept: ConceptDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
 
   return (
     <>
@@ -82,7 +82,7 @@ export default function ConceptDetailClient({ concept }: { concept: ConceptDetai
 
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های مفهوم" idPrefix="concept-tab" />
 
-      <section className="tab-panel" role="tabpanel" id="concept-tab-panel" aria-labelledby={`concept-tab-${active}`}>
+      <section className="tab-panel" role="tabpanel" id="concept-tab-panel" aria-labelledby={`concept-tab-${active}`} tabIndex={0}>
         {active === "overview" && (
           <div className="grid-2">
             <article className="prose card">

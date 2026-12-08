@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { PsychologistDetail, SourceReference } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualList,
   BilingualText,
@@ -68,7 +68,7 @@ function explanation(fa: string, en: string) {
 }
 
 export default function PsychologistDetailView({ psychologist }: { psychologist: PsychologistDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
   const sourceCount = psychologist.sources.length;
 
   return (

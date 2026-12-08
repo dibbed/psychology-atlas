@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { TheoryDetail } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualList,
   BilingualText,
@@ -63,7 +63,7 @@ function explanation(fa: string, en: string) {
 }
 
 export default function TheoryDetailView({ theory }: { theory: TheoryDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
 
   return (
     <div className="stack v6-detail theory-detail">

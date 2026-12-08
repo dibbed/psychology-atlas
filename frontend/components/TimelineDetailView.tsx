@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { TimelineEvent, TimelineEventDetail } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualText,
   faNumber,
@@ -72,7 +72,7 @@ export default function TimelineDetailView({
   previous?: TimelineEvent | null;
   next?: TimelineEvent | null;
 }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
   const totalLinks = event.psychologist_count + event.theory_count + event.therapy_count + event.technique_count + event.concept_count;
 
   return (

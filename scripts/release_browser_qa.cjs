@@ -242,6 +242,57 @@ async function main() {
   check((await json("/search/?q=PHQ-9")).assessments.length > 0, "final Assessment Search");
   const finalGraph = await json("/concept-map/");
   check(finalGraph.nodes.some(node => node.type === "brain_anatomy") && finalGraph.nodes.some(node => node.type === "assessment"), "final Graph discovery");
+  phase = "v140-experience-entry";
+  await newPage();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goto("/practice", "main:visible h1");
+    for (const target of ["/flashcards", "/quizzes", "/cases", "/cognitive-distortions"]) {
+      check(await page.locator('main a[href="' + target + '"]').count() === 1, "practice navigation " + width + " " + target);
+    }
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "practice hub fits " + width);
+  }
+  await page.keyboard.press("Control+k");
+  await page.waitForURL(url => url.pathname === "/search");
+  await page.waitForFunction(() => document.activeElement?.classList.contains("global-search-input"));
+  check(true, "keyboard shortcut opens and focuses global search");
+
+  const reader = finalGraph.nodes.find(node => node.type === "concept" && typeof node.href === "string" && node.href.startsWith("/concepts/"));
+  check(!!reader, "real fixture concept for reader history");
+  await goto(reader.href, '[role="tablist"]');
+  const secondTab = page.getByRole("tab").nth(1);
+  await secondTab.click();
+  await page.waitForURL(url => !!url.searchParams.get("section"));
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  const sectionURL = page.url();
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  check(page.url() === sectionURL, "reader section survives reload");
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
+  check(true, "reader section follows browser Back");
+
+  const learnerEmail = "v140-qa-" + require("node:crypto").randomUUID() + "@example.invalid";
+  const learnerPassword = "Synthetic-Atlas-QA-2026!";
+  await goto("/login?next=%2Fsaved", "#login-email");
+  await page.getByRole("link", { name: "ثبت‌نام کن", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/register" && url.searchParams.get("next") === "/saved");
+  await page.locator("#register-email").fill(learnerEmail);
+  await page.locator("#register-password").fill(learnerPassword);
+  await page.getByRole("button", { name: "ساخت حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/saved");
+  await page.getByRole("heading", { name: "ذخیره‌شده‌ها", exact: true }).waitFor();
+  check(true, "synthetic registration returns to requested learner library");
+  await page.locator(".site-nav-actions").getByRole("button", { name: "خروج", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/");
+  await goto("/login?next=%2Fnotes", "#login-email");
+  await page.locator("#login-email").fill(learnerEmail);
+  await page.locator("#login-password").fill(learnerPassword);
+  await page.getByRole("button", { name: "ورود به حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/notes");
+  await page.getByRole("heading", { name: "یادداشت‌ها", exact: true }).waitFor();
+  check(true, "synthetic sign-in returns to requested learner notes");
+
   const unexpected = report.diagnostics.filter(item => {
     if (item.phase === "atlas_browser_resilience_checks" && /127\.0\.0\.1:8015\/api\/(search|concept-map)\//.test(item.url || "") && (item.kind === "requestfailed" && /ERR_FAILED|ERR_CONNECTION_REFUSED/.test(item.text) || item.kind === "console" && /net::ERR_|Failed to load resource/.test(item.text))) return false;
     if (item.phase === "supplemental-server-states" && item.expectedOutage && /^http:\/\/127\.0\.0\.1:8015\/api\/system-notice\/?$/.test(item.url || "") && ((item.kind === "requestfailed" && /ERR_CONNECTION_REFUSED/.test(item.text)) || (item.kind === "console" && /Failed to load resource: net::ERR_CONNECTION_REFUSED/.test(item.text)))) return false;

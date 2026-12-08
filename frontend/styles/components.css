@@ -690,3 +690,13 @@ button.tab,
 .dsm-page :is(#dsm-classification, #dsm-explorer, #dsm-chapters, #dsm-reading-guide, #dsm-provenance, #dsm-sources):focus-visible {
   outline-offset: -3px;
 }
+
+/* Native, keyboard-accessible section navigation for long study plans. */
+.study-plan-contents { display: grid; gap: 12px; min-inline-size: 0; }
+.study-plan-contents h2 { font-size: 1.125rem; margin: 0; }
+.study-plan-contents ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.study-plan-contents li { min-inline-size: 0; }
+.study-plan-contents a { display: flex; align-items: center; min-block-size: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); overflow-wrap: anywhere; }
+.study-plan-contents a:hover { border-color: var(--accent-border); }
+.study-plan-page :is(#study-plan-goal, #study-plan-capacity, #study-plan-scope, #study-plan-schedule) { scroll-margin-block-start: 12px; min-inline-size: 0; }
+.study-plan-page :is(#study-plan-goal, #study-plan-capacity, #study-plan-scope, #study-plan-schedule):focus-visible { outline-offset: -3px; }
