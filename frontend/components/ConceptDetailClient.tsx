@@ -80,6 +80,7 @@ export default function ConceptDetailClient({ concept }: { concept: ConceptDetai
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های مفهوم" idPrefix="concept-tab" />
 
       <section className="tab-panel" role="tabpanel" id="concept-tab-panel" aria-labelledby={`concept-tab-${active}`} tabIndex={0}>
@@ -232,6 +233,7 @@ export default function ConceptDetailClient({ concept }: { concept: ConceptDetai
           </div>
         )}
       </section>
+      </div>
     </>
   );
 }

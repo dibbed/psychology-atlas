@@ -113,6 +113,7 @@ export default function StudySessionPage() {
     {notice && <div className="study-plan-notice" role="status">{notice}</div>}
     <section className="card session-summary" aria-label="وضعیت جلسه">
       <div className="today-capacity-grid"><div><span>وضعیت</span><strong>{statusLabels[session.status]}</strong></div><div><span>زمان برنامه‌ریزی‌شده</span><strong>{faNumber(session.planned_minutes)} <small>دقیقه</small></strong></div><div><span>شروع به وقت دستگاه</span><strong className="session-timestamp">{timestampLabel(session.started_at)}</strong></div><div><span>زمان سپری‌شده</span><strong dir="ltr">{elapsedLabel(elapsed)}</strong></div></div>
+      {session.planned_minutes > 0 && <div className="session-time-meter"><span id="session-time-meter-label">زمان سپری‌شده نسبت به زمان برنامه‌ریزی‌شده</span><progress aria-labelledby="session-time-meter-label" max={session.planned_minutes * 60} value={Math.min(elapsed, session.planned_minutes * 60)} /></div>}
       <p className="muted small">زمان سپری‌شده فقط نمایش فاصلهٔ زمانی است، نه تأیید تمرکز یا یادگیری. زمان و پایان ثبت‌شده از سرور می‌آید.{session.elapsed_capped || elapsed === 86400 ? " نمایش زمان در ۲۴ ساعت محدود شده است." : ""}</p>
       {session.status === "completed" && session.completed_at && <p>پایان: {timestampLabel(session.completed_at)}</p>}
       {session.status === "abandoned" && session.abandoned_at && <p>رهاشده در: {timestampLabel(session.abandoned_at)}</p>}

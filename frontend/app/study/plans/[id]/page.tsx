@@ -670,6 +670,7 @@ export default function StudyPlanDetailPage() {
             </button>
           </div>
         )}
+        <div className="study-next-step"><a className="button" href="#study-plan-capacity">گام بعد: تنظیم زمان آزاد</a></div>
       </section>
 
       <section id="study-plan-capacity" tabIndex={-1} aria-labelledby="study-plan-capacity-title" className="card study-plan-editor-section">
@@ -714,6 +715,7 @@ export default function StudyPlanDetailPage() {
             </button>
           )}
         </div>
+        <div className="study-next-step"><a className="button" href="#study-plan-scope">گام بعد: انتخاب موضوع‌ها</a></div>
       </section>
 
       <section id="study-plan-scope" tabIndex={-1} aria-labelledby="study-plan-scope-title" className="card study-plan-editor-section">
@@ -830,6 +832,7 @@ export default function StudyPlanDetailPage() {
             </button>
           </div>
         )}
+        <div className="study-next-step"><a className="button" href="#study-plan-schedule">گام بعد: مرور زمان‌بندی</a></div>
       </section>
 
       <section id="study-plan-schedule" tabIndex={-1} aria-labelledby="study-plan-schedule-title" className="card study-plan-editor-section study-schedule-section">

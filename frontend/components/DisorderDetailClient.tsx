@@ -69,6 +69,7 @@ export default function DisorderDetailClient({ disorder: d, dsmMaster = null }: 
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های صفحه اختلال" idPrefix="disorder-tab" />
 
       <section className="tab-panel" role="tabpanel" id="disorder-tab-panel" aria-labelledby={`disorder-tab-${active}`} tabIndex={0}>
@@ -270,6 +271,7 @@ export default function DisorderDetailClient({ disorder: d, dsmMaster = null }: 
           </div>
         )}
       </section>
+      </div>
     </>
   );
 }

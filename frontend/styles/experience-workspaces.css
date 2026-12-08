@@ -62,3 +62,17 @@
 .quiz-question-nav button { min-block-size: 44px; min-inline-size: 44px; }
 .quiz-question-nav [aria-current=step] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
 .search-example-queries a { min-block-size: 44px; display: inline-flex; align-items: center; }
+
+/* One reader frame for all tab-based scientific records. */
+.scientific-reader { display: grid; gap: 16px; min-inline-size: 0; align-items: start; }
+.scientific-reader > [role=tabpanel] { min-inline-size: 0; margin: 0; }
+.scientific-reader > [role=tablist] { min-inline-size: 0; margin: 0; }
+@media (min-width: 1120px) {
+  .scientific-reader { grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); }
+  .scientific-reader > [role=tablist] { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; position: sticky; inset-block-start: calc(var(--pa-header-h, 105px) + 12px); max-block-size: calc(100dvh - var(--pa-header-h, 105px) - 24px); overflow: auto; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .scientific-reader > [role=tablist] > [role=tab] { justify-content: flex-start; text-align: start; inline-size: 100%; min-inline-size: 0; white-space: normal; min-block-size: 44px; border-radius: var(--radius-sm); }
+  .scientific-reader > [role=tabpanel] .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}
+.study-next-step { display: flex; justify-content: flex-end; padding-block-start: 10px; border-block-start: 1px solid var(--border); }
+.session-time-meter { display: grid; gap: 8px; }
+.session-time-meter progress { inline-size: 100%; block-size: 12px; accent-color: var(--accent); }

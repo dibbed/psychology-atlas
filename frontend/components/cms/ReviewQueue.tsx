@@ -60,6 +60,7 @@ export default function ReviewQueue() {
       <button className="button secondary" type="submit">اعمال فیلتر</button><a className="cms-link" href="/admin-console/reviews">پاک کردن</a>
     </form>}
     {query && <ListPreferences list="reviews" query={query} columns={columns} onColumns={setColumns}/>}
+    {data && <section className="cms-queue-summary" aria-label="خلاصه همین صفحه"><div><span>کل رکوردهای مطابق فیلتر</span><strong>{faNumber(data.count)}</strong></div><div><span>وظیفهٔ تخصیص‌نیافته در همین صفحه</span><strong>{faNumber(data.results.flatMap(row => row.tasks).filter(task => !task.assignee).length)}</strong></div><div><span>پیشنهاد فاقد بازبینی معتبر در همین صفحه</span><strong>{faNumber(data.results.filter(row => !row.approval.eligible).length)}</strong></div></section>}
     {data && <div className="cms-notice"><p>سیاست فعلی: {reviewPolicyLabels[data.policy.mode]} · نسخهٔ {faNumber(data.policy.version)}</p><p>اعتبار بازبینی علمی پیشنهاد و صلاحیت نمایش عمومی محتوای اصلی، دو ارزیابی مستقل سرورند.</p></div>}
     {error ? <CmsState error={error} retry={() => setRetry(value => value + 1)} /> : !data ? <CmsState loading /> : !data.results.length ? <CmsState empty={data.count ? "در این صفحه نتیجه‌ای نیست؛ به صفحهٔ قبل برگردید." : "هیچ محتوای مجازی با این فیلتر یافت نشد. فیلتر را پاک کنید."} /> : <div className="cms-table-wrap" tabIndex={0} role="region" aria-label="صف بررسی محتوای مرجع؛ قابل پیمایش افقی">
       <table className="cms-table">

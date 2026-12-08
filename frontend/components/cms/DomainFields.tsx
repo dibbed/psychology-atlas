@@ -68,7 +68,7 @@ export default function DomainFields({schema, form, immutable = {}, creating, di
     const id = `domain-${field.name}`, label = fieldLabel(field), value = field.name in form ? form[field.name] : immutable[field.name];
     const writable = fieldWritable(field, creating);
     const props = { id, name: field.name, required: field.required, 'aria-invalid': !!errors?.[field.name], 'aria-describedby': `${id}-hint` };
-    return <div className="cms-form-field" id={`${id}-container`} key={field.name}>
+    return <div className="cms-form-field" tabIndex={-1} id={`${id}-container`} key={field.name}>
       {!writable ? <><h3>{label}</h3><DomainValueView value={value}/><p className="muted">فقط خواندنی: {readonlyExplanation(field)}</p></>
       : field.related_kind ? <ReferenceSelector kind={field.related_kind === 'source-reference' ? 'source' : field.related_kind} label={label} required={field.required} value={typeof value === 'number' ? value : null} onChange={next => onChange(field.name, next)}/>
       : field.type === 'structured' && field.structure ? <><h3>{label}</h3><StructuredOperationalField field={field} value={value} label={label} onChange={next => onChange(field.name, next)}/></>

@@ -97,6 +97,11 @@ async function main() {
   const reviewUrl = origin + `/admin-console/reviews/category/${id}`;
   await page.goto(reviewUrl);
   await page.getByTestId("review-evidence-form").waitFor();
+  const reviewJumps=page.getByRole("navigation",{name:"دسترسی سریع بررسی",exact:true});
+  check(await reviewJumps.locator("a").evaluateAll(links=>links.length>=2&&links.every(link=>document.getElementById(link.hash.slice(1)))),"Review index targets real current proposal sections");
+  await reviewJumps.locator('a[href="#review-validity"]').click();
+  check(await page.locator("#review-validity").evaluate(el=>el===document.activeElement),"Review validity jump focuses its section");
+
   if (await page.getByRole("button", { name: "افزودن شاهد", exact: true }).isEnabled()) await page.getByRole("button", { name: "افزودن شاهد", exact: true }).click();
   await page.locator(".cms-review-sources button").first().click();
   await page.getByTestId("review-evidence-form").locator("input:not([type=checkbox])").first().fill("Synthetic locator: section 2, table 1");
@@ -185,6 +190,9 @@ async function main() {
   report.journey.push({ event: "source_deleted", version: snapshot.data.record.version,
     scientific_status: snapshot.data.scientific_status, eligible: false, blockers: snapshot.data.approval.blockers });
   await page.goto(origin + "/admin-console/reviews?mine=1");
+  await page.getByRole("region",{name:"خلاصه همین صفحه",exact:true}).waitFor();
+  check(await page.locator(".cms-queue-summary > div").count()===3,"Review queue reports filtered total and clearly scoped page counts");
+
   await noOverflow("Desktop assigned review queue has no document overflow");
   check((await api(reviewPath + "history/")).data.results.filter(row => row.outcome === "approve").length === 4, "Invalidation and re-review preserve all four approvals across two subjects");
   const publicAfter = execFileSync(python, ["manage.py", "shell", "-c", "from atlas.models import Category; print(Category.objects.get(slug='cms-journey-category').description)"], { cwd: path.join(root, "backend"), env, encoding: "utf8" }).trim().split(/\r?\n/).pop();

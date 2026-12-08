@@ -253,11 +253,21 @@ async function main() {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "practice hub fits " + width);
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.evaluate(() => { localStorage.setItem("pa-theme", "dark"); document.documentElement.dataset.theme = "dark"; window.dispatchEvent(new Event("pa-theme-change")); });
-    check(await page.locator(".practice-card").first().evaluate(el => {
-      const probe = document.createElement("span"); probe.style.color = "var(--surface)"; el.append(probe);
-      const color = getComputedStyle(probe).color; probe.remove();
-      return getComputedStyle(el).backgroundColor === color;
-    }), "practice card dark surface token " + width);
+    await page.mouse.move(1, 1);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark" &&
+      document.querySelector(".theme-toggle-btn")?.getAttribute("aria-pressed") === "true");
+    const card = page.locator(".practice-card").first();
+    const surface = token => card.evaluate((el, token) => {
+      const probe = document.createElement("span"); probe.style.color = "var(" + token + ")"; el.append(probe);
+      const expected = getComputedStyle(probe).color; probe.remove();
+      return { actual: getComputedStyle(el).backgroundColor, expected, hovered: el.matches(":hover") };
+    }, token);
+    const resting = await surface("--surface");
+    check(resting.actual === resting.expected && !resting.hovered, "practice card dark resting surface " + width + " " + JSON.stringify(resting));
+    await card.hover();
+    const hovered = await surface("--surface-hover");
+    check(hovered.actual === hovered.expected && hovered.hovered, "practice card dark hover surface " + width + " " + JSON.stringify(hovered));
+    await page.mouse.move(1, 1);
     await page.evaluate(() => { localStorage.setItem("pa-theme", "light"); document.documentElement.dataset.theme = "light"; window.dispatchEvent(new Event("pa-theme-change")); });
   }
   await page.waitForFunction(() => !!document.documentElement.style.getPropertyValue("--pa-header-h"));
@@ -282,6 +292,14 @@ async function main() {
   const reader = finalGraph.nodes.find(node => node.type === "concept" && typeof node.slug === "string" && node.slug.length > 0);
   check(!!reader, "real fixture concept for reader history");
   await goto("/concepts/" + encodeURIComponent(reader.slug), '[role="tablist"]');
+  await page.waitForFunction(() => document.querySelector('[role="tablist"]')?.getAttribute("aria-orientation") === "vertical");
+  const firstReaderTab = page.getByRole("tab").first();
+  await firstReaderTab.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  check(await page.getByRole("tab").nth(1).evaluate(el => el === document.activeElement), "vertical reader keyboard focus");
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
   const secondTab = page.getByRole("tab").nth(1);
   await secondTab.click();
   await page.waitForURL(url => !!url.searchParams.get("section"));
@@ -321,6 +339,29 @@ async function main() {
   await page.waitForURL(url => url.pathname === "/notes");
   await page.getByRole("heading", { name: "یادداشت‌ها", exact: true }).waitFor();
   check(true, "synthetic sign-in returns to requested learner notes");
+  await page.evaluate(() => {
+    localStorage.setItem("psych_atlas_access", "invalid-expired-test-token");
+    localStorage.setItem("psych_atlas_refresh", "invalid-expired-test-token");
+    window.dispatchEvent(new Event("auth-change"));
+  });
+  await goto("/saved", "main:visible h1");
+  await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/saved");
+  check(true, "expired learner session returns to sign-in with safe destination");
+  await page.getByRole("link", { name: "بازیابی حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/account-recovery" && url.searchParams.get("next") === "/saved");
+  await page.getByRole("link", { name: "بازگشت به ورود", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/saved");
+  check(true, "account recovery back preserves safe learner continuation");
+  await page.locator("#login-email").fill(learnerEmail);
+  await page.locator("#login-password").fill(learnerPassword);
+  await page.getByRole("button", { name: "ورود به حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/saved");
+  await page.locator(".library-workspace-controls").waitFor();
+  await page.getByRole("button", { name: /مفاهیم/ }).click();
+  check(await page.locator(".library-domain-buttons button[aria-pressed=true]").count() === 1, "private library domain selection");
+  await page.getByLabel("جست‌وجو در ذخیره‌شده‌ها").fill("عبارت آزمایشی");
+  check(!new URL(page.url()).search, "private library query stays outside URL");
+
   await goto("/study/plans/new", "input[maxlength='180']");
   const draftTitle = "Synthetic v1.4 release QA " + require("node:crypto").randomUUID();
   await page.getByLabel("نام برنامه", { exact: true }).fill(draftTitle);
@@ -329,12 +370,16 @@ async function main() {
   await page.getByRole("button", { name: "ساخت پیش‌نویس", exact: true }).click();
   await page.waitForURL(url => /^\/study\/plans\/[1-9]\d*$/.test(url.pathname));
   await page.locator(".study-plan-contents").waitFor();
+  check(await page.locator(".study-next-step a").count() === 3, "three guided next-step links");
+  await page.locator(".study-next-step a").first().click();
+  await page.waitForURL(url => url.hash === "#study-plan-capacity");
+  check(await page.locator("#study-plan-capacity").isVisible(), "guided step reaches capacity without submission");
   for (const section of ["goal", "capacity", "scope", "schedule"]) {
-    check(await page.locator('a[href="#study-plan-' + section + '"]').count() === 1, "study plan section " + section);
+    check(await page.locator('.study-plan-contents a[href="#study-plan-' + section + '"]').count() === 1, "study plan section " + section);
   }
   await page.setViewportSize({ width: 320, height: 900 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "study plan fits Persian 320px");
-  await page.locator('a[href="#study-plan-schedule"]').click();
+  await page.locator('.study-plan-contents a[href="#study-plan-schedule"]').click();
   await page.waitForURL(url => url.hash === "#study-plan-schedule");
   check(true, "study plan quick section navigation");
 

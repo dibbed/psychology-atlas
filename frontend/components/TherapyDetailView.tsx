@@ -102,6 +102,7 @@ export default function TherapyDetailView({ therapy }: { therapy: TherapyDetail 
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل درمان" idPrefix="therapy-tab" className="therapy-tabs" />
 
       <section className="tab-panel therapy-tab-panel" role="tabpanel" id="therapy-tab-panel" aria-labelledby={`therapy-tab-${active}`} tabIndex={0}>
@@ -113,6 +114,7 @@ export default function TherapyDetailView({ therapy }: { therapy: TherapyDetail 
         {active === "notes" && <TherapyNoteEditor slug={therapy.slug} />}
         {active === "sources" && <Sources sources={therapy.sources} />}
       </section>
+      </div>
     </div>
   );
 }

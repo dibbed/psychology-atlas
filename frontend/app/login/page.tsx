@@ -76,7 +76,7 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
-        <Link className="text-link" href="/account-recovery">بازیابی حساب</Link>
+        <Link className="text-link" href={next ? "/account-recovery?next=" + encodeURIComponent(next) : "/account-recovery"}>بازیابی حساب</Link>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary" disabled={!ready || busy}>{busy ? "در حال ورود..." : "ورود به حساب"}</button>
         <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>حساب نداری؟ <Link href={learnerAuthHref("register", next)}>ثبت‌نام کن</Link></p>

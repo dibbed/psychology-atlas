@@ -706,8 +706,8 @@ button.tab,
 .practice-intro { display: grid; gap: 8px; max-inline-size: 70ch; }
 .practice-intro .section-copy { margin: 0; }
 .practice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.practice-card { display: flex; align-items: flex-start; gap: 16px; padding: clamp(16px, 2.2vw, 26px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); min-inline-size: 0; }
-.practice-card:hover { border-color: var(--accent); background: var(--surface-hover); }
+.practice-page .practice-card { display: flex; align-items: flex-start; gap: 16px; padding: clamp(16px, 2.2vw, 26px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); min-inline-size: 0; }
+.practice-page .practice-card:hover { border-color: var(--accent); background: var(--surface-hover); }
 .practice-icon { display: grid; place-items: center; inline-size: 48px; block-size: 48px; flex: 0 0 48px; border-radius: 12px; background: var(--accent-tint); color: var(--accent); }
 .practice-card-copy { display: grid; gap: 10px; min-inline-size: 0; }
 .practice-card-copy h2, .practice-next h2 { font-size: var(--font-size-lg); line-height: var(--leading-ui); margin: 0; }
@@ -717,7 +717,7 @@ button.tab,
 .practice-next > div { min-inline-size: 0; }
 @media (max-width: 760px) {
   .practice-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .practice-card { gap: 12px; }
+  .practice-page .practice-card { gap: 12px; }
   .practice-icon { inline-size: 40px; block-size: 40px; flex-basis: 40px; }
 }
 /* A theme switch must not interpolate a light background under dark-theme text. */
