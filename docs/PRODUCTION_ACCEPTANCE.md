@@ -1,8 +1,8 @@
-# Production acceptance workstream (v1.3.0 candidate)
+# Production acceptance workstream (v1.3.0)
 
 [Documentation](README.md) · [Release readiness](RELEASE_READINESS.md) · [Historical P20 evidence](v1.0-p20-acceptance-evidence-ledger.md) · [P22 handoff](v1.0-p22-release-handoff.md)
 
-**Status:** engineering work in progress; not a v1.3.0 release, production clearance, scientific decision or legal approval. Evidence below was obtained on 2026-12-07 against the v1.2.0 code baseline plus the named test changes, using temporary databases. The source-code release and deployment authorization are independent.
+**Status:** engineering acceptance evidence for the v1.3.0 workstream; not production clearance, scientific decision or legal approval. Evidence below was obtained on 2026-12-07 against the v1.2.0 code baseline plus the named test changes, using temporary databases. The source-code release and deployment authorization are independent.
 
 ## Acceptance matrix
 

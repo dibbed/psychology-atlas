@@ -9,7 +9,7 @@
 | Version / Branch | Security Support Status | Notes |
 |---|---|---|
 | `main` (current source) | **Active maintenance branch** | Security fixes, dependency review, CodeQL and regression verification through protected pull requests. |
-| `v1.2.0` (latest release at this update) | Current source-code milestone | Check `main` and the latest release for subsequent fixes. |
+| Latest published source release | Current source-code milestone | See [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases/latest) and `main` for subsequent fixes. |
 | Older tags | Not independently maintained | Preserved for traceability; use the current release or `main` as appropriate. |
 
 See the [latest release](https://github.com/dibbed/psychology-atlas/releases/latest), [public repository operations](docs/PUBLIC_REPOSITORY_OPERATIONS.md) and [release readiness](docs/RELEASE_READINESS.md).

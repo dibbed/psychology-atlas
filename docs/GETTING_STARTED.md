@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [راهنمای فارسی](USER_GUIDE_FA.md) · [Developer guide](DEVELOPMENT.md)
 
-This guide is for authorized local evaluation of Psychology Atlas v1.2.0. There is no verified public application URL. Read the [usage notice](../README.md#usage-notice--attribution) before reusing the source.
+This guide is for authorized local evaluation of Psychology Atlas v1.3.0. There is no verified public application URL. Read the [usage notice](../README.md#usage-notice--attribution) before reusing the source.
 
 ## Choose a local environment
 

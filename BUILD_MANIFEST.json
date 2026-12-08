@@ -1,12 +1,12 @@
 {
   "project": "Psychology Atlas",
-  "version": "1.2.0",
-  "release_name": "UI/UX Redesign, Design System, Typography, Performance & Accessibility Overhaul",
-  "development_slice": "v1.2.0 frontend UI/UX redesign, 3-layer Light/Dark token architecture, self-hosted Vazirmatn/Inter fonts, CLS/query optimization atop preserved v1.1.0 PostgreSQL 17 & 0087 schema (v1.0.0 & v1.1.0 preserved intact); official production rollout remains subject to external gates",
-  "validation_context": "Legacy validation entries below retain their historical scope. Current UI/UX design system & audit: docs/ui/DESIGN_SYSTEM.md, docs/ui/UI_UX_AUDIT_v1.2.0.md, and docs/RELEASE_NOTES_v1.2.0.md; PostgreSQL migration & runbooks: docs/RELEASE_NOTES_v1.1.0.md, docs/POSTGRESQL_MIGRATION.md, and docs/v1.0-p22-release-handoff.md. Published tag/release status is recorded on GitHub Releases; no deployment is implied.",
+  "version": "1.3.0",
+  "release_name": "Reliability & Quality",
+  "development_slice": "v1.3.0 learner documentation, DSM and graph accessibility, CMS boundary verification, synthetic PostgreSQL recovery, dependency maintenance and complete CI gate; preserved PostgreSQL 17 and 0087 schema; production rollout remains externally gated",
+  "validation_context": "Historical validation entries retain their original scope. Current candidate evidence: docs/RELEASE_NOTES_v1.3.0.md, docs/PRODUCTION_ACCEPTANCE.md and docs/ui/READER_GRAPH_QA.md. Earlier design and PostgreSQL evidence remains in the v1.2.0 and v1.1.0 release notes. GitHub Releases records publication status; no deployment is implied.",
   "content_context": "The content inventory below is the historical v0.8.4 snapshot. Current v0.9/v1.1.0 canonical PostgreSQL counts and verification artifacts are recorded in the v1.1.0 release notes; do not treat the older inventory as the live database.",
   "stack": {
-    "frontend": "Next.js 16.4.6 + React 19.3 + TypeScript",
+    "frontend": "Next.js 16.5.0 + React 19.3.1 + TypeScript",
     "backend": "Django 5.2 + Django REST Framework + psycopg 3",
     "auth": "JWT with refresh flow + django-otp / AdminSession",
     "database_now": "PostgreSQL 17",

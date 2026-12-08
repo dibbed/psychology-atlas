@@ -2,7 +2,11 @@
 
 For the product overview, see [README](README.md). For current user-facing guidance and development workflows, see the [documentation index](docs/README.md). This specification preserves versioned behavioral contracts; dated sections describe their original implementation scope, not necessarily the currently published dataset or deployment status.
 
-## Current implementation: v1.2.0 — UI/UX Redesign, Design System, Typography & Performance Overhaul (on v1.1.0 PostgreSQL 17 baseline)
+## Current implementation: v1.3.0 | Reliability & Quality
+
+The v1.3.0 work adds learner documentation, DSM section navigation, accessible graph paths and empty-state handling, broader CMS boundary tests, snapshot recovery evidence, reviewed dependencies and a complete application CI gate. See [v1.3.0 release notes](docs/RELEASE_NOTES_v1.3.0.md) and [production acceptance](docs/PRODUCTION_ACCEPTANCE.md). The schema and governed publication boundaries remain unchanged.
+
+## Prior implementation: v1.2.0 — UI/UX Redesign, Design System, Typography & Performance Overhaul (on v1.1.0 PostgreSQL 17 baseline)
 
 The `v1.2.0` release introduces a three-layer CSS design-token architecture (`frontend/styles/tokens.css`, `frontend/styles/components.css`) supporting Warm Parchment Daylight Reading Mode (default) and Calm Mineral Ink Dark Mode, self-hosted SIL OFL 1.1 `Vazirmatn Variable` + `Inter Variable` fonts (`next/font/local`, strict CSP safe), `>= 12px` typography floor, unified heading scale, directory pagination, balanced Auth cards, multi-column Admin CMS overview, homepage CLS of 0.000 in the recorded local Lighthouse runs, and `3`-query `/api/dsm/study-kit/` execution (down from `441`). UI/UX specifications are recorded in [Design System](docs/ui/DESIGN_SYSTEM.md), [Baseline UI/UX Audit](docs/ui/UI_UX_AUDIT_v1.2.0.md), and [v1.2.0 Release Notes](docs/RELEASE_NOTES_v1.2.0.md). All `v1.1.0` PostgreSQL 17 storage invariants and `v1.0.0` governance/security boundaries remain unchanged.
 

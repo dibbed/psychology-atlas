@@ -4,6 +4,13 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+## [1.3.0] (Reliability & Quality)
+
+### User experience
+
+- Add six keyboard-accessible DSM section links, ordered knowledge-graph paths with available source metadata, accessible graph selection and a clear empty DSM map state.
+- See [release notes](docs/RELEASE_NOTES_v1.3.0.md) for exact verification scope and remaining limitations.
+
 ### Maintenance
 
 - Integrate the reviewed frontend dependency and pinned GitHub Actions updates in a single candidate for current-main validation; retain the existing Django 5.2 dependency range.

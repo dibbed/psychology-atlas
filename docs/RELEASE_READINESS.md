@@ -1,19 +1,19 @@
 # Release readiness
 
-[Documentation home](README.md) · [v1.2.0 release notes](RELEASE_NOTES_v1.2.0.md) · [GitHub release](https://github.com/dibbed/psychology-atlas/releases/tag/v1.2.0)
+[Documentation home](README.md) · [v1.3.0 release notes](RELEASE_NOTES_v1.3.0.md) · [GitHub releases](https://github.com/dibbed/psychology-atlas/releases)
 
 ## What is verified
 
-v1.2.0 is a **source-code milestone**, not a production deployment. It includes the v1.1.0 PostgreSQL runtime and the v1.2.0 frontend redesign and accessibility improvements. No database schema migration is required for the v1.1.0 to v1.2.0 update.
+v1.3.0 is a **source-code milestone**, not a production deployment. It retains PostgreSQL 17 and the v1.2.0 frontend design system. No database schema migration is introduced relative to v1.2.0.
 
 | Evidence | Status and scope |
 | --- | --- |
-| PR #71 | Merged; all required checks passed on the final PR head. |
-| Tagged main commit | [CI](https://github.com/dibbed/psychology-atlas/actions/runs/47852020011) and [CodeQL](https://github.com/dibbed/psychology-atlas/actions/runs/47852020082) passed. |
-| PostgreSQL | Prior local migration parity and integration tests documented in [v1.1.0 notes](RELEASE_NOTES_v1.1.0.md). |
-| Frontend | 100 route entries, 288 representative viewport/theme combinations, and focused checks on Chromium, Firefox and WebKit; see [QA report](ui/FRONTEND_QA_v1.2.0.md) for coverage boundaries. |
+| PRs #73, #74 and #75 | Merged; final implementation PR checks passed. |
+| Implementation main commit e18ac74 | [CI](https://github.com/dibbed/psychology-atlas/actions/runs/47972111538) and [CodeQL](https://github.com/dibbed/psychology-atlas/actions/runs/47972111540) passed. Final release metadata requires its own CI. |
+| CMS and recovery | [Production acceptance workstream](PRODUCTION_ACCEPTANCE.md): local 1,212 API checks per database and measured synthetic snapshot recovery. Positive operation coverage and target acceptance remain incomplete. |
+| Frontend | Earlier [v1.2.0 QA](ui/FRONTEND_QA_v1.2.0.md), plus [24 focused reader and graph scenarios](ui/READER_GRAPH_QA.md). |
 
-For subsequent candidate work, see the [production acceptance workstream](PRODUCTION_ACCEPTANCE.md). Its new boundary and recovery evidence is scoped to the recorded local fixtures, not the tagged v1.2.0 release.
+See [v1.3.0 release notes](RELEASE_NOTES_v1.3.0.md) and [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases/latest) for publication status. The historical [v1.1.0 migration evidence](RELEASE_NOTES_v1.1.0.md) remains unchanged.
 
 ## What remains before public deployment
 
