@@ -4,6 +4,12 @@ All notable changes to Psychology Atlas. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+### Maintenance
+
+- Integrate the reviewed frontend dependency and pinned GitHub Actions updates in a single candidate for current-main validation; retain the existing Django 5.2 dependency range.
+- Require every backend, PostgreSQL, frontend and browser CI job to succeed before the existing required repository-hygiene check can pass.
+- Preserve the existing social preview artwork alongside the expanded onboarding documentation.
+
 ### Verification
 
 - Added registry-wide CMS API boundary tests for every content kind and governance resource, covering MFA, view-only restrictions, malformed proposals, missing domain permissions, denied audit events and unchanged record counts.

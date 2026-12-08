@@ -11,6 +11,7 @@ Psychology Atlas v1.2.0 combines a Persian-first reference atlas, learning works
 | [User guide (فارسی)](USER_GUIDE_FA.md) | Persian-speaking students and learners |
 | [User guide (English)](USER_GUIDE.md) | Anyone exploring the product |
 | [Visual tour](../README.md#visual-tour) | Visitors who want to see the interface |
+| [Social preview artwork](media/social-preview.png) | Shareable project illustration (not a live deployment screenshot) |
 | [Release notes](RELEASE_NOTES_v1.2.0.md) | What changed in v1.2.0 |
 | [Feedback and contribution](../CONTRIBUTING.md) | Reviewers, educators and people reporting issues |
 
