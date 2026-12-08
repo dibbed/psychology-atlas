@@ -13,6 +13,8 @@ v1.2.0 is a **source-code milestone**, not a production deployment. It includes 
 | PostgreSQL | Prior local migration parity and integration tests documented in [v1.1.0 notes](RELEASE_NOTES_v1.1.0.md). |
 | Frontend | 100 route entries, 288 representative viewport/theme combinations, and focused checks on Chromium, Firefox and WebKit; see [QA report](ui/FRONTEND_QA_v1.2.0.md) for coverage boundaries. |
 
+For subsequent candidate work, see the [production acceptance workstream](PRODUCTION_ACCEPTANCE.md). Its new boundary and recovery evidence is scoped to the recorded local fixtures, not the tagged v1.2.0 release.
+
 ## What remains before public deployment
 
 The existing release gate must be satisfied with actual external evidence. Local tests and a successful source release do not establish these approvals:

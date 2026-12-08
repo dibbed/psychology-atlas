@@ -11,6 +11,7 @@ Psychology Atlas v1.2.0 combines a Persian-first reference atlas, learning works
 | [User guide (فارسی)](USER_GUIDE_FA.md) | Persian-speaking students and learners |
 | [User guide (English)](USER_GUIDE.md) | Anyone exploring the product |
 | [Visual tour](../README.md#visual-tour) | Visitors who want to see the interface |
+| [Social preview artwork](media/social-preview.png) | Shareable project illustration (not a live deployment screenshot) |
 | [Release notes](RELEASE_NOTES_v1.2.0.md) | What changed in v1.2.0 |
 | [Feedback and contribution](../CONTRIBUTING.md) | Reviewers, educators and people reporting issues |
 
@@ -33,6 +34,7 @@ Psychology Atlas v1.2.0 combines a Persian-first reference atlas, learning works
 | [PostgreSQL migration](POSTGRESQL_MIGRATION.md) | Safe transfer, parity verification and rollback |
 | [Account recovery contract](cms-account-recovery.md) | Security boundaries for a deployment recovery adapter |
 | [Release readiness](RELEASE_READINESS.md) | What is verified and what still requires external approval |
+| [Production acceptance workstream](PRODUCTION_ACCEPTANCE.md) | Per-requirement engineering evidence, recovery measurements and remaining staging criteria |
 | [Security policy](../SECURITY.md) | Supported versions and private vulnerability reporting |
 | [Public repository operations](PUBLIC_REPOSITORY_OPERATIONS.md) | Repository workflow and CI policy |
 

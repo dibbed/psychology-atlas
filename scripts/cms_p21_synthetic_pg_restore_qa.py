@@ -1,6 +1,6 @@
 """Synthetic PostgreSQL dump/restore acceptance, invoked only by the owned PG QA harness.
 
-No production adapter, canonical database input, restore endpoint, RPO or RTO claim.
+No production adapter, canonical database input or restore endpoint. Timings and\nsynthetic recovery markers describe this exercise only, not production RPO/RTO.
 """
 import hashlib
 import json
@@ -141,8 +141,14 @@ def run_rehearsal(owned, env, run, bin_path, port):
                 artifact.save()
                 store_generated(artifact, raw)
                 artifacts.append(artifact)
+        # A committed marker before the dump, and another after it, make the
+        # actual snapshot boundary observable without touching real user data.
+        marker_before = "p21-snapshot-before"
+        marker_after = "p21-snapshot-after"
+        User.objects.create_user(username=marker_before, is_active=False)
+        marker_before_committed = monotonic()
         before = inspect(connection)
-        if before["usernames"] != ["p21-disposable-example", "p21-disposable-outsider"]:
+        if before["usernames"] != ["p21-disposable-example", "p21-disposable-outsider", marker_before]:
             raise RuntimeError("Unexpected synthetic database users")
         bundle = owned / "bundle"
         bundle.mkdir()
@@ -215,6 +221,14 @@ def run_rehearsal(owned, env, run, bin_path, port):
         with snapshot.open("r+b") as stream:
             stream.truncate(document["database"]["size"])
 
+        # Simulate one acknowledged write after the backup, before an
+        # imagined failure. The source must retain it; the dump must not.
+        assert_owned_connection(connection, owned, SOURCE)
+        User.objects.create_user(username=marker_after, is_active=False)
+        if not User.objects.filter(username=marker_after).exists():
+            raise RuntimeError("Post-snapshot marker was not committed")
+        incident_at = monotonic()
+        connection.close()
         print("P21_PG_RESTORE_STEP:restore", flush=True)
         restored_storage = owned / "restored-artifacts"
         restore_start = monotonic()
@@ -224,6 +238,8 @@ def run_rehearsal(owned, env, run, bin_path, port):
         connection.settings_dict["NAME"] = DESTINATION
         assert_owned_connection(connection, owned, DESTINATION)
         after = inspect(connection)
+        if not User.objects.filter(username=marker_before).exists() or User.objects.filter(username=marker_after).exists():
+            raise RuntimeError("Unexpected snapshot recovery boundary")
         if before != after:
             raise RuntimeError("Restored rows, sequences or validated FK count differ")
         persisted = sorted([{"id": str(a.pk), "key": a.storage_key,
@@ -246,6 +262,10 @@ def run_rehearsal(owned, env, run, bin_path, port):
             raise RuntimeError("Restore smoke unexpectedly changed persisted data")
         with override_settings(CMS_ARTIFACT_ROOT=restored_storage):
             suppression_verified = verify_restore_privacy_suppression(owned)
+        verified_at = monotonic()
+        # This is an observed exercise duration, including restore, verification
+        # and suppression reconciliation. It excludes detection, provisioning,
+        # external services and traffic recovery.
         return {"scope": PROFILE, "canonical_database_opened": False,
                 "fresh_install_migrations": before["counts"]["django_migrations"],
                 "tables_checked": len(before["counts"]), "rows_compared_total": sum(before["counts"].values()),
@@ -256,6 +276,15 @@ def run_rehearsal(owned, env, run, bin_path, port):
                 "restored_scope_and_revocation_verified": True,
                 "privacy_suppression_reconciled_on_restore": suppression_verified,
                 "dump_seconds_local": backup_seconds, "restore_seconds_local": restore_seconds,
+                "synthetic_recovery_boundary": {
+                    "pre_snapshot_marker_restored": True,
+                    "post_snapshot_marker_committed_on_source": True,
+                    "post_snapshot_marker_absent_on_restore": True,
+                    "known_post_snapshot_writes_not_restored": 1,
+                    "elapsed_pre_snapshot_marker_to_simulated_incident_seconds": round(incident_at - marker_before_committed, 3),
+                    "elapsed_simulated_incident_to_verified_restore_seconds": round(verified_at - incident_at, 3),
+                    "scope": "synthetic_local_snapshot_exercise_not_production_rpo_rto",
+                },
                 "total_seconds_local": round(monotonic() - start, 3),
                 "real_backup_adapter_verified": False, "representative_production_restore_proven": False,
                 "rpo_rto_validated": False, "production_release_gate_passed": False}
