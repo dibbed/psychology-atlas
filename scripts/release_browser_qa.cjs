@@ -90,7 +90,7 @@ async function newPage() {
   });
   page.on("requestfailed", request => {
     const attempt = requestNavigation.get(request);
-    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, expectedOutage: outageExpected, response: requestResponses.get(request), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
+    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, expectedOutage: outageExpected, response: requestResponses.get(request), observedRoute: canonical(observedPage.url()), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
     pageFailures.push(failure);
     report.diagnostics.push(failure);
   });
@@ -311,12 +311,33 @@ async function main() {
   await page.waitForURL(url => !!url.searchParams.get("section"));
   await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
   const sectionURL = page.url();
+  const readerHeading = await page.locator("main h1").innerText();
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
   check(page.url() === sectionURL, "reader section survives reload");
+  // Native same-document Back can restore the tab from history while Next.js
+  // cancels a redundant, already answered Flight stream for the restored URL.
+  const readerBackURL = new URL(sectionURL);
+  readerBackURL.searchParams.delete("section");
+  const readerBackRoute = canonical(readerBackURL.href);
+  phase = "v140-reader-history-back";
   await page.goBack();
+  await page.waitForURL(url => canonical(url.href) === readerBackRoute);
   await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
-  check(true, "reader section follows browser Back");
+  check(await page.locator("main h1").innerText() === readerHeading, "reader Back restores the same record identity");
+  await page.waitForLoadState("networkidle");
+  check(canonical(page.url()) === readerBackRoute && await page.getByRole("tab").first().getAttribute("aria-selected") === "true", "reader section follows browser Back and settles at the verified route");
+  // Annotate only this verified history transition. Retain the raw cancellation
+  // in the report; a missing/non-200 response, wrong route, or other error fails.
+  for (const item of report.diagnostics) {
+    if (item.phase === phase && item.kind === "requestfailed" && item.text === "net::ERR_ABORTED" &&
+        item.flight && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component") &&
+        new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc") &&
+        canonical(item.url) === readerBackRoute && item.observedRoute === readerBackRoute) {
+      item.verifiedReaderHistory = true;
+    }
+  }
+  phase = "v140-experience-entry";
 
   const learnerEmail = "v140-qa-" + require("node:crypto").randomUUID() + "@example.invalid";
   const learnerPassword = "Synthetic-Atlas-QA-2026!";
@@ -395,7 +416,7 @@ async function main() {
   const unexpected = report.diagnostics.filter(item => {
     if (item.phase === "atlas_browser_resilience_checks" && /127\.0\.0\.1:8015\/api\/(search|concept-map)\//.test(item.url || "") && (item.kind === "requestfailed" && /ERR_FAILED|ERR_CONNECTION_REFUSED/.test(item.text) || item.kind === "console" && /net::ERR_|Failed to load resource/.test(item.text))) return false;
     if (item.phase === "supplemental-server-states" && item.expectedOutage && /^http:\/\/127\.0\.0\.1:8015\/api\/system-notice\/?$/.test(item.url || "") && ((item.kind === "requestfailed" && /ERR_CONNECTION_REFUSED/.test(item.text)) || (item.kind === "console" && /Failed to load resource: net::ERR_CONNECTION_REFUSED/.test(item.text)))) return false;
-    if (item.kind === "requestfailed" && /ERR_ABORTED/.test(item.text) && (item.prefetch || item.flight && item.committedRoute && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component")) && new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc")) return false;
+    if (item.kind === "requestfailed" && /ERR_ABORTED/.test(item.text) && (item.prefetch || item.flight && (item.committedRoute || item.verifiedReaderHistory) && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component")) && new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc")) return false;
     if (item.kind === "http" && item.status === 404 && /not-an-approved-entity|v095-unknown-slug/.test(item.url)) return false;
     if (item.kind === "console" && /404 \(Not Found\)/.test(item.text) && /not-an-approved-entity|v095-unknown-slug/.test(item.url || "")) return false;
     return true;

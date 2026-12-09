@@ -260,5 +260,28 @@
       "viewport": 320
     },
     "remaining": "New hosted CI, post-merge CI, physical devices, actual assistive technology and field validation"
+  },
+  "reader_history_diagnostics_followup": {
+    "previous_head": "6cb4758289e5a02551d589b46c449eb1e59d5fc0",
+    "hosted_codeql_alert_6": "fixed",
+    "previous_hosted_checks": {
+      "passed": 12,
+      "failed": 2,
+      "supplemental_browser_assertions": 201,
+      "primary_failure": "strict diagnostic for canceled same-route Flight request after native Back"
+    },
+    "local_chromium": {
+      "checks": 47,
+      "status": "PASS",
+      "scope": "extracted hosted v1.4 learner subsection with original diagnostic tracker and updated narrowly scoped verification",
+      "observed_cancellation": {
+        "error": "net::ERR_ABORTED",
+        "response": 200,
+        "content_type": "text/x-component",
+        "restored_route_verified": true,
+        "raw_diagnostic_retained": true
+      }
+    },
+    "remaining": "full hosted CI, post-merge CI and external validation"
   }
 }

@@ -64,3 +64,8 @@ The exact v1.4 learner subsection of the hosted harness was also extracted and e
 ### QA report hardening
 
 A CodeQL review thread blocked the otherwise green candidate: the QA harness persisted network-derived report content directly to disk. The revised harness streams structured diagnostics to stdout, validates and encodes fixture route segments, and names screenshots using only the selected mode and a counter. The operator controls the destination and may explicitly capture the report. No warning suppression, alert dismissal or branch protection change is used. Hosted CodeQL must verify the correction.
+
+
+### Reader history diagnostic follow-up
+
+Hosted analysis confirmed the previous QA file-access finding fixed on 6cb4758. On that same candidate, all 201 supplemental browser assertions passed, but the strict diagnostics gate identified a redundant Next.js Flight request canceled after Back to the same reader record. Local Chromium reproduced the same `net::ERR_ABORTED` with a 200 `text/x-component` response and the already-restored reader URL. The revised test verifies the exact restored URL, record heading, first selected tab and settled navigation before annotating that narrowly scoped same-route cancellation. The raw diagnostic remains in the report. Wrong destinations, non-200 or missing responses, unrelated request failures and runtime errors still fail the existing gate. The extracted hosted learner subsection including its diagnostics tracker and filter passed 47 local Chromium assertions. Full hosted CI on the revised candidate remains required.
