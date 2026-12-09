@@ -4,12 +4,18 @@ if(process.env.UI_QA_DISPOSABLE!=="1"||origin!=="http://127.0.0.1:3431"||api!=="
 const mode=process.argv[2]||"routes",root=path.resolve(__dirname,".."),app=path.join(root,"frontend/app");
 const axe=require.resolve("axe-core/axe.min.js");
 if (!["routes","responsive-light","responsive-dark","perf","zoom"].includes(mode)) throw Error("Unknown audit mode");
+// Treat API responses as untrusted fixture data. Never use them as artifact names.
+// Structured diagnostics are emitted to stdout; the operator may capture them.
 const result={mode,checks:[],missing:[],failures:[],perf:[],screenshots:[]};
+function fixtureSegment(value){
+ if(typeof value!=="string"||value.length>240||!value||value==="."||value===".."||!/^[-\p{L}\p{N}_.~]+$/u.test(value))throw Error("Invalid fixture route segment");
+ return encodeURIComponent(value);
+}
 async function json(endpoint){const r=await fetch(api+endpoint);if(!r.ok)throw Error(endpoint+" "+r.status);return r.json()}
 async function samples(){
  const slugs={};
  for(const [name,endpoint] of Object.entries({disorders:"disorders",concepts:"concepts",therapies:"therapies",techniques:"techniques",brain:"brain-anatomy",assessments:"assessments",cases:"cases",quizzes:"quizzes",psychologists:"psychologists",theories:"theories",timeline:"timeline",dsm:"dsm/records"})){
-   try{const x=await json("/"+endpoint+"/?page_size=2");const list=Array.isArray(x)?x:x.results;const row=list?.[0];slugs[name]=row?.slug||row?.master_id}catch(e){result.missing.push({name,error:String(e)})}
+   try{const x=await json("/"+endpoint+"/?page_size=2");const list=Array.isArray(x)?x:x.results;const row=list?.[0];slugs[name]=fixtureSegment(row?.slug||row?.master_id)}catch(e){result.missing.push({name,error:String(e)})}
  }
  slugs["case-analytics"]=slugs.cases;return slugs;
 }
@@ -38,7 +44,7 @@ async function inspect(ctx,route,width,theme,accessibility=false,shot=false){
   if(accessibility){
    await page.addScriptTag({path:axe});row.axe=await page.evaluate(async()=>{const r=await axe.run({runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.slice(0,5).map(n=>({target:n.target,summary:n.failureSummary}))}))});
   }
-  if(shot){const name=(route.replace(/[^a-z0-9]+/gi,"-").slice(1)||"home")+"-"+theme+"-"+width+".png";await page.screenshot({path:path.join(out,name),animations:"disabled"});result.screenshots.push(name);}
+  if(shot){const name="workspace-"+mode+"-"+String(result.screenshots.length+1).padStart(3,"0")+".png";await page.screenshot({path:path.join(out,name),animations:"disabled"});result.screenshots.push(name);row.screenshot=name;}
   if(row.scrollWidth>row.viewport||row.notFound||row.httpStatus>=400||errors.length||http.length||consoleErrors.length||row.axe?.length)result.failures.push(row);
  }catch(e){row.failure=String(e);result.failures.push(row)}
  finally{row.errors=errors;row.http= http;row.consoleErrors=consoleErrors;result.checks.push(row);await page.close()}
@@ -60,7 +66,7 @@ async function inspect(ctx,route,width,theme,accessibility=false,shot=false){
    await ctx.close();
   }else if(mode.startsWith("responsive-")){
    const theme=mode.split("-")[1],ctx=await browser.newContext({colorScheme:theme,reducedMotion:"reduce"});
-   const routes=["/","/practice","/search?q=PHQ-9","/study","/map","/compare","/login","/register","/account-recovery","/flashcards","/quizzes","/cases","/cognitive-distortions","/dsm","/brain","/assessments",...["disorders","concepts","therapies","brain","assessments","psychologists","theories","timeline","dsm"].filter(x=>slugs[x]).map(x=>"/"+x+"/"+encodeURIComponent(slugs[x]))];
+   const routes=["/","/practice","/search?q=PHQ-9","/study","/map","/compare","/login","/register","/account-recovery","/flashcards","/quizzes","/cases","/cognitive-distortions","/dsm","/brain","/assessments",...["disorders","concepts","therapies","brain","assessments","psychologists","theories","timeline","dsm"].filter(x=>slugs[x]).map(x=>"/"+x+"/"+slugs[x])];
    for(const width of [320,390,768,1024,1440,1920]){
     for(const route of routes)await inspect(ctx,route,width,theme,[320,1440].includes(width)&&["/","/practice","/login","/account-recovery","/study","/map","/search?q=PHQ-9"].includes(route),[320,1440].includes(width)&&["/","/practice","/account-recovery","/concepts/"+slugs.concepts,"/brain/"+slugs.brain,"/dsm/"+slugs.dsm].includes(route));
    }
@@ -84,7 +90,10 @@ async function inspect(ctx,route,width,theme,accessibility=false,shot=false){
     await ctx.close()
    }
   }
- }finally{await browser.close();fs.writeFileSync(path.join(out,"workspace-"+mode+".json"),JSON.stringify(result,null,2))}
- console.log(JSON.stringify({mode,checks:result.checks.length,failed:result.failures.length,missing:result.missing,failures:result.failures.slice(0,12),perf:result.perf,screenshots:result.screenshots.length,output:out},null,2));
+ }finally{
+  await browser.close();
+  // The full structured report is a stream, not a network-driven filesystem write.
+  process.stdout.write(JSON.stringify(result,null,2)+"\n");
+ }
  if(result.failures.length||result.missing.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1});
