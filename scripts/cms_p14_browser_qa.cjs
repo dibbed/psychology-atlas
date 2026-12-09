@@ -874,6 +874,11 @@ async function confirmAccount(page,token){await page.getByLabel('روش تأیی
     await owner.getByRole('link',{name:'فهرست و بازبینی محدود P16'}).count()===1&&
     await owner.getByRole('link',{name:'جست‌وجوی داخلی'}).count()===1,
     'P19 owner guide connects live rights, P16 review, P17 search and operations without nonexistent caps');
+  const groupedNav=owner.getByRole('navigation',{name:'بخش‌های مدیریت',exact:true});
+  check(await groupedNav.getByRole('link',{name:'جست‌وجوی مدیریت',exact:true}).getAttribute('href')==='/admin-console/search'&&
+    await groupedNav.getByRole('link',{name:'راهنمای مدیر',exact:true}).getAttribute('aria-current')==='page'&&
+    await groupedNav.locator('[aria-current]').count()===1,
+    'v1.4 role-filtered CMS navigation links to existing search and marks one current route');
   check(await owner.getByText('در P16، تأیید فرادادهٔ یک منبع',{exact:false}).count()===1&&
     await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
     'P19 Persian guide explains non-clearance and fits 320px RTL');

@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { BookOpenCheck, CheckCircle2, Eye, EyeOff, LockKeyhole } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { API_URL } from "@/lib/api";
 import { setTokens } from "@/lib/auth";
-
-const studyReturnPath = /^\/study\/plans(?:\/(?:new|[1-9]\d*))?\/?$/;
+import { learnerAuthHref, learnerNextFromSearch } from "@/lib/learnerReturn";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -14,10 +13,16 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [next, setNext] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setNext(learnerNextFromSearch(window.location.search));
+    setReady(true);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (!ready || busy) return;
     setError("");
     setBusy(true);
     try {
@@ -32,26 +37,9 @@ export default function LoginPage() {
       }
       const data = await response.json();
       setTokens(data.access, data.refresh);
-      const requestedNext = new URLSearchParams(location.search).get("next");
-      if (requestedNext && studyReturnPath.test(requestedNext)) {
-        location.href = requestedNext;
-        return;
-      }
-      const caseMatch = requestedNext?.match(/^\/cases\/([A-Za-z0-9_-]+)\/?$/);
-      if (caseMatch) {
-        location.href = `/cases/${encodeURIComponent(caseMatch[1])}`;
-        return;
-      }
-      const analyticsMatch = requestedNext?.match(/^\/case-analytics(?:\/([A-Za-z0-9_-]+))?\/?$/);
-      if (analyticsMatch) {
-        location.href = analyticsMatch[1]
-          ? `/case-analytics/${encodeURIComponent(analyticsMatch[1])}`
-          : "/case-analytics";
-        return;
-      }
-      location.href = "/dashboard";
+      location.href = learnerNextFromSearch(window.location.search) || "/dashboard";
     } catch {
-      setError("ارتباط با سرور برقرار نشد. اتصال Backend را بررسی کن و دوباره تلاش کن.");
+      setError("ارتباط با سرور برقرار نشد. دوباره تلاش کن.");
     } finally {
       setBusy(false);
     }
@@ -76,21 +64,22 @@ export default function LoginPage() {
         </div>
       </section>
 
-      <form className="form card pa-auth-card" onSubmit={submit}>
+      <form className="form card pa-auth-card" aria-busy={!ready || busy} onSubmit={submit}>
         <div><div className="meta"><LockKeyhole size={14} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginInlineEnd: 6 }} />حساب کاربری</div><h1>ورود</h1></div>
-        <div className="field"><label htmlFor="login-email">ایمیل</label><input id="login-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></div>
+        <div className="field"><label htmlFor="login-email">ایمیل</label><input id="login-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} disabled={!ready || busy} /></div>
         <div className="field">
           <label htmlFor="login-password">رمز عبور</label>
           <div className="pa-password-wrap" dir="ltr">
-            <input id="login-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+            <input id="login-password" type={showPassword ? "text" : "password"} dir="ltr" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} disabled={!ready || busy} />
             <button type="button" className="pa-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "پنهان کردن گذرواژه" : "نمایش گذرواژه"}>
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>
+        <Link className="text-link" href={next ? "/account-recovery?next=" + encodeURIComponent(next) : "/account-recovery"}>بازیابی حساب</Link>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary" disabled={busy}>{busy ? "در حال ورود..." : "ورود به حساب"}</button>
-        <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>حساب نداری؟ <Link href="/register">ثبت‌نام کن</Link></p>
+        <button className="button primary" disabled={!ready || busy}>{busy ? "در حال ورود..." : "ورود به حساب"}</button>
+        <p className="muted" style={{ fontSize: "var(--font-size-sm)", margin: 0 }}>حساب نداری؟ <Link href={learnerAuthHref("register", next)}>ثبت‌نام کن</Link></p>
       </form>
     </main>
   );

@@ -90,14 +90,14 @@ export default function Home() {
         <div className="home-quick-chips" aria-label="جست‌وجوهای پیشنهادی">
           <span>نمونه‌ها:</span>
           {quickQueries.map(term => (
-            <Link key={term} href={`/search?q=${encodeURIComponent(term)}`} className="chip">{term}</Link>
+            <Link prefetch={false} key={term} href={`/search?q=${encodeURIComponent(term)}`} className="chip">{term}</Link>
           ))}
         </div>
       </div>
       <aside className="home-orientation" aria-label="راه‌های شروع">
         <span className="home-orientation-mark"><Network size={25} aria-hidden="true" /></span>
         <p>هر موضوع، بخشی از یک شبکهٔ دانش است.</p>
-        <div><Link href="/map">دیدن نقشهٔ دانش <ArrowUpLeft size={16} aria-hidden="true" /></Link><Link href="/timeline">کاوش تاریخ روان‌شناسی <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
+        <div><Link prefetch={false} href="/map">دیدن نقشهٔ دانش <ArrowUpLeft size={16} aria-hidden="true" /></Link><Link prefetch={false} href="/timeline">کاوش تاریخ روان‌شناسی <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
       </aside>
     </section>
 
@@ -105,17 +105,17 @@ export default function Home() {
       <div className="home-primary-column">
         <HomeStudyEntry />
         <section className="home-section" aria-labelledby="atlas-pathways-title">
-          <div className="home-section-heading"><div><span className="eyebrow">کاوش اطلس</span><h2 id="atlas-pathways-title">از کجا می‌خواهی شروع کنی؟</h2><p>مسیرهای اصلی برای ساختن تصویری پیوسته از دانش روان‌شناسی.</p></div><Link href="/map" className="text-link">همهٔ ارتباط‌ها <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
-          <div className="home-pathways home-pathways-grid">{pathways.map(item => <Link href={item.href} key={item.href} className={`home-pathway home-pathway-${item.accent}`}><span className="home-pathway-icon"><item.icon size={23} aria-hidden="true" /></span><strong>{item.title}</strong><p>{item.description}</p><span className="home-pathway-action">کاوش <ArrowUpLeft size={16} aria-hidden="true" /></span></Link>)}</div>
+          <div className="home-section-heading"><div><span className="eyebrow">کاوش اطلس</span><h2 id="atlas-pathways-title">از کجا می‌خواهی شروع کنی؟</h2><p>مسیرهای اصلی برای ساختن تصویری پیوسته از دانش روان‌شناسی.</p></div><Link prefetch={false} href="/map" className="text-link">همهٔ ارتباط‌ها <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
+          <div className="home-pathways home-pathways-grid">{pathways.map(item => <Link prefetch={false} href={item.href} key={item.href} className={`home-pathway home-pathway-${item.accent}`}><span className="home-pathway-icon"><item.icon size={23} aria-hidden="true" /></span><strong>{item.title}</strong><p>{item.description}</p><span className="home-pathway-action">کاوش <ArrowUpLeft size={16} aria-hidden="true" /></span></Link>)}</div>
         </section>
         <section className="home-map-entry" aria-labelledby="home-map-title">
-          <div><span className="eyebrow">نقشهٔ دانش</span><h2 id="home-map-title">فراتر از یک فهرست موضوعی</h2><p>ارتباط میان اختلال، مفهوم، درمان و تاریخ را از داده‌های ساختاریافتهٔ اطلس دنبال کن.</p><Link href="/map" className="button">باز کردن نقشه <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
+          <div><span className="eyebrow">نقشهٔ دانش</span><h2 id="home-map-title">فراتر از یک فهرست موضوعی</h2><p>ارتباط میان اختلال، مفهوم، درمان و تاریخ را از داده‌های ساختاریافتهٔ اطلس دنبال کن.</p><Link prefetch={false} href="/map" className="button">باز کردن نقشه <ArrowUpLeft size={16} aria-hidden="true" /></Link></div>
           <KnowledgeConstellation />
         </section>
       </div>
       <aside className="home-side-column" aria-label="ابزارهای یادگیری">
-        <section className="home-side-section"><div className="home-side-heading"><CalendarDays size={19} aria-hidden="true" /><h2>مسیر مطالعه</h2></div><p>برنامه، مرور فاصله‌دار و پیشنهادهای توضیح‌پذیر را در یک‌جا ببین.</p><Link href="/study" className="button primary">رفتن به مرکز مطالعه</Link></section>
-        <section className="home-side-section"><div className="home-side-heading"><Sparkles size={19} aria-hidden="true" /><h2>تمرین فعال</h2></div><div className="home-side-links"><Link href="/flashcards">فلش‌کارت‌ها <ArrowUpLeft size={15} /></Link><Link href="/quizzes">آزمون‌ها <ArrowUpLeft size={15} /></Link><Link href="/cases">کیس‌های بالینی <ArrowUpLeft size={15} /></Link></div></section>
+        <section className="home-side-section"><div className="home-side-heading"><CalendarDays size={19} aria-hidden="true" /><h2>مسیر مطالعه</h2></div><p>برنامه، مرور فاصله‌دار و پیشنهادهای توضیح‌پذیر را در یک‌جا ببین.</p><Link prefetch={false} href="/study" className="button primary">رفتن به مرکز مطالعه</Link></section>
+        <section className="home-side-section"><div className="home-side-heading"><Sparkles size={19} aria-hidden="true" /><h2>تمرین فعال</h2></div><div className="home-side-links"><Link prefetch={false} href="/practice">همهٔ تمرین‌ها <ArrowUpLeft size={15} /></Link><Link prefetch={false} href="/flashcards">فلش‌کارت‌ها <ArrowUpLeft size={15} /></Link><Link prefetch={false} href="/quizzes">آزمون‌ها <ArrowUpLeft size={15} /></Link><Link prefetch={false} href="/cases">کیس‌های بالینی <ArrowUpLeft size={15} /></Link></div></section>
         <section className="home-side-section home-atlas-numbers" style={{ minBlockSize: 185 }}>
           <div className="home-side-heading"><BookOpenText size={19} aria-hidden="true" /><h2>در اطلس</h2></div>
           <Suspense fallback={<div><span><strong aria-hidden="true">—</strong> اختلال فعال</span><span><strong aria-hidden="true">—</strong> مفهوم</span><span><strong aria-hidden="true">—</strong> رابطهٔ ثبت‌شده</span></div>}>

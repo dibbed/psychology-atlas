@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { learnerAuthHref } from "@/lib/learnerReturn";
 import { faNumber } from "@/lib/fa";
 import type { ReviewQueueItem } from "@/lib/types";
 
@@ -18,6 +19,8 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
   const [items, setItems] = useState<ReviewQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const [focused, setFocused] = useState(false);
   const [error, setError] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
@@ -50,7 +53,8 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
 
   async function rate(rating: string) {
     const current = items[0];
-    if (!current || busy) return;
+    if (!current || busy || inFlight.current || !revealed) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -68,15 +72,17 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
     } catch (e: any) {
       setError(e.message || "ثبت مرور انجام نشد.");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || busy || !items.length) return;
+      if (event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || busy || !items.length) return;
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (!(target instanceof HTMLElement) || target.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (event.code === "Space" && target.closest("button, a, summary")) return;
       if (!revealed && event.code === "Space") {
         event.preventDefault();
         setRevealed(true);
@@ -90,7 +96,7 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
 
   if (authenticated === null || loading) return <div className="card"><p className="muted">در حال ساخت صف مرور...</p></div>;
   if (!authenticated) {
-    return <div className="card"><h3>مرور شخصی نیاز به حساب دارد</h3><p>زمان‌بندی SRS برای هر کاربر جدا ذخیره می‌شود.</p><Link className="button primary" href="/login">ورود به حساب</Link></div>;
+    return <div className="card"><h3>مرور شخصی نیاز به حساب دارد</h3><p>زمان‌بندی SRS برای هر کاربر جدا ذخیره می‌شود.</p><Link className="button primary" href={learnerAuthHref("login", "/flashcards")}>ورود به حساب</Link></div>;
   }
   if (error && !items.length) return <div className="card error-state"><p>{error}</p><button className="button" onClick={load}>تلاش دوباره</button></div>;
 
@@ -108,14 +114,15 @@ export default function FlashcardReview({ conceptSlug, disorderSlug }: { concept
 
   const card = current.flashcard;
   return (
-    <div className="stack flashcard-review-wrap">
-      <div className="review-summary">
+    <div className={`stack flashcard-review-wrap${focused ? " review-focused" : ""}`}>
+      <div className="review-focus-tools"><button className="button" type="button" aria-pressed={focused} onClick={() => setFocused(value => !value)}>{focused ? "نمای کامل مرور" : "مرور متمرکز"}</button><span className="muted small">مرور این جلسه: {faNumber(reviewed)} از {faNumber(reviewed + items.length)}</span></div>
+      <div className="review-summary" hidden={focused}>
         <span>موعدرسیده: {faNumber(queueMeta.due)}</span>
         <span>جدید: {faNumber(queueMeta.fresh)}</span>
         <span>مرور این جلسه: {faNumber(reviewed)}</span>
         <span>باقی‌مانده: {faNumber(items.length)}</span>
       </div>
-      <div className="review-session-progress" aria-label={`پیشرفت جلسه: ${faNumber(reviewed)} کارت از ${faNumber(reviewed + items.length)} کارت`}>
+      <div className="review-session-progress" role="progressbar" aria-valuemin={0} aria-valuemax={reviewed + items.length} aria-valuenow={reviewed} aria-label={`پیشرفت جلسه: ${faNumber(reviewed)} کارت از ${faNumber(reviewed + items.length)} کارت`}>
         <span style={{ width: `${reviewed / (reviewed + items.length) * 100}%` }} />
       </div>
 

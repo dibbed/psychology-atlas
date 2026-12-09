@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { TimelineEvent, TimelineEventDetail } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualText,
   faNumber,
@@ -72,7 +72,7 @@ export default function TimelineDetailView({
   previous?: TimelineEvent | null;
   next?: TimelineEvent | null;
 }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
   const totalLinks = event.psychologist_count + event.theory_count + event.therapy_count + event.technique_count + event.concept_count;
 
   return (
@@ -108,6 +108,7 @@ export default function TimelineDetailView({
         </nav>
       )}
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های رویداد Timeline" idPrefix="timeline-tab" className="v6-tabs timeline-tabs" />
 
       <section className="v6-tab-panel" role="tabpanel" id="timeline-tab-panel" aria-labelledby={`timeline-tab-${active}`} tabIndex={0}>
@@ -118,6 +119,7 @@ export default function TimelineDetailView({
         {active === "concepts" && <Concepts event={event} />}
         {active === "sources" && <ScientificSourceList links={event.sources} title="منابع مستقیم رویداد" description="Sourceهای relationهای cross-domain جداگانه روی همان relation نمایش داده می‌شوند." />}
       </section>
+      </div>
     </div>
   );
 }

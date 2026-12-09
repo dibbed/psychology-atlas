@@ -15,6 +15,31 @@ async (page) => {
   await page.locator('#search-assessments a[href="/assessments/patient-health-questionnaire"]').waitFor();
   assert(await page.locator(".results-count").count() === 1, "retry recovers actual backend data");
 
+  // A DSM-only failure must not discard successful Atlas results.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.__atlasDsmFetch = original;
+    window.fetch = (input, options) => {
+      const url = new URL(typeof input === "string" ? input : input.url, location.href);
+      if (url.pathname === "/api/dsm/records/") return Promise.reject(new Error("Deterministic DSM transport failure"));
+      return original(input, options);
+    };
+  });
+  try {
+    await page.getByLabel("جست‌وجوی سراسری اطلس").fill("BDI");
+    await page.locator('main:visible [role="alert"]').waitFor();
+    await page.locator('#search-assessments a[href="/assessments/beck-depression-inventory"]').waitFor();
+    assert(await page.locator(".search-partial-count").count() === 1, "DSM failure preserves partial Atlas results");
+    assert(await page.locator(".results-count").count() === 0, "partial search does not claim complete results");
+  } finally {
+    await page.evaluate(() => { window.fetch = window.__atlasDsmFetch; delete window.__atlasDsmFetch; });
+  }
+  await page.getByRole("button", { name: "تلاش دوباره", exact: true }).click();
+  await page.locator(".results-count").waitFor();
+  await page.getByLabel("جست‌وجوی سراسری اطلس").fill("PHQ-9");
+  await page.locator('#search-assessments a[href="/assessments/patient-health-questionnaire"]').waitFor();
+  assert(await page.locator('main:visible [role="alert"]').count() === 0, "partial search retry recovers full results");
+
   // Return real old responses after cancellation to cover transports that finish late.
   for (const failure of [false, true]) {
     await page.evaluate(fail => {

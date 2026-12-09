@@ -96,7 +96,7 @@ The [architecture guide](docs/ARCHITECTURE.md) explains the separation between p
 
 ## Current status
 
-**v1.3.0 | Reliability & Quality** builds on the Persian-first redesign with clearer documentation, accessible DSM and graph navigation, broader CMS boundary tests, recovery evidence and dependency maintenance. See [release notes](docs/RELEASE_NOTES_v1.3.0.md), [acceptance evidence](docs/PRODUCTION_ACCEPTANCE.md) and [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases/latest) for the published version.
+**v1.4.0 | Experience Architecture** reorganizes the learner and editorial experience while retaining the existing scientific and privacy boundaries. See [release notes](docs/RELEASE_NOTES_v1.4.0.md), [local QA evidence](docs/ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json) and [GitHub Releases](https://github.com/dibbed/psychology-atlas/releases/latest) for the actual published version.
 
 This is not a production deployment claim. Governed publication, scientific/legal approvals, production infrastructure, real-device and assistive-technology validation, and human usability research have separate acceptance requirements. The Assessments Atlas supports educational instrument metadata; its canonical dataset is intentionally empty until authorized publication. A seeded demo is not the complete scientific corpus.
 

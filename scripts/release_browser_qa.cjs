@@ -90,7 +90,7 @@ async function newPage() {
   });
   page.on("requestfailed", request => {
     const attempt = requestNavigation.get(request);
-    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, expectedOutage: outageExpected, response: requestResponses.get(request), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
+    const failure = { phase, kind: "requestfailed", url: request.url(), text: request.failure()?.errorText, prefetch: !!request.headers()["next-router-prefetch"], flight: request.headers().rsc === "1", attempt, expectedOutage: outageExpected, response: requestResponses.get(request), observedRoute: canonical(observedPage.url()), committedRoute: committedAttempts.has(attempt + ":" + canonical(request.url())) };
     pageFailures.push(failure);
     report.diagnostics.push(failure);
   });
@@ -242,10 +242,192 @@ async function main() {
   check((await json("/search/?q=PHQ-9")).assessments.length > 0, "final Assessment Search");
   const finalGraph = await json("/concept-map/");
   check(finalGraph.nodes.some(node => node.type === "brain_anatomy") && finalGraph.nodes.some(node => node.type === "assessment"), "final Graph discovery");
+  phase = "v140-experience-entry";
+  await newPage();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goto("/practice", "main:visible h1");
+    for (const target of ["/flashcards", "/quizzes", "/cases", "/cognitive-distortions"]) {
+      check(await page.locator('main a[href="' + target + '"]').count() === 1, "practice navigation " + width + " " + target);
+    }
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "practice hub fits " + width);
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    // Reduced-motion CSS gives otherwise unanimated elements a nonzero duration.
+    // Check actual rendered colors after the style update, not in the old paint frame.
+    await page.evaluate(() => { localStorage.setItem("pa-theme", "dark"); document.documentElement.dataset.theme = "dark"; window.dispatchEvent(new Event("pa-theme-change")); });
+    await page.mouse.move(1, 1);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark" &&
+      document.querySelector(".theme-toggle-btn")?.getAttribute("aria-pressed") === "true");
+    const card = page.locator(".practice-card").first();
+    const surface = token => card.evaluate((el, token) => {
+      const probe = document.createElement("span"); probe.style.color = "var(" + token + ")"; el.append(probe);
+      const expected = getComputedStyle(probe).color; probe.remove();
+      const style = getComputedStyle(el);
+      return { actual: style.backgroundColor, expected, hovered: el.matches(":hover"), transitionProperty: style.transitionProperty };
+    }, token);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const resting = await surface("--surface");
+    check(resting.transitionProperty === "border-color", "practice surface never interpolates across themes " + width);
+    check(resting.actual === resting.expected && !resting.hovered, "practice card dark resting surface " + width + " " + JSON.stringify(resting));
+    await card.hover();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const hovered = await surface("--surface-hover");
+    check(hovered.actual === hovered.expected && hovered.hovered, "practice card dark hover surface " + width + " " + JSON.stringify(hovered));
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => { localStorage.setItem("pa-theme", "light"); document.documentElement.dataset.theme = "light"; window.dispatchEvent(new Event("pa-theme-change")); });
+  }
+  await page.waitForFunction(() => !!document.documentElement.style.getPropertyValue("--pa-header-h"));
+  await page.keyboard.press("Control+k");
+  await page.waitForURL(url => url.pathname === "/search");
+  await page.waitForFunction(() => document.activeElement?.classList.contains("global-search-input"));
+  check(true, "keyboard shortcut opens and focuses global search");
+  await goto("/search?q=PHQ-9", ".results-count");
+  await page.getByLabel("فیلتر بر اساس بخش").selectOption("assessments");
+  await page.waitForURL(url => url.searchParams.get("domain") === "assessments");
+  await page.locator("#search-assessments").waitFor({state:"visible"});
+  await page.locator("#search-brain").waitFor({state:"hidden"});
+  check(await page.locator("#search-assessments").isVisible() && !await page.locator("#search-brain").isVisible(), "search filter narrows categories");
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector("#search-domain")?.value === "all");
+  check(true, "search category follows browser Back");
+  await goto("/search?q=zzzz-release-no-match&domain=assessments", ".results-count");
+  await page.locator("#search-assessments").waitFor({state:"visible"});
+  check(await page.locator("#search-assessments .card.muted").isVisible(), "explicit empty category is not hidden");
+
+
+  const reader = finalGraph.nodes.find(node => node.type === "concept" && typeof node.slug === "string" && node.slug.length > 0);
+  check(!!reader, "real fixture concept for reader history");
+  await goto("/concepts/" + encodeURIComponent(reader.slug), '[role="tablist"]');
+  await page.waitForFunction(() => document.querySelector('[role="tablist"]')?.getAttribute("aria-orientation") === "vertical");
+  const firstReaderTab = page.getByRole("tab").first();
+  await firstReaderTab.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  check(await page.getByRole("tab").nth(1).evaluate(el => el === document.activeElement), "vertical reader keyboard focus");
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
+  const secondTab = page.getByRole("tab").nth(1);
+  await secondTab.click();
+  await page.waitForURL(url => !!url.searchParams.get("section"));
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  const sectionURL = page.url();
+  // Next can retain hidden reader trees during history navigation. Inspect the
+  // active document, not hidden copies, and reject ambiguous visible headings.
+  const readerHeadingLocator = page.locator("#main-content main:visible .concept-detail-header > h1:visible");
+  async function activeReaderHeading() {
+    await page.waitForFunction(() => {
+      const headings = [...document.querySelectorAll("#main-content main .concept-detail-header > h1")];
+      return headings.filter(heading => heading.checkVisibility({checkVisibilityCSS:true})).length === 1;
+    });
+    assert.equal(await readerHeadingLocator.count(), 1, "exactly one visible concept heading");
+    return readerHeadingLocator.innerText();
+  }
+  const readerHeading = await activeReaderHeading();
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
+  check(page.url() === sectionURL, "reader section survives reload");
+  // Native same-document Back can restore the tab from history while Next.js
+  // cancels a redundant, already answered Flight stream for the restored URL.
+  const readerBackURL = new URL(sectionURL);
+  readerBackURL.searchParams.delete("section");
+  const readerBackRoute = canonical(readerBackURL.href);
+  phase = "v140-reader-history-back";
+  await page.goBack();
+  await page.waitForURL(url => canonical(url.href) === readerBackRoute);
+  await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
+  check(await activeReaderHeading() === readerHeading, "reader Back restores the same record identity");
+  await page.waitForLoadState("networkidle");
+  check(canonical(page.url()) === readerBackRoute && await page.getByRole("tab").first().getAttribute("aria-selected") === "true", "reader section follows browser Back and settles at the verified route");
+  // Annotate only this verified history transition. Retain the raw cancellation
+  // in the report; a missing/non-200 response, wrong route, or other error fails.
+  for (const item of report.diagnostics) {
+    if (item.phase === phase && item.kind === "requestfailed" && item.text === "net::ERR_ABORTED" &&
+        item.flight && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component") &&
+        new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc") &&
+        canonical(item.url) === readerBackRoute && item.observedRoute === readerBackRoute) {
+      item.verifiedReaderHistory = true;
+    }
+  }
+  phase = "v140-experience-entry";
+
+  const learnerEmail = "v140-qa-" + require("node:crypto").randomUUID() + "@example.invalid";
+  const learnerPassword = "Synthetic-Atlas-QA-2026!";
+  await goto("/login?next=%2Fsaved", "#login-email");
+  await page.getByRole("link", { name: "ثبت‌نام کن", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/register" && url.searchParams.get("next") === "/saved");
+  await page.locator("#register-email").fill(learnerEmail);
+  await page.locator("#register-password").fill(learnerPassword);
+  await page.getByRole("button", { name: "ساخت حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/saved");
+  await page.getByRole("heading", { name: "ذخیره‌شده‌ها", exact: true }).waitFor();
+  check(true, "synthetic registration returns to requested learner library");
+  await page.locator(".site-account-menu > summary").click();
+  check(await page.locator(".site-account-panel a[href='/notes']").isVisible(), "learner account menu exposes notes");
+  await page.keyboard.press("Escape");
+  check(await page.locator(".site-account-menu > summary").evaluate(el => el === document.activeElement), "account disclosure Escape restores focus");
+  await page.locator(".site-account-menu > summary").click();
+  await page.locator(".site-nav-actions").getByRole("button", { name: "خروج", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/");
+  await goto("/login?next=%2Fnotes", "#login-email");
+  await page.locator("#login-email").fill(learnerEmail);
+  await page.locator("#login-password").fill(learnerPassword);
+  check(await page.locator("#login-email").inputValue() === learnerEmail, "sign-in email persists through client initialization");
+  check(await page.locator("#login-password").inputValue() === learnerPassword, "sign-in password remains in its field");
+  await page.getByRole("button", { name: "ورود به حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/notes");
+  await page.getByRole("heading", { name: "یادداشت‌ها", exact: true }).waitFor();
+  check(true, "synthetic sign-in returns to requested learner notes");
+  await page.evaluate(() => {
+    localStorage.setItem("psych_atlas_access", "invalid-expired-test-token");
+    localStorage.setItem("psych_atlas_refresh", "invalid-expired-test-token");
+    window.dispatchEvent(new Event("auth-change"));
+  });
+  await goto("/saved", "main:visible h1");
+  await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/saved");
+  check(true, "expired learner session returns to sign-in with safe destination");
+  await page.getByRole("link", { name: "بازیابی حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/account-recovery" && url.searchParams.get("next") === "/saved");
+  await page.getByRole("link", { name: "بازگشت به ورود", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/saved");
+  check(true, "account recovery back preserves safe learner continuation");
+  await page.locator("#login-email").fill(learnerEmail);
+  await page.locator("#login-password").fill(learnerPassword);
+  await page.getByRole("button", { name: "ورود به حساب", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/saved");
+  await page.locator(".library-workspace-controls").waitFor();
+  await page.getByRole("button", { name: /مفاهیم/ }).click();
+  check(await page.locator(".library-domain-buttons button[aria-pressed=true]").count() === 1, "private library domain selection");
+  await page.getByLabel("جست‌وجو در ذخیره‌شده‌ها").fill("عبارت آزمایشی");
+  check(!new URL(page.url()).search, "private library query stays outside URL");
+
+  await goto("/study/plans/new", "input[maxlength='180']");
+  const draftTitle = "Synthetic v1.4 release QA " + require("node:crypto").randomUUID();
+  await page.getByLabel("نام برنامه", { exact: true }).fill(draftTitle);
+  check(await page.getByLabel("نام برنامه", { exact: true }).inputValue() === draftTitle, "study draft name survives settings initialization");
+  check(!!await page.locator('input[type="date"]').first().inputValue(), "study start date uses the learner settings");
+  await page.getByRole("button", { name: "ساخت پیش‌نویس", exact: true }).click();
+  await page.waitForURL(url => /^\/study\/plans\/[1-9]\d*$/.test(url.pathname));
+  await page.locator(".study-plan-contents").waitFor();
+  check(await page.locator(".study-next-step a").count() === 3, "three guided next-step links");
+  await page.locator(".study-next-step a").first().click();
+  await page.waitForURL(url => url.hash === "#study-plan-capacity");
+  check(await page.locator("#study-plan-capacity").isVisible(), "guided step reaches capacity without submission");
+  for (const section of ["goal", "capacity", "scope", "schedule"]) {
+    check(await page.locator('.study-plan-contents a[href="#study-plan-' + section + '"]').count() === 1, "study plan section " + section);
+  }
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "study plan fits Persian 320px");
+  check(await page.locator(".study-plan-head h1").evaluate(el => el.scrollWidth <= el.clientWidth), "long study plan title wraps without overflow");
+  await page.locator('.study-plan-contents a[href="#study-plan-schedule"]').click();
+  await page.waitForURL(url => url.hash === "#study-plan-schedule");
+  check(true, "study plan quick section navigation");
+
+
   const unexpected = report.diagnostics.filter(item => {
     if (item.phase === "atlas_browser_resilience_checks" && /127\.0\.0\.1:8015\/api\/(search|concept-map)\//.test(item.url || "") && (item.kind === "requestfailed" && /ERR_FAILED|ERR_CONNECTION_REFUSED/.test(item.text) || item.kind === "console" && /net::ERR_|Failed to load resource/.test(item.text))) return false;
     if (item.phase === "supplemental-server-states" && item.expectedOutage && /^http:\/\/127\.0\.0\.1:8015\/api\/system-notice\/?$/.test(item.url || "") && ((item.kind === "requestfailed" && /ERR_CONNECTION_REFUSED/.test(item.text)) || (item.kind === "console" && /Failed to load resource: net::ERR_CONNECTION_REFUSED/.test(item.text)))) return false;
-    if (item.kind === "requestfailed" && /ERR_ABORTED/.test(item.text) && (item.prefetch || item.flight && item.committedRoute && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component")) && new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc")) return false;
+    if (item.kind === "requestfailed" && /ERR_ABORTED/.test(item.text) && (item.prefetch || item.flight && (item.committedRoute || item.verifiedReaderHistory) && item.response?.status === 200 && item.response.contentType.startsWith("text/x-component")) && new URL(item.url).origin === origin && new URL(item.url).searchParams.has("_rsc")) return false;
     if (item.kind === "http" && item.status === 404 && /not-an-approved-entity|v095-unknown-slug/.test(item.url)) return false;
     if (item.kind === "console" && /404 \(Not Found\)/.test(item.text) && /not-an-approved-entity|v095-unknown-slug/.test(item.url || "")) return false;
     return true;

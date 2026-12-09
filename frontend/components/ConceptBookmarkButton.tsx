@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 
 export default function ConceptBookmarkButton({ slug }: { slug: string }) {
   const [saved, setSaved] = useState(false);
@@ -18,7 +19,7 @@ export default function ConceptBookmarkButton({ slug }: { slug: string }) {
 
   async function toggle() {
     if (!hasToken()) {
-      location.href = "/login";
+      location.href = currentLearnerLoginHref();
       return;
     }
     if (busy) return;

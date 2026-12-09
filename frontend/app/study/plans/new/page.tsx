@@ -32,6 +32,8 @@ export default function NewStudyPlanPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!hasToken()) {
@@ -40,11 +42,14 @@ export default function NewStudyPlanPage() {
     }
 
     let active = true;
+    setReady(false);
+    setError("");
     void api<UserStudySettings>("/study/settings/", {}, true)
       .then((settings) => {
         if (!active) return;
         setStudyTimezone(settings.study_timezone);
         setStartDate(dateInputInTimezone(settings.study_timezone));
+        setReady(true);
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -57,10 +62,11 @@ export default function NewStudyPlanPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!ready || submitting) return;
     if (!hasToken()) {
       redirectToLogin();
       return;
@@ -107,8 +113,15 @@ export default function NewStudyPlanPage() {
         </div>
       </header>
 
-      <form className="card study-plan-form" onSubmit={submit}>
-        <div className="study-form-grid">
+      <ol className="study-create-steps" aria-label="مراحل آماده‌سازی برنامه">
+        <li aria-current="step"><strong>۱. هدف</strong><span>ساخت پیش‌نویس</span></li>
+        <li><strong>۲. ظرفیت و موضوع‌ها</strong><span>در صفحه برنامه</span></li>
+        <li><strong>۳. زمان‌بندی و فعال‌سازی</strong><span>پس از آماده‌شدن پیش‌نویس</span></li>
+      </ol>
+      <form className="card study-plan-form" aria-busy={(!ready && !error) || submitting} onSubmit={submit}>
+        {!ready && !error && <p className="muted" role="status">در حال دریافت تنظیمات زمان مطالعه…</p>}
+        <fieldset className="study-form-grid study-create-fields" disabled={!ready || submitting}>
+          <legend className="pa-sr-only">مشخصات پیش‌نویس</legend>
           <label className="study-form-field span-2">
             <span>نام برنامه</span>
             <input
@@ -117,7 +130,6 @@ export default function NewStudyPlanPage() {
               required
               onChange={(event) => setName(event.target.value)}
               placeholder="مثلاً امتحان آسیب‌شناسی یا مرور نظریه‌های شخصیت"
-              autoFocus
             />
           </label>
 
@@ -163,9 +175,10 @@ export default function NewStudyPlanPage() {
               placeholder="مثلاً فصل‌های امتحان، محدودیت زمانی یا توضیحی که بعداً لازم داری"
             />
           </label>
-        </div>
+        </fieldset>
 
         {error && <div className="study-plan-inline-error" role="alert">{error}</div>}
+        {error && !ready && <button className="button" type="button" onClick={() => setAttempt(value => value + 1)}>تلاش دوباره برای دریافت تنظیمات</button>}
 
         <div className="study-plan-form-foot">
           <p>
@@ -173,7 +186,7 @@ export default function NewStudyPlanPage() {
           </p>
           <div className="actions">
             <Link className="button" href="/study/plans">انصراف</Link>
-            <button className="button primary" type="submit" disabled={submitting || !startDate}>
+            <button className="button primary" type="submit" disabled={!ready || submitting || !startDate || !name.trim()}>
               {submitting ? "در حال ساخت..." : "ساخت پیش‌نویس"}
             </button>
           </div>

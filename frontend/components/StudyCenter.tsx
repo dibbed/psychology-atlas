@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { learnerAuthHref } from "@/lib/learnerReturn";
 import { faNumber } from "@/lib/fa";
 import type { StudySession, StudyToday, TodayBlock } from "@/lib/types";
 import DailyChallengeCard from "./DailyChallengeCard";
 import DSMStudyPanel from "./DSMStudyPanel";
 import StudyHeatmap from "./StudyHeatmap";
 import StudyRecommendationsV2 from "./StudyRecommendationsV2";
+import ReaderContents from "./ReaderContents";
 
 type Overview = { streak: number; concepts: { studied: number; mastered: number }; heatmap: { date: string; count: number }[]; distortion_practice: { attempts: number; accuracy: number } };
 type PendingStart = { blockId: number; eventId: string };
@@ -151,7 +153,7 @@ export default function StudyCenter() {
   }
 
   if (authenticated === null || loading) return <div className="card" role="status">در حال آماده‌کردن مرکز مطالعه...</div>;
-  if (!authenticated) return <div className="stack"><div className="card"><h2>برای دیدن برنامه امروز وارد شو</h2><p>جلسه‌ها و برنامهٔ شخصی پس از ورود نمایش داده می‌شوند.</p><Link href="/login" className="button primary">ورود به حساب</Link></div><DailyChallengeCard /><DSMStudyPanel /></div>;
+  if (!authenticated) return <div className="stack"><div className="card"><h2>برای دیدن برنامه امروز وارد شو</h2><p>جلسه‌ها و برنامهٔ شخصی پس از ورود نمایش داده می‌شوند.</p><Link href={learnerAuthHref("login", "/study")} className="button primary">ورود به حساب</Link></div><DailyChallengeCard /><DSMStudyPanel /></div>;
   if (!today) return <div className="card error-state" role="alert"><p>{error || "اطلاعات امروز آماده نیست."}</p><button className="button" onClick={() => void loadToday().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "بارگذاری انجام نشد."))}>تلاش دوباره</button></div>;
 
   const next = today.next_action;
@@ -163,9 +165,10 @@ export default function StudyCenter() {
     (next.kind === "resume_case" ? "ادامه تمرین مورد بالینی" : next.kind === "srs_review" ? "مرور فلش‌کارت‌ها" : next.action.label);
 
   return <div className="stack today-center">
+    <ReaderContents sections={[{id:"study-today-next",label:"قدم بعدی"},{id:"study-today-capacity",label:"ظرفیت امروز"},{id:"study-today-blocks",label:"فعالیت‌ها"},{id:"study-active-plans",label:"برنامه‌ها"},{id:"study-today-review",label:"مرور"}]} />
     {error && <div className="study-plan-inline-error" role="alert">{error}</div>}
     {pending && !active && <div className="card today-recovery" role="status"><p>درخواست شروع جلسه قبلی هنوز پاسخ قطعی ندارد. بازیابی با همان شناسه انجام می‌شود.</p><button className="button primary" disabled={busy} onClick={() => void start(pending.blockId)}>بازیابی شروع جلسه</button></div>}
-    <section className="card today-hero" aria-labelledby="today-next-title">
+    <section id="study-today-next" tabIndex={-1} className="card today-hero reader-anchor" aria-labelledby="today-next-title">
       <div><div className="meta">قدم بعدی · {dateLabel(today.local_date)} · {today.timezone}</div><h2 id="today-next-title">{heroTitle}</h2>
         <p>{reasons[next.reason_code] ?? "پیشنهاد بعدی بر پایهٔ وضعیت فعلی مطالعه است."}</p>
         {nextPlan && <p className="muted small">برنامه: <Link href={`/study/plans/${nextPlan.id}`}>{nextPlan.name}</Link>{nextBlock ? ` · ${kindLabels[nextBlock.block_kind] ?? nextBlock.block_kind}` : ""}</p>}
@@ -176,7 +179,8 @@ export default function StudyCenter() {
       </>}</div>
     </section>
 
-    <section className="card today-capacity" aria-label="ظرفیت امروز"><div className="today-section-head"><h2>ظرفیت امروز</h2><span className="muted">{dateLabel(today.local_date)}</span></div>
+    <section id="study-today-capacity" tabIndex={-1} className="card today-capacity reader-anchor" aria-label="ظرفیت امروز"><div className="today-section-head"><h2>ظرفیت امروز</h2><span className="muted">{dateLabel(today.local_date)}</span></div>
+      {today.capacity.scheduled_minutes > 0 && <div className="study-capacity-progress"><p id="today-scheduled-progress">{faNumber(today.capacity.completed_minutes)} از {faNumber(today.capacity.scheduled_minutes)} دقیقهٔ زمان‌بندی‌شده در بلوک‌های تکمیل‌شده</p><progress aria-labelledby="today-scheduled-progress" max={today.capacity.scheduled_minutes} value={Math.min(today.capacity.completed_minutes, today.capacity.scheduled_minutes)} /></div>}
       <div className="today-capacity-grid">{([
         ["ظرفیت در دسترس", today.capacity.available_minutes], ["زمان‌بندی‌شده", today.capacity.scheduled_minutes],
         ["بلوک تکمیل‌شده", today.capacity.completed_minutes], ["باقی‌مانده", today.capacity.remaining_minutes],
@@ -186,12 +190,12 @@ export default function StudyCenter() {
       {today.capacity.over_capacity_minutes > 0 && <p className="muted small">زمان‌بندی امروز از ظرفیت ثبت‌شده بیشتر است؛ در صورت نیاز برنامه‌ها را بازبینی کن.</p>}
     </section>
 
-    <div className="today-work-grid">
+    <div id="study-today-blocks" tabIndex={-1} className="today-work-grid reader-anchor">
       <BlockList title="بلوک‌های امروز" blocks={today.today_blocks.items} total={today.today_blocks.total} truncated={today.today_blocks.truncated} onStart={(id) => void start(id)} busy={busy || !!pending} active={!!active} />
       <BlockList title="عقب‌افتاده‌ها" blocks={today.overdue_blocks.items} total={today.overdue_blocks.total} truncated={today.overdue_blocks.truncated} onStart={(id) => void start(id)} busy={busy || !!pending} active={!!active} />
     </div>
 
-    <section className="card today-plans"><div className="today-section-head"><h2>برنامه‌های فعال</h2><Link href="/study/plans">همه برنامه‌ها</Link></div>
+    <section id="study-active-plans" tabIndex={-1} className="card today-plans reader-anchor"><div className="today-section-head"><h2>برنامه‌های فعال</h2><Link href="/study/plans">همه برنامه‌ها</Link></div>
       {today.active_plans.total === 0 ? <p className="muted">برنامهٔ فعالی نداری. اگر برنامه‌ای پیش‌نویس است، آن را در بخش برنامه‌ها بازبینی و فعال کن.</p> :
         <div className="today-plan-list">{today.active_plans.items.map((plan) => <div key={plan.id}><Link href={`/study/plans/${plan.id}`}><strong>{plan.name}</strong></Link><span>{plan.plan_kind === "exam" ? "برنامه امتحان" : "مطالعه عمومی"} · ظرفیت امروز {faNumber(plan.today_available_minutes)} دقیقه</span>
           {plan.plan_kind === "exam" && plan.target_date && <span>تاریخ هدف: {dateLabel(plan.target_date)} · {plan.days_remaining === 0 ? "امروز" : plan.days_remaining! > 0 ? `${faNumber(plan.days_remaining!)} روز مانده` : `${faNumber(-plan.days_remaining!)} روز گذشته`}</span>}
@@ -200,7 +204,7 @@ export default function StudyCenter() {
       <div className="actions"><Link className="button" href="/study/plans/new">برنامه جدید</Link></div>
     </section>
 
-    <section className="card today-review"><h2>مرور فلش‌کارت</h2><p>{faNumber(today.review.due)} موعدرسیده · {faNumber(today.review.overdue)} عقب‌افتاده · {faNumber(today.review.new)} کارت جدید</p><Link className="button" href="/flashcards">رفتن به مرور</Link></section>
+    <section id="study-today-review" tabIndex={-1} className="card today-review reader-anchor"><h2>مرور فلش‌کارت</h2><p>{faNumber(today.review.due)} موعدرسیده · {faNumber(today.review.overdue)} عقب‌افتاده · {faNumber(today.review.new)} کارت جدید</p><Link className="button" href="/flashcards">رفتن به مرور</Link></section>
     <StudyRecommendationsV2 dueCards={today.review.due} initialData={today.recommendations} onRefresh={refreshRecommendations} />
     {overview && <div className="study-stats"><div className="study-stat"><strong>{faNumber(overview.streak)}</strong><small>روز زنجیرهٔ مطالعه</small></div><div className="study-stat"><strong>{faNumber(today.review.due)}</strong><small>فلش‌کارت موعدرسیده</small></div><div className="study-stat"><strong>{faNumber(overview.concepts.studied)}</strong><small>مفهوم مطالعه‌شده</small></div></div>}
     {overview && <div className="grid-2"><section className="card"><h2>فعالیت ۴۲ روز اخیر</h2><StudyHeatmap days={overview.heatmap} /></section><section className="card"><h2>تمرین تحریف‌های شناختی</h2><p className="muted">{faNumber(overview.distortion_practice.attempts)} پاسخ ثبت‌شده · دقت {faNumber(overview.distortion_practice.accuracy)}٪</p><Link className="button" href="/cognitive-distortions#practice">ادامه تمرین</Link></section></div>}

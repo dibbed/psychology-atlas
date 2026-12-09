@@ -1,0 +1,303 @@
+{
+  "routes": {
+    "checks": 101,
+    "failures": 0,
+    "missing": [],
+    "axe_samples": 0,
+    "axe_violations": 0,
+    "screenshots": 0,
+    "perf": []
+  },
+  "responsive-light": {
+    "checks": 150,
+    "failures": 0,
+    "missing": [],
+    "axe_samples": 14,
+    "axe_violations": 0,
+    "screenshots": 12,
+    "perf": []
+  },
+  "responsive-dark": {
+    "checks": 150,
+    "failures": 0,
+    "missing": [],
+    "axe_samples": 14,
+    "axe_violations": 0,
+    "screenshots": 12,
+    "perf": []
+  },
+  "perf": {
+    "checks": 0,
+    "failures": 0,
+    "missing": [],
+    "axe_samples": 0,
+    "axe_violations": 0,
+    "screenshots": 0,
+    "perf": [
+      {
+        "profile": "desktop",
+        "route": "/",
+        "lcp": 188,
+        "cls": 0.0032723443930041153,
+        "requests": 20,
+        "transferBytes": 247181
+      },
+      {
+        "profile": "desktop",
+        "route": "/practice",
+        "lcp": 60,
+        "cls": 0,
+        "requests": 13,
+        "transferBytes": 232511
+      },
+      {
+        "profile": "desktop",
+        "route": "/concepts/abc-model",
+        "lcp": 112,
+        "cls": 0,
+        "requests": 17,
+        "transferBytes": 240957
+      },
+      {
+        "profile": "mobile",
+        "route": "/",
+        "lcp": 812,
+        "cls": 0,
+        "requests": 14,
+        "transferBytes": 235366
+      },
+      {
+        "profile": "mobile",
+        "route": "/practice",
+        "lcp": 836,
+        "cls": 0,
+        "requests": 13,
+        "transferBytes": 232511
+      },
+      {
+        "profile": "mobile",
+        "route": "/concepts/abc-model",
+        "lcp": 848,
+        "cls": 0,
+        "requests": 17,
+        "transferBytes": 240958
+      }
+    ]
+  },
+  "zoom": {
+    "checks": 8,
+    "failures": 0,
+    "missing": [],
+    "axe_samples": 0,
+    "axe_violations": 0,
+    "screenshots": 8,
+    "perf": []
+  },
+  "perf_before_home_prefetch_change": [
+    {
+      "profile": "desktop",
+      "route": "/",
+      "lcp": 212,
+      "cls": 0.0032723443930041153,
+      "requests": 45,
+      "transferBytes": 279623
+    },
+    {
+      "profile": "desktop",
+      "route": "/practice",
+      "lcp": 60,
+      "cls": 0,
+      "requests": 13,
+      "transferBytes": 232511
+    },
+    {
+      "profile": "desktop",
+      "route": "/concepts/abc-model",
+      "lcp": 108,
+      "cls": 0,
+      "requests": 17,
+      "transferBytes": 240959
+    },
+    {
+      "profile": "mobile",
+      "route": "/",
+      "lcp": 908,
+      "cls": 0,
+      "requests": 28,
+      "transferBytes": 246912
+    },
+    {
+      "profile": "mobile",
+      "route": "/practice",
+      "lcp": 892,
+      "cls": 0,
+      "requests": 13,
+      "transferBytes": 232511
+    },
+    {
+      "profile": "mobile",
+      "route": "/concepts/abc-model",
+      "lcp": 900,
+      "cls": 0,
+      "requests": 17,
+      "transferBytes": 240957
+    }
+  ],
+  "cms_p07": {
+    "status": "PASS",
+    "checks": [
+      "Actual owner signed in with MFA and session",
+      "Schema response includes all 17 P07 core/DSM kinds",
+      "Concept and DSM relations are authorized typed schemas",
+      "Schema form index links only to existing fields",
+      "Form index focuses the existing field container",
+      "Browser creates Concept draft without canonical write",
+      "Browser edits Concept draft revision with ETag",
+      "Candidate validate uses real backend and shows P16 publication blocker",
+      "Private Concept preview has no canonical side effect",
+      "DSM tree reads real canonical metadata by corpus",
+      "DSM version comparison exposes changed fields without raw archive",
+      "DSM study and graph previews are real, private, no-publication",
+      "DSM raw archive is omitted from ordinary viewers",
+      "320px DSM workspace has no horizontal document overflow",
+      "Scoped Brain staff sees zero Core/DSM schemas while retaining authorized Brain",
+      "Scoped staff cannot read DSM tree via direct API",
+      "Scoped staff cannot see Concept draft through direct page",
+      "No unexpected uncaught browser page errors"
+    ],
+    "errors": []
+  },
+  "cms_review": {
+    "status": "passed",
+    "checks": [
+      "Legacy entering CMS is not automatically reviewed",
+      "Category public gate requires its active synthetic child",
+      "Review index targets real current proposal sections",
+      "Review validity jump focuses its section",
+      "Desktop evidence editor has no document overflow",
+      "Two separate review tasks bind the exact draft subject",
+      "Scientific approval is blocked until explicit source check",
+      "Solo-owner scientific approval is fresh and creates no public canonical row",
+      "Separate explicit self-review source/science decisions are retained",
+      "Decision history pins exact revision and dependency digests",
+      "A real source mutation invalidates the frozen approval without deleting history",
+      "320px stale approval detail has no document overflow",
+      "Policy UI performs bound MFA step-up and audited versioned mutation",
+      "Two-person reviewer lookup reports the author conflict",
+      "Two-person policy makes the author unavailable for self-assignment in UI",
+      "Forged owner self-assignment is independently rejected by service",
+      "Two-person proposal completes with an independent assigned reviewer",
+      "A deleted explicit source cannot leave any approval eligible",
+      "Missing evidence blocker is visible in Persian",
+      "Review queue reports filtered total and clearly scoped page counts",
+      "Desktop assigned review queue has no document overflow",
+      "Invalidation and re-review preserve all four approvals across two subjects",
+      "Review and invalidation leave legacy canonical content unchanged",
+      "Review workflow stores no credentials or snapshots in localStorage",
+      "No unexplained browser console/runtime errors"
+    ],
+    "errors": []
+  },
+  "recovery": {
+    "status": "PASS",
+    "checks": [
+      "Isolated production build",
+      "MFA-bound synthetic recovery delivery",
+      "Operator response never contains the recovery secret",
+      "Recipient redeems through anonymous CSRF-protected UI",
+      "Completion notice delivered",
+      "No recovery secret in URL",
+      "320px RTL recovery fits",
+      "New credential authenticates synthetic account",
+      "Owner session unaffected",
+      "No unhandled browser errors"
+    ],
+    "errors": []
+  },
+  "focused_browsers": {
+    "chromium": 84,
+    "firefox": 84,
+    "webkit": 84,
+    "scope": "focused synthetic learner flows; zero page errors; canceled speculative requests separately observed"
+  },
+  "scope": "Local Windows Next production build and disposable SQLite fixtures, not production acceptance; responsive matrices preceded final homepage prefetch change.",
+  "final_candidate_followup": {
+    "previous_hosted_head": "cc16fe6018ab81d5aed8a3b16a2154cd715d9d06",
+    "previous_hosted_checks": {
+      "passed": 12,
+      "failed": 2,
+      "primary_failure": "Browser release QA: dark resting practice surface sampled white",
+      "dependent_failure": "Repository hygiene"
+    },
+    "theme_stress": {
+      "chromium": 84,
+      "firefox": 84,
+      "webkit": 84,
+      "widths": [
+        320,
+        390,
+        768,
+        1024,
+        1440,
+        1920
+      ],
+      "motion_modes": [
+        "reduce",
+        "no-preference"
+      ],
+      "status": "PASS"
+    },
+    "extracted_release_section": {
+      "chromium": 46,
+      "firefox": 46,
+      "webkit": 46,
+      "status": "PASS",
+      "scope": "exact v140 learner subsection only; no full hosted diagnostics gate claim"
+    },
+    "resize_observation": {
+      "immediate_scroll_width": 343,
+      "after_two_paint_frames": 320,
+      "viewport": 320
+    },
+    "remaining": "New hosted CI, post-merge CI, physical devices, actual assistive technology and field validation"
+  },
+  "reader_history_diagnostics_followup": {
+    "previous_head": "6cb4758289e5a02551d589b46c449eb1e59d5fc0",
+    "hosted_codeql_alert_6": "fixed",
+    "previous_hosted_checks": {
+      "passed": 12,
+      "failed": 2,
+      "supplemental_browser_assertions": 201,
+      "primary_failure": "strict diagnostic for canceled same-route Flight request after native Back"
+    },
+    "local_chromium": {
+      "checks": 47,
+      "status": "PASS",
+      "scope": "extracted hosted v1.4 learner subsection with original diagnostic tracker and updated narrowly scoped verification",
+      "observed_cancellation": {
+        "error": "net::ERR_ABORTED",
+        "response": 200,
+        "content_type": "text/x-component",
+        "restored_route_verified": true,
+        "raw_diagnostic_retained": true
+      }
+    },
+    "remaining": "full hosted CI, post-merge CI and external validation"
+  },
+  "active_reader_heading_followup": {
+    "previous_head": "c5c9b18831782237c5ed1bc97e20ccf87f8f6465",
+    "previous_hosted_failure": "179 supplemental assertions; locator strict-mode violation from two matching concept headings",
+    "local_chromium_exact_section": {
+      "status": "PASS",
+      "checks": 47
+    },
+    "local_hosted_concept_and_hidden_duplicate": {
+      "status": "PASS",
+      "checks": 48,
+      "concept": "all-or-nothing-thinking",
+      "duplicate_tree": "explicitly inserted hidden regression fixture"
+    },
+    "scope": "visible reader title selected only after verifying unique visible heading; original record identity and diagnostics gate retained",
+    "remaining": "new hosted CI, post-merge CI and external validation"
+  }
+}

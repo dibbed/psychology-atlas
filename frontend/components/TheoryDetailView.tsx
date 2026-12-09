@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { TheoryDetail } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualList,
   BilingualText,
@@ -63,7 +63,7 @@ function explanation(fa: string, en: string) {
 }
 
 export default function TheoryDetailView({ theory }: { theory: TheoryDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
 
   return (
     <div className="stack v6-detail theory-detail">
@@ -94,6 +94,7 @@ export default function TheoryDetailView({ theory }: { theory: TheoryDetail }) {
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل نظریه" idPrefix="theory-tab" className="v6-tabs" />
 
       <section className="v6-tab-panel" role="tabpanel" id="theory-tab-panel" aria-labelledby={`theory-tab-${active}`} tabIndex={0}>
@@ -105,6 +106,7 @@ export default function TheoryDetailView({ theory }: { theory: TheoryDetail }) {
         {active === "timeline" && <Timeline theory={theory} />}
         {active === "sources" && <ScientificSourceList links={theory.sources} title="منابع مستقیم نظریه" description="این فهرست provenance مستقیم Theory است؛ sourceهای هر relation در همان relation نمایش داده می‌شوند." />}
       </section>
+      </div>
     </div>
   );
 }

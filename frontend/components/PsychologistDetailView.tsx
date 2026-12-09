@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { PsychologistDetail, SourceReference } from "@/lib/types";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 import {
   BilingualList,
   BilingualText,
@@ -68,7 +68,7 @@ function explanation(fa: string, en: string) {
 }
 
 export default function PsychologistDetailView({ psychologist }: { psychologist: PsychologistDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
   const sourceCount = psychologist.sources.length;
 
   return (
@@ -104,6 +104,7 @@ export default function PsychologistDetailView({ psychologist }: { psychologist:
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل روان‌شناس" idPrefix="psychologist-tab" className="v6-tabs" />
 
       <section className="v6-tab-panel" role="tabpanel" id="psychologist-tab-panel" aria-labelledby={`psychologist-tab-${active}`} tabIndex={0}>
@@ -115,6 +116,7 @@ export default function PsychologistDetailView({ psychologist }: { psychologist:
         {active === "people" && <PeopleRelations psychologist={psychologist} />}
         {active === "sources" && <ScientificSourceList links={psychologist.sources} title="منابع مستقیم پروفایل" description="منابع هر relation در همان relation نمایش داده می‌شوند. این فهرست provenance مستقیم خود Psychologist است." />}
       </section>
+      </div>
     </div>
   );
 }

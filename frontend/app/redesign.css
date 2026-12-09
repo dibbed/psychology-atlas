@@ -226,8 +226,6 @@
 .search-domain-jumps a:hover { color: var(--accent); border-color: var(--accent); }
 .search-domain-jumps span { color: var(--accent); }
 .search-section { scroll-margin-top: 142px; }
-.search-section:has(> .grid > .card.muted:only-child) { display: none; }
-.dsm-search-results:has(.dsm-search-result-list > .card.muted:only-child) { display: none; }
 
 .detail-header { padding-block: 12px 25px; }
 .detail-header h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1.4; }

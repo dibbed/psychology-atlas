@@ -2,7 +2,11 @@
 
 For the product overview, see [README](README.md). For current user-facing guidance and development workflows, see the [documentation index](docs/README.md). This specification preserves versioned behavioral contracts; dated sections describe their original implementation scope, not necessarily the currently published dataset or deployment status.
 
-## Current implementation: v1.3.0 | Reliability & Quality
+## Current implementation: v1.4.0 | Experience Architecture
+
+Goal-oriented navigation, accessible reader and practice workspaces, guided study plans, private library filters and role-filtered editorial navigation improve the existing product without changing the database schema or publication boundaries. See [release notes](docs/RELEASE_NOTES_v1.4.0.md) and [local QA evidence](docs/ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json).
+
+## Prior implementation: v1.3.0 | Reliability & Quality
 
 The v1.3.0 work adds learner documentation, DSM section navigation, accessible graph paths and empty-state handling, broader CMS boundary tests, snapshot recovery evidence, reviewed dependencies and a complete application CI gate. See [v1.3.0 release notes](docs/RELEASE_NOTES_v1.3.0.md) and [production acceptance](docs/PRODUCTION_ACCEPTANCE.md). The schema and governed publication boundaries remain unchanged.
 

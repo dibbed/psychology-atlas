@@ -2,7 +2,11 @@
 
 [Documentation home](README.md) · [v1.3.0 release notes](RELEASE_NOTES_v1.3.0.md) · [GitHub releases](https://github.com/dibbed/psychology-atlas/releases)
 
-## What is verified
+## v1.4.0 candidate
+
+The [experience architecture release notes](RELEASE_NOTES_v1.4.0.md) and [local QA evidence](ui/EXPERIENCE_ARCHITECTURE_QA_v1.4.0.json) document the current candidate. Hosted CI and post-merge checks must pass on the final commit before the source release. Physical device, assistive-technology and real learner validation remain open. No target production approval is granted.
+
+## What is verified for v1.3.0
 
 v1.3.0 is a **source-code milestone**, not a production deployment. It retains PostgreSQL 17 and the v1.2.0 frontend design system. No database schema migration is introduced relative to v1.2.0.
 

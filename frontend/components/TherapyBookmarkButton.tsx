@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import type { TherapyBookmark } from "@/lib/types";
 
 export default function TherapyBookmarkButton({ slug }: { slug: string }) {
@@ -39,7 +40,7 @@ export default function TherapyBookmarkButton({ slug }: { slug: string }) {
 
   async function toggle() {
     if (!hasToken()) {
-      location.href = "/login";
+      location.href = currentLearnerLoginHref();
       return;
     }
     if (busy || loading) return;

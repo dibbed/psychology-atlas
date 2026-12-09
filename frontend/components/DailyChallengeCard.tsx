@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import type { DailyChallenge } from "@/lib/types";
 
 export default function DailyChallengeCard() {
@@ -35,7 +36,7 @@ export default function DailyChallengeCard() {
   async function submit() {
     if (selected == null || busy || result) return;
     if (!hasToken()) {
-      location.href = "/login";
+      location.href = currentLearnerLoginHref();
       return;
     }
     setBusy(true);

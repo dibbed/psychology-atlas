@@ -8,6 +8,7 @@ The project has accumulated many version-specific handoffs and QA reports. They 
 
 | Version | Overview |
 | --- | --- |
+| [v1.4.0](RELEASE_NOTES_v1.4.0.md) | Learner and editorial experience architecture; see GitHub for publication status |
 | [v1.3.0](RELEASE_NOTES_v1.3.0.md) | Reliability, documentation, navigation, CMS boundary tests and recovery evidence |
 | [v1.2.0](RELEASE_NOTES_v1.2.0.md) | Persian-first frontend redesign, accessibility, responsive layouts and performance |
 | [v1.1.0](RELEASE_NOTES_v1.1.0.md) | PostgreSQL primary runtime and verified data migration |

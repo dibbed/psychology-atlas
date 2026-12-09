@@ -94,6 +94,12 @@ async function shot(page, filename) {
     check(names.includes('concept') && names.includes('dsm-record-relation'),
         'Concept and DSM relations are authorized typed schemas');
     await page.goto(origin+'/admin-console/content/concept/new');
+    await page.locator('.cms-field-index > summary').click();
+    const fieldLinks=page.getByRole('navigation',{name:'فیلدهای قابل ویرایش',exact:true});
+    check(await fieldLinks.locator('a').evaluateAll(links=>links.length>0&&links.every(link=>document.getElementById(link.hash.slice(1)))), 'Schema form index links only to existing fields');
+    await fieldLinks.locator('a[href="#domain-name_en-container"]').click();
+    check(await page.locator('#domain-name_en-container').evaluate(el=>el===document.activeElement), 'Form index focuses the existing field container');
+
     await page.locator('input[name=slug]').fill('p07-browser-created-non-scientific');
     await page.locator('input[name=name_en]').fill('P07 NON-SCIENTIFIC new concept');
     await page.locator('textarea[name=simple_definition]').fill('P07 browser fixture only, not scientific evidence');

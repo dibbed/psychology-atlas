@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import type { SourceReference, TherapyDetail } from "@/lib/types";
 import TherapyBookmarkButton from "./TherapyBookmarkButton";
 import TherapyNoteEditor from "./TherapyNoteEditor";
 import AtlasTabs from "./AtlasTabs";
+import { useReaderSection } from "@/lib/useReaderSection";
 
 const tabs = [
   ["overview", "معرفی"],
@@ -63,7 +63,7 @@ function fa(value: number) {
 }
 
 export default function TherapyDetailView({ therapy }: { therapy: TherapyDetail }) {
-  const [active, setActive] = useState<TabId>("overview");
+  const [active, setActive] = useReaderSection<TabId>(tabs, "overview");
 
   return (
     <div className="therapy-detail stack">
@@ -102,9 +102,10 @@ export default function TherapyDetailView({ therapy }: { therapy: TherapyDetail 
         </div>
       </header>
 
+      <div className="scientific-reader">
       <AtlasTabs tabs={tabs} active={active} onChange={setActive} label="بخش‌های پروفایل درمان" idPrefix="therapy-tab" className="therapy-tabs" />
 
-      <section className="tab-panel therapy-tab-panel" role="tabpanel" id="therapy-tab-panel" aria-labelledby={`therapy-tab-${active}`}>
+      <section className="tab-panel therapy-tab-panel" role="tabpanel" id="therapy-tab-panel" aria-labelledby={`therapy-tab-${active}`} tabIndex={0}>
         {active === "overview" && <Overview therapy={therapy} />}
         {active === "techniques" && <Techniques therapy={therapy} />}
         {active === "disorders" && <Disorders therapy={therapy} />}
@@ -113,6 +114,7 @@ export default function TherapyDetailView({ therapy }: { therapy: TherapyDetail 
         {active === "notes" && <TherapyNoteEditor slug={therapy.slug} />}
         {active === "sources" && <Sources sources={therapy.sources} />}
       </section>
+      </div>
     </div>
   );
 }

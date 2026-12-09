@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasToken } from "@/lib/auth";
+import { currentLearnerLoginHref } from "@/lib/learnerReturn";
 import { faNumber, faPercent } from "@/lib/fa";
 import type { Quiz } from "@/lib/types";
 
@@ -20,10 +21,11 @@ export default function QuizRunner({ quiz }: { quiz: Quiz }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [incorrectOnly, setIncorrectOnly] = useState(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (busy || result || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (busy || result || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
       const index = Number(event.key) - 1;
       const question = questions[currentIndex];
@@ -38,7 +40,7 @@ export default function QuizRunner({ quiz }: { quiz: Quiz }) {
   async function submit() {
     if (busy) return;
     if (!hasToken()) {
-      location.href = "/login";
+      location.href = currentLearnerLoginHref();
       return;
     }
     setError("");
@@ -69,7 +71,9 @@ export default function QuizRunner({ quiz }: { quiz: Quiz }) {
           <h3 style={{ fontSize: 34 }}>{faPercent(result.score)}</h3>
           <p>{faNumber(result.correct_count)} پاسخ از {faNumber(result.total_questions)} سؤال درست بود.</p>
         </div>
-        {result.feedback.map(f => (
+        <div className="quiz-review-summary"><button className="button" type="button" aria-pressed={incorrectOnly} onClick={() => setIncorrectOnly(value => !value)}>{incorrectOnly ? "نمایش همهٔ پاسخ‌ها" : "فقط پاسخ‌های نیازمند مرور"}</button><p className="muted" role="status">{faNumber(result.feedback.filter(f => !incorrectOnly || !f.correct).length)} پاسخ در این نما</p></div>
+        {incorrectOnly && result.feedback.every(f => f.correct) && <p className="muted">همهٔ پاسخ‌ها درست ثبت شده‌اند.</p>}
+        {result.feedback.filter(f => !incorrectOnly || !f.correct).map(f => (
           <div className="card" key={f.question_id}>
             <strong>{questions.find(q => q.id === f.question_id)?.prompt}</strong>
             <p>{f.correct ? "پاسخ درست ✓" : "این سؤال را دوباره مرور کن"}</p>
@@ -84,13 +88,14 @@ export default function QuizRunner({ quiz }: { quiz: Quiz }) {
   if (!question) return <div className="card">برای این آزمون هنوز سؤالی ثبت نشده است.</div>;
   return <div className="quiz-session">
     <div className="quiz-session-head"><div><span className="eyebrow">آزمون آموزشی</span><strong>سؤال {faNumber(currentIndex + 1)} از {faNumber(questions.length)}</strong></div><span>{faNumber(Object.keys(answers).length)} پاسخ ثبت‌شده</span></div>
-    <div className="quiz-progress" aria-label={`سؤال ${faNumber(currentIndex + 1)} از ${faNumber(questions.length)}`}><span style={{ width: `${(currentIndex + 1) / questions.length * 100}%` }} /></div>
+    <div className="quiz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={currentIndex + 1} aria-label={`سؤال ${faNumber(currentIndex + 1)} از ${faNumber(questions.length)}`}><span style={{ width: `${(currentIndex + 1) / questions.length * 100}%` }} /></div>
     <section className="question quiz-current-question" aria-labelledby="quiz-question-title" key={question.id}>
       <div className="meta">سؤال {faNumber(currentIndex + 1)}</div>
       <h2 id="quiz-question-title">{question.prompt}</h2>
       <div className="quiz-choices">{question.choices.map((choice, index) => <button type="button" className={`choice ${answers[question.id] === choice.id ? "selected" : ""}`} aria-pressed={answers[question.id] === choice.id} key={choice.id} onClick={() => setAnswers(rows => ({ ...rows, [question.id]: choice.id }))} disabled={busy}><span className="quiz-choice-index">{faNumber(index + 1)}</span>{choice.text}</button>)}</div>
     </section>
     {error && <p className="error" role="alert">{error}</p>}
+    <nav className="quiz-question-nav" aria-label="مرور سؤال‌ها">{questions.map((q, index) => <button key={q.id} type="button" className="chip" aria-current={index === currentIndex ? "step" : undefined} aria-label={`سؤال ${faNumber(index + 1)}، ${answers[q.id] == null ? "بدون پاسخ" : "پاسخ داده شده"}`} disabled={busy || (index > currentIndex && questions.slice(0, index).some(previous => answers[previous.id] == null))} onClick={() => setCurrentIndex(index)}>{faNumber(index + 1)}{answers[q.id] != null && <span aria-hidden="true"> ✓</span>}</button>)}</nav>
     <div className="quiz-session-actions"><button className="button" type="button" disabled={currentIndex === 0 || busy} onClick={() => setCurrentIndex(index => index - 1)}>سؤال قبل</button>{currentIndex < questions.length - 1 ? <button className="button primary" type="button" disabled={answers[question.id] == null || busy} onClick={() => setCurrentIndex(index => index + 1)}>سؤال بعد</button> : <button className="button primary" type="button" disabled={Object.keys(answers).length !== questions.length || busy} onClick={submit}>{busy ? "در حال ثبت نتیجه…" : "پایان آزمون و دیدن توضیح‌ها"}</button>}</div>
     <p className="muted small">برای انتخاب پاسخ می‌توانی از کلیدهای عددی استفاده کنی. تا ثبت نهایی، امکان بازگشت به سؤال‌های قبل وجود دارد.</p>
   </div>;

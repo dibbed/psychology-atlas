@@ -99,8 +99,8 @@ export default function ReviewDetail({ kind, id }: { kind: string; id: string })
       <div className="cms-actions"><span className="cms-badge">نسخهٔ {faNumber(record.version)}</span><span className="cms-badge">{revisionLabels[status] || status}</span><span className="cms-badge">{reviewStatusLabels[detail.scientific_status]}</span></div>
     </div>
     <p className="cms-notice">تأیید بررسی فقط اعتبار علمی همین پیشنهاد و شواهد آن را مشخص می‌کند؛ انتشار یا اعمال روی محتوای اصلی نیست.</p>
-    <section className="card stack"><h2>مهلت اداری بررسی</h2><ReviewDeadlineNotice deadline={detail.editorial_deadline}/><p className="muted">این هشدار صرفاً برای پیگیری صف است و مجوز انتشار یا تغییر اعتبار علمی نیست.</p></section>
-    <section className="card stack"><h2>اعتبار بررسی پیشنهاد</h2>
+    <nav className="cms-review-jumps" aria-label="دسترسی سریع بررسی"><a className="button secondary" href="#review-validity">اعتبار و موانع بررسی</a><a className="button secondary" href="#review-proposal">پیشنهاد ذخیره‌شده</a>{status !== "draft" && <a className="button secondary" href="#review-evidence">شواهد ثبت‌شده</a>}</nav><section className="card stack"><h2>مهلت اداری بررسی</h2><ReviewDeadlineNotice deadline={detail.editorial_deadline}/><p className="muted">این هشدار صرفاً برای پیگیری صف است و مجوز انتشار یا تغییر اعتبار علمی نیست.</p></section>
+    <section id="review-validity" tabIndex={-1} className="card stack cms-review-anchor"><h2>اعتبار بررسی پیشنهاد</h2>
       <p>واجد تأیید معتبر پیشنهاد: {detail.approval.eligible ? "بله؛ بررسی علمی تازه و معتبر است" : "خیر"}</p>
       {detail.approval.blockers.length > 0 && <ul className="cms-review-blockers">{detail.approval.blockers.map(blocker => <li key={blocker}><bdi>{reviewReasonLabels[blocker] || blocker}</bdi></li>)}</ul>}
       <p>سیاست فعلی: {reviewPolicyLabels[detail.policy.mode]} · نسخهٔ {faNumber(detail.policy.version)}</p>
@@ -110,7 +110,7 @@ export default function ReviewDetail({ kind, id }: { kind: string; id: string })
       {status === "legacy" && <p className="cms-notice">ابتدا پیشنهاد پیش‌نویس را در ویرایشگر موجود ذخیره کنید؛ محتوای میراث مستقیم برای بررسی ارسال نمی‌شود.</p>}
       {record.intent === 'archive' && <p className="cms-notice">موضوع این بررسی درخواست بایگانی برای برداشت آینده در P16 است؛ اصل فعلی اکنون برداشته نمی‌شود.</p>}
     </section>
-    <section className="card stack"><h2>پیشنهاد ذخیره‌شده</h2>{Object.entries(record.payload).map(([field, value]) => <div key={field}><h3>{labels[field] || field}</h3><DomainValueView value={value}/></div>)}</section>
+    <section id="review-proposal" tabIndex={-1} className="card stack cms-review-anchor"><h2>پیشنهاد ذخیره‌شده</h2>{Object.entries(record.payload).map(([field, value]) => <div key={field}><h3>{labels[field] || field}</h3><DomainValueView value={value}/></div>)}</section>
     {writeError != null && <CmsState error={writeError} />}
     {serverBlockers.length > 0 && <ul className="cms-review-blockers">{serverBlockers.map(blocker => <li key={blocker}>{reviewReasonLabels[blocker] || blocker}</li>)}</ul>}
     {readError != null && <CmsState error={readError} />}
@@ -124,7 +124,7 @@ export default function ReviewDetail({ kind, id }: { kind: string; id: string })
     {status === "draft" && can(`cms_${schema.domain}_submit`) && <ReviewEvidenceForm labels={labels} value={evidence} fields={detail.evidence_fields} populated={populated} disabled={disabled}
       onChange={value => { setEvidence(value); setEvidenceDirty(true); setSaved(false); }} onSubmit={() => { void action("submit", { evidence }); }} />}
     {status === "draft" && !can(`cms_${schema.domain}_submit`) && <p className="cms-notice">مجوز ارسال این پیش‌نویس برای بررسی را ندارید.</p>}
-    {status !== "draft" && <section className="card stack"><h2>شواهد ثبت‌شدهٔ بررسی</h2>{detail.evidence.length ? <ul className="cms-review-blockers">{detail.evidence.map((item, index) => <li key={index}>منبع {faNumber(item.source_id)} · <bdi>{item.locator}</bdi> · {item.fields.map(field => reviewFieldLabels[field] || field).join("، ")}</li>)}</ul> : <p className="muted">شاهد بررسی ثبت نشده است.</p>}</section>}
+    {status !== "draft" && <section id="review-evidence" tabIndex={-1} className="card stack cms-review-anchor"><h2>شواهد ثبت‌شدهٔ بررسی</h2>{detail.evidence.length ? <ul className="cms-review-blockers">{detail.evidence.map((item, index) => <li key={index}>منبع {faNumber(item.source_id)} · <bdi>{item.locator}</bdi> · {item.fields.map(field => reviewFieldLabels[field] || field).join("، ")}</li>)}</ul> : <p className="muted">شاهد بررسی ثبت نشده است.</p>}</section>}
     {detail.tasks.length ? <div className="cms-review-tasks">{[...detail.tasks].sort((a, b) => Number(a.review_type === "scientific") - Number(b.review_type === "scientific")).map(task =>
       <ReviewTaskPanel labels={labels} domain={schema.domain} key={`${generation}-${task.id}`} task={task} detail={detail} path={path} disabled={disabled} onDirty={markForm} action={action} />)}</div> : <p className="cms-notice">وظیفهٔ بررسی وجود ندارد؛ بازبینی از ارسال پیش‌نویس همراه با شواهد آغاز می‌شود.</p>}
     <ReviewHistory labels={labels} path={path} version={record.version} />

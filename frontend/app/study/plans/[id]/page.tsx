@@ -592,11 +592,21 @@ export default function StudyPlanDetailPage() {
         </div>
       </section>
 
-      <section className="card study-plan-editor-section">
+      <nav className="card study-plan-contents" aria-labelledby="study-plan-contents-title">
+        <h2 id="study-plan-contents-title">دسترسی سریع به بخش‌های برنامه</h2>
+        <ul>
+          <li><a href="#study-plan-goal">۱. هدف و مشخصات</a></li>
+          <li><a href="#study-plan-capacity">۲. زمان آزاد</a></li>
+          <li><a href="#study-plan-scope">۳. موضوع‌های مطالعه</a></li>
+          <li><a href="#study-plan-schedule">۴. زمان‌بندی و بلوک‌ها</a></li>
+        </ul>
+      </nav>
+
+      <section id="study-plan-goal" tabIndex={-1} aria-labelledby="study-plan-goal-title" className="card study-plan-editor-section">
         <div className="study-plan-section-head">
           <div>
             <div className="meta">۱ · هدف</div>
-            <h2>مشخصات برنامه</h2>
+            <h2 id="study-plan-goal-title">مشخصات برنامه</h2>
           </div>
           {!coreEditable && <span className="study-readonly-badge">فقط خواندنی</span>}
         </div>
@@ -660,13 +670,14 @@ export default function StudyPlanDetailPage() {
             </button>
           </div>
         )}
+        <div className="study-next-step"><a className="button" href="#study-plan-capacity">گام بعد: تنظیم زمان آزاد</a></div>
       </section>
 
-      <section className="card study-plan-editor-section">
+      <section id="study-plan-capacity" tabIndex={-1} aria-labelledby="study-plan-capacity-title" className="card study-plan-editor-section">
         <div className="study-plan-section-head">
           <div>
             <div className="meta">۲ · ظرفیت</div>
-            <h2>زمان آزاد هفتگی</h2>
+            <h2 id="study-plan-capacity-title">زمان آزاد هفتگی</h2>
             <p className="muted small">صفر یعنی آن روز برای این برنامه در دسترس نیست.</p>
           </div>
           {!configurationEditable && <span className="study-readonly-badge">برای ویرایش، برنامه را متوقف کن</span>}
@@ -704,13 +715,14 @@ export default function StudyPlanDetailPage() {
             </button>
           )}
         </div>
+        <div className="study-next-step"><a className="button" href="#study-plan-scope">گام بعد: انتخاب موضوع‌ها</a></div>
       </section>
 
-      <section className="card study-plan-editor-section">
+      <section id="study-plan-scope" tabIndex={-1} aria-labelledby="study-plan-scope-title" className="card study-plan-editor-section">
         <div className="study-plan-section-head">
           <div>
             <div className="meta">۳ · محدوده</div>
-            <h2>چه چیزهایی داخل این برنامه هستند؟</h2>
+            <h2 id="study-plan-scope-title">چه چیزهایی داخل این برنامه هستند؟</h2>
             <p className="muted small">
               اولویت فقط برای برنامه‌ریز آینده است و به معنی تسلط، اهمیت علمی یا احتمال موفقیت در امتحان نیست.
             </p>
@@ -820,13 +832,14 @@ export default function StudyPlanDetailPage() {
             </button>
           </div>
         )}
+        <div className="study-next-step"><a className="button" href="#study-plan-schedule">گام بعد: مرور زمان‌بندی</a></div>
       </section>
 
-      <section className="card study-plan-editor-section study-schedule-section">
+      <section id="study-plan-schedule" tabIndex={-1} aria-labelledby="study-plan-schedule-title" className="card study-plan-editor-section study-schedule-section">
         <div className="study-plan-section-head">
           <div>
             <div className="meta">۴ · زمان‌بندی قطعی</div>
-            <h2>بلوک‌های مطالعه</h2>
+            <h2 id="study-plan-schedule-title">بلوک‌های مطالعه</h2>
             <p className="muted small">
               بلوک‌ها فقط برنامهٔ پیشنهادی برای زمان مطالعه‌اند. زمان‌ها تخمینی هستند و تکمیل بلوک به معنی تسلط یا آمادگی امتحان نیست.
             </p>
