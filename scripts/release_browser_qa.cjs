@@ -311,7 +311,18 @@ async function main() {
   await page.waitForURL(url => !!url.searchParams.get("section"));
   await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
   const sectionURL = page.url();
-  const readerHeading = await page.locator("main h1").innerText();
+  // Next can retain hidden reader trees during history navigation. Inspect the
+  // active document, not hidden copies, and reject ambiguous visible headings.
+  const readerHeadingLocator = page.locator("#main-content main:visible .concept-detail-header > h1:visible");
+  async function activeReaderHeading() {
+    await page.waitForFunction(() => {
+      const headings = [...document.querySelectorAll("#main-content main .concept-detail-header > h1")];
+      return headings.filter(heading => heading.checkVisibility({checkVisibilityCSS:true})).length === 1;
+    });
+    assert.equal(await readerHeadingLocator.count(), 1, "exactly one visible concept heading");
+    return readerHeadingLocator.innerText();
+  }
+  const readerHeading = await activeReaderHeading();
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('[role="tab"]')[1]?.getAttribute("aria-selected") === "true");
   check(page.url() === sectionURL, "reader section survives reload");
@@ -324,7 +335,7 @@ async function main() {
   await page.goBack();
   await page.waitForURL(url => canonical(url.href) === readerBackRoute);
   await page.waitForFunction(() => document.querySelector('[role="tab"]')?.getAttribute("aria-selected") === "true");
-  check(await page.locator("main h1").innerText() === readerHeading, "reader Back restores the same record identity");
+  check(await activeReaderHeading() === readerHeading, "reader Back restores the same record identity");
   await page.waitForLoadState("networkidle");
   check(canonical(page.url()) === readerBackRoute && await page.getByRole("tab").first().getAttribute("aria-selected") === "true", "reader section follows browser Back and settles at the verified route");
   // Annotate only this verified history transition. Retain the raw cancellation

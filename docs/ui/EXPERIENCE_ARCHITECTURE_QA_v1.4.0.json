@@ -283,5 +283,21 @@
       }
     },
     "remaining": "full hosted CI, post-merge CI and external validation"
+  },
+  "active_reader_heading_followup": {
+    "previous_head": "c5c9b18831782237c5ed1bc97e20ccf87f8f6465",
+    "previous_hosted_failure": "179 supplemental assertions; locator strict-mode violation from two matching concept headings",
+    "local_chromium_exact_section": {
+      "status": "PASS",
+      "checks": 47
+    },
+    "local_hosted_concept_and_hidden_duplicate": {
+      "status": "PASS",
+      "checks": 48,
+      "concept": "all-or-nothing-thinking",
+      "duplicate_tree": "explicitly inserted hidden regression fixture"
+    },
+    "scope": "visible reader title selected only after verifying unique visible heading; original record identity and diagnostics gate retained",
+    "remaining": "new hosted CI, post-merge CI and external validation"
   }
 }
