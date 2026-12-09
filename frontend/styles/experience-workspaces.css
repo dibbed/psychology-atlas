@@ -76,3 +76,7 @@
 .study-next-step { display: flex; justify-content: flex-end; padding-block-start: 10px; border-block-start: 1px solid var(--border); }
 .session-time-meter { display: grid; gap: 8px; }
 .session-time-meter progress { inline-size: 100%; block-size: 12px; accent-color: var(--accent); }
+
+/* User-entered study titles may contain a long unbroken identifier. */
+.study-plan-head > div { min-inline-size: 0; }
+.study-plan-head .section-title { overflow-wrap: anywhere; }

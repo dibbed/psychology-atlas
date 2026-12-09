@@ -252,6 +252,8 @@ async function main() {
     }
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "practice hub fits " + width);
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    // Reduced-motion CSS gives otherwise unanimated elements a nonzero duration.
+    // Check actual rendered colors after the style update, not in the old paint frame.
     await page.evaluate(() => { localStorage.setItem("pa-theme", "dark"); document.documentElement.dataset.theme = "dark"; window.dispatchEvent(new Event("pa-theme-change")); });
     await page.mouse.move(1, 1);
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark" &&
@@ -260,11 +262,15 @@ async function main() {
     const surface = token => card.evaluate((el, token) => {
       const probe = document.createElement("span"); probe.style.color = "var(" + token + ")"; el.append(probe);
       const expected = getComputedStyle(probe).color; probe.remove();
-      return { actual: getComputedStyle(el).backgroundColor, expected, hovered: el.matches(":hover") };
+      const style = getComputedStyle(el);
+      return { actual: style.backgroundColor, expected, hovered: el.matches(":hover"), transitionProperty: style.transitionProperty };
     }, token);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const resting = await surface("--surface");
+    check(resting.transitionProperty === "border-color", "practice surface never interpolates across themes " + width);
     check(resting.actual === resting.expected && !resting.hovered, "practice card dark resting surface " + width + " " + JSON.stringify(resting));
     await card.hover();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const hovered = await surface("--surface-hover");
     check(hovered.actual === hovered.expected && hovered.hovered, "practice card dark hover surface " + width + " " + JSON.stringify(hovered));
     await page.mouse.move(1, 1);
@@ -378,7 +384,9 @@ async function main() {
     check(await page.locator('.study-plan-contents a[href="#study-plan-' + section + '"]').count() === 1, "study plan section " + section);
   }
   await page.setViewportSize({ width: 320, height: 900 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "study plan fits Persian 320px");
+  check(await page.locator(".study-plan-head h1").evaluate(el => el.scrollWidth <= el.clientWidth), "long study plan title wraps without overflow");
   await page.locator('.study-plan-contents a[href="#study-plan-schedule"]').click();
   await page.waitForURL(url => url.hash === "#study-plan-schedule");
   check(true, "study plan quick section navigation");

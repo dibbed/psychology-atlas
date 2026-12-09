@@ -220,5 +220,45 @@
     "webkit": 84,
     "scope": "focused synthetic learner flows; zero page errors; canceled speculative requests separately observed"
   },
-  "scope": "Local Windows Next production build and disposable SQLite fixtures, not production acceptance; responsive matrices preceded final homepage prefetch change."
+  "scope": "Local Windows Next production build and disposable SQLite fixtures, not production acceptance; responsive matrices preceded final homepage prefetch change.",
+  "final_candidate_followup": {
+    "previous_hosted_head": "cc16fe6018ab81d5aed8a3b16a2154cd715d9d06",
+    "previous_hosted_checks": {
+      "passed": 12,
+      "failed": 2,
+      "primary_failure": "Browser release QA: dark resting practice surface sampled white",
+      "dependent_failure": "Repository hygiene"
+    },
+    "theme_stress": {
+      "chromium": 84,
+      "firefox": 84,
+      "webkit": 84,
+      "widths": [
+        320,
+        390,
+        768,
+        1024,
+        1440,
+        1920
+      ],
+      "motion_modes": [
+        "reduce",
+        "no-preference"
+      ],
+      "status": "PASS"
+    },
+    "extracted_release_section": {
+      "chromium": 46,
+      "firefox": 46,
+      "webkit": 46,
+      "status": "PASS",
+      "scope": "exact v140 learner subsection only; no full hosted diagnostics gate claim"
+    },
+    "resize_observation": {
+      "immediate_scroll_width": 343,
+      "after_two_paint_frames": 320,
+      "viewport": 320
+    },
+    "remaining": "New hosted CI, post-merge CI, physical devices, actual assistive technology and field validation"
+  }
 }
