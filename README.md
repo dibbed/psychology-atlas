@@ -114,4 +114,14 @@ This public repository is a technical showcase and portfolio reference. **No ope
 
 Third-party fonts and datasets retain their own licenses: [font licenses](frontend/app/fonts), [Brain Atlas attribution](docs/research/brain/v0.9.2c/THIRD_PARTY_NOTICES.md) and [Assessments dataset](docs/research/assessments/v0.9.4/README.md).
 
+
+## Maintainer
+
+Maintained by **Ali Khalili (Dibbed / ItsDibbed)**. Psychology Atlas is an educational software project; it is not a clinical or diagnostic service.
+
+- [Official website and profile](https://dibbed.github.io/about/)
+- [GitHub profile](https://github.com/dibbed)
+- [LinkedIn](https://www.linkedin.com/in/itsdibbed/)
+- [Telegram](https://t.me/dibbed)
+
 [All documentation](docs/README.md) · [Security policy](SECURITY.md) · [Project history](docs/HISTORY.md)
